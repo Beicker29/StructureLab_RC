@@ -13,10 +13,11 @@ from structurelab_rc.codes.registry import PROFILES
 from structurelab_rc.detailing.schedule import round_up, totals
 from structurelab_rc.detailing.units import Unit, scaled
 from structurelab_rc.domain.check import Check
+from structurelab_rc.domain.envelope import Envelope
 from structurelab_rc.domain.footing.combined_beam import two_way_warning
 from structurelab_rc.domain.footing.combined_columns import BEAM_SHEAR
-from structurelab_rc.domain.footing.combined_diagrams import Envelope
 from structurelab_rc.domain.pile_cap.loads import CapAnalysis
+from structurelab_rc.domain.retaining_wall.pressures import CasePressures
 from structurelab_rc.domain.retaining_wall.thrust import Thrust
 from structurelab_rc.domain.status import Status, aggregate
 from structurelab_rc.model.combined import COLUMNS, CombinedColumn, CombinedFooting, beam_to_global
@@ -383,7 +384,33 @@ def envelope_data(envelope: Envelope) -> dict[str, Any]:
                          for section in envelope.sections]}
 
 
-WallThrusts = dict[str, tuple[Thrust, Thrust]]  # id del muro → empuje de la estabilidad y sobre la cara de la pantalla
+# id del muro → empuje de la estabilidad, empuje sobre la cara de la pantalla, diagramas de la pantalla, la puntera y el
+# talón y presiones de cada caso (D-175)
+WallAnalysis = tuple[Thrust, Thrust, list[Envelope], list[CasePressures]]
+WallAnalyses = dict[str, WallAnalysis]
+
+
+def _case_pressures_data(own: CasePressures) -> dict[str, Any]:
+    """Las presiones de un caso sobre el muro (D-175) en kPa y, las fuerzas, en kN por metro; x desde el borde de la
+    puntera y z desde la cara inferior de la base, en mm."""
+    top, bottom, lateral = own.lateral
+    data: dict[str, Any] = {
+        "case": own.case, "kind": own.kind,
+        "lateral": {"z top [mm]": significant(top), "z bottom [mm]": significant(bottom), "p [kPa]": significant(lateral * 1e3)},
+        "heel": [{"x [mm]": significant(x), "w [kPa]": significant(value * 1e3)} for x, value in own.heel],
+        "heel_points": [{"x [mm]": significant(x), "P [kN]": significant(force)} for x, force in own.heel_points],
+        "thrust": {"Ph [kN]": significant(own.thrust[0]), "Pv [kN]": significant(own.thrust[1])},
+        "concrete": {"stem [kPa]": significant(own.concrete[0] * 1e3), "base [kPa]": significant(own.concrete[1] * 1e3)},
+        "forces": [{"name": name, "Fx [kN]": significant(fx), "Fz [kN]": significant(fz), "x [mm]": significant(x),
+                    "z [mm]": significant(z)} for name, fx, fz, x, z in own.forces],
+        "soil": None, "resultant": None}
+    if own.soil is not None:
+        q_toe, q_heel, (low, high) = own.soil
+        data["soil"] = {"q puntera [kPa]": significant(q_toe * 1e3), "q talon [kPa]": significant(q_heel * 1e3),
+                        "contact [mm]": [significant(low), significant(high)]}
+    if own.resultant is not None:
+        data["resultant"] = {"x [mm]": significant(own.resultant[0]), "N [kN]": significant(own.resultant[1])}
+    return data
 
 
 def _thrust_data(thrust: Thrust) -> dict[str, Any]:
@@ -400,9 +427,10 @@ def _thrust_data(thrust: Thrust) -> dict[str, Any]:
             "W suelo [kN]": significant(kN(thrust.soil_weight * per_m)), "invalida": thrust.blocked}
 
 
-def retaining_wall_data(wall: RetainingWall, checks: list[Check], thrusts: tuple[Thrust, Thrust] | None) -> dict[str, Any]:
-    """Un muro de contención (D-173): geometría, teoría del empuje declarada, refuerzo, casos, empujes calculados y sus
-    verificaciones, por franja de 1 m."""
+def retaining_wall_data(wall: RetainingWall, checks: list[Check],
+                        analysis: WallAnalysis | None) -> dict[str, Any]:
+    """Un muro de contención (D-173): geometría, teoría del empuje declarada, refuerzo, casos, empujes calculados, sus
+    verificaciones y los diagramas envolventes (D-175), por franja de 1 m."""
     pressure = wall.earth_pressure
     data: dict[str, Any] = {
         "id": wall.id, "quantity": wall.quantity, "status": _status(checks),
@@ -419,9 +447,12 @@ def retaining_wall_data(wall: RetainingWall, checks: list[Check], thrusts: tuple
         # Como en las zapatas, cada verificación lleva su caso (None si vale para todo el muro).
         "checks": [{**check_data(check), "case": check.case} for check in checks],
     }
-    if thrusts is not None:
-        stability, stem = thrusts
+    if analysis is not None:
+        stability, stem, diagrams, pressures = analysis
         data["thrust"] = {"estabilidad": _thrust_data(stability), "pantalla": _thrust_data(stem)}
+        if diagrams:
+            data["diagrams"] = [envelope_data(envelope) for envelope in diagrams]
+        data["case_pressures"] = [_case_pressures_data(own) for own in pressures]
     return data
 
 
@@ -439,10 +470,10 @@ def _retaining_soil_data(soil: RetainingSoil) -> dict[str, Any]:
 
 
 def build_results(project: Project | None, checks: tuple[Check, ...], version: str,
-                  computed: tuple[Diagrams, dict[str, CapAnalysis], WallThrusts] | None = None) -> dict[str, Any]:
+                  computed: tuple[Diagrams, dict[str, CapAnalysis], WallAnalyses] | None = None) -> dict[str, Any]:
     """Resultado completo; si la entrada no cargó, solo la validación. computed: lo que el motor ya calculó con el
     dominio, los diagramas envolventes de las zapatas combinadas (D-095), el análisis de cada cabezal (D-138) y los
-    empujes de cada muro (D-173)."""
+    empujes y los diagramas de cada muro (D-173, D-175)."""
     diagrams, analyses, walls = computed or ({}, {}, {})
     validation, station_checks = checks[0], checks[1:]
     results: dict[str, Any] = {
@@ -559,7 +590,8 @@ def detailing_csv(results: dict[str, Any]) -> str:
     writer.writerow(["elemento", "marca", "grupo", "barra", "forma", "cantidad", "dimensiones (mm)", "longitud de corte (mm)",
                      "peso (kg)", "unidades", "cantidad total", "peso total (kg)", "nota"])
     written: set[str] = set()
-    for footing in [*results.get("footings", []), *results.get("combined_footings", []), *results.get("pile_caps", [])]:
+    kinds = ("footings", "combined_footings", "pile_caps", "retaining_walls")  # los muros desde D-175
+    for footing in [entry for kind in kinds for entry in results.get(kind, [])]:
         data = footing.get("detailing")
         if not data or data["element"] in written:
             continue

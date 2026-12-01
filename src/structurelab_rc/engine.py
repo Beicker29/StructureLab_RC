@@ -36,7 +36,9 @@ from structurelab_rc.domain.pile_cap.loads import CapAnalysis
 from structurelab_rc.domain.pile_cap.outline import bar_span
 from structurelab_rc.domain.retaining_wall.checks import retaining_wall_checks
 from structurelab_rc.domain.retaining_wall.detailing import wall_concrete, wall_runs
+from structurelab_rc.domain.retaining_wall.diagrams import wall_diagrams
 from structurelab_rc.domain.retaining_wall.drawing import wall_views
+from structurelab_rc.domain.retaining_wall.pressures import case_pressures
 from structurelab_rc.domain.retaining_wall.thrust import stability_thrust, stem_thrust
 from structurelab_rc.domain.status import Status
 from structurelab_rc.domain.validation import CHECK_NAME, validate_project
@@ -81,10 +83,10 @@ from structurelab_rc.model.template import (
 )
 from structurelab_rc.reporting.alerts import alerts_document
 from structurelab_rc.reporting.curve import curve_csv, curve_data, curve_document, curve_svg
-from structurelab_rc.reporting.document import report_documents
-from structurelab_rc.reporting.figures import diagram_figures, pressure_figures
+from structurelab_rc.reporting.document import Figures, report_documents
+from structurelab_rc.reporting.figures import diagram_figures, pressure_figures, wall_load_figures
 from structurelab_rc.reporting.pdf import write_pdf
-from structurelab_rc.reporting.results import Diagrams, WallThrusts, build_results, detailing_csv, detailing_data
+from structurelab_rc.reporting.results import Diagrams, WallAnalyses, build_results, detailing_csv, detailing_data
 from structurelab_rc.reporting.text import render_text
 from structurelab_rc.setup import dxf_template, load_engine
 
@@ -268,12 +270,16 @@ def _combined_diagrams(project: Project | None, checks: tuple[Check, ...]) -> Di
     return diagrams
 
 
-def _wall_thrusts(project: Project | None, checks: tuple[Check, ...]) -> WallThrusts:
-    """El empuje de la estabilidad y el de la cara de la pantalla de cada muro, para la memoria (D-173)."""
+def _wall_analyses(project: Project | None, checks: tuple[Check, ...]) -> WallAnalyses:
+    """El empuje de la estabilidad, el de la cara de la pantalla y los diagramas de la pantalla, la puntera y el talón y las
+    presiones de cada caso de cada muro, para el resultado y la memoria (D-173, D-175)."""
     if project is None or project.retaining_soil is None or checks[0].status is Status.FAIL:
         return {}
     soil = project.retaining_soil
-    return {wall.id: (stability_thrust(wall, soil), stem_thrust(wall, soil)) for wall in project.retaining_walls}
+    basis = Basis(PROFILES[project.profile], project.materials, load_engine().bars, project.seismic.level)
+    return {wall.id: (stability_thrust(wall, soil), stem_thrust(wall, soil), wall_diagrams(basis, wall, soil),
+                      case_pressures(wall, soil))
+            for wall in project.retaining_walls}
 
 
 Draw = Callable[[Drawing, str, list[ScheduleRow], int], list[View]]
@@ -402,7 +408,8 @@ def run_stages() -> tuple[Stage, ...]:
             (own, "build_results", "resultado.json (armado)"),
             (own, "_detailing", "despiece, cartilla y modelo de dibujo"),
             (own, "pressure_figures", "figuras de presión"),
-            (own, "diagram_figures", "diagramas de la combinada"),
+            (own, "diagram_figures", "diagramas de la combinada y del muro"),
+            (own, "wall_load_figures", "presiones del muro por caso"),
             (own, "_drawing_files", "dibujo: SVG y DXF"),
             (own, "report_documents", "memoria: contenido"),
             (own, "render_text", "memoria TXT"),
@@ -416,7 +423,7 @@ def report_file(path: Path, output: Path, *, full: bool = False, alerts: dict[st
     tipologías atípicas del diseño (D-172, alerts_data), que van al final de la memoria; no cambian resultado.json."""
     project, checks, analyses = _run(path)
     results = build_results(project, checks, __version__,
-                            (_combined_diagrams(project, checks), analyses, _wall_thrusts(project, checks)))
+                            (_combined_diagrams(project, checks), analyses, _wall_analyses(project, checks)))
     close = _close_footings(project)  # D-156: zapatas más cercanas que la mínima o traslapadas
     if close:
         results["close_footings"] = close
@@ -427,8 +434,9 @@ def report_file(path: Path, output: Path, *, full: bool = False, alerts: dict[st
     _clear_outputs(output)
     figures = pressure_figures(results, output)
     diagram_files = diagram_figures(results, output)
+    load_files = wall_load_figures(results, output)
     drawing_paths, drawings = ([], {}) if drawing is None else _drawing_files(drawing, output)
-    documents = report_documents(results, full=full, figures=figures, diagrams=diagram_files, drawings=drawings)
+    documents = report_documents(results, full=full, figures=Figures(figures, diagram_files, load_files), drawings=drawings)
     if alerts is not None:
         documents.append(alerts_document(alerts))
     text = render_text(documents)
@@ -444,7 +452,8 @@ def report_file(path: Path, output: Path, *, full: bool = False, alerts: dict[st
         dli_paths, dli_notes = _dli_file(found, output, path.parent)
         notes += dli_notes
         files = (*files, schedule_path, *dli_paths)
-    files = (*files, *figures.values(), *(path for paths in diagram_files.values() for path in paths), *drawing_paths)
+    files = (*files, *figures.values(), *(path for paths in [*diagram_files.values(), *load_files.values()] for path in paths),
+             *drawing_paths)
     notes += [f"Zapatas vecinas: {item['text']}" for item in close]
     return Report(results["status"], files, pdf_written, tuple(notes))
 

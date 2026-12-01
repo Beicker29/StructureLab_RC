@@ -68,11 +68,13 @@ def test_the_wall_schedule_and_drawing(tmp_path: Path) -> None:
     assert results["retaining_walls"][0]["detailing"]["concrete [m3]"] == pytest.approx(concrete, rel=1e-5)
     model = json.loads((tmp_path / f"{tmp_path.name}_drawing.json").read_text(encoding="utf-8"))
     assert model["titles"]["M1"] == "M1 H=5.486"
-    assert [view["name"] for view in model["elements"]["M1"]] == ["geometria", "refuerzo", "barras", "alzado", "cartilla"]
+    assert [view["name"] for view in model["elements"]["M1"]] == ["geometria", "planta", "refuerzo", "barras", "alzado", "cartilla"]
     assert {"MURO", "RELLENO"} <= set(model["layers"])
-    assert all((tmp_path / f"M1_{name}.svg").exists() for name in ("geometria", "refuerzo", "barras", "alzado", "cartilla"))
+    assert all((tmp_path / f"M1_{name}.svg").exists() for name in ("geometria", "planta", "refuerzo", "barras", "alzado", "cartilla"))
     text = (tmp_path / "memoria.txt").read_text(encoding="utf-8")
     assert "Despiece y cantidades" in text and "Gancho de la corona pantalla, cara del relleno" in text
+    schedule = (tmp_path / "cartilla.csv").read_text(encoding="utf-8").splitlines()
+    assert [line.split(";")[:2] for line in schedule[1:]] == [["M1", mark] for mark in sorted(expected)]
 
 
 def test_a_crown_hook_that_does_not_fit_fails(tmp_path: Path) -> None:

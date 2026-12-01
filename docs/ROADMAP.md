@@ -37,6 +37,11 @@ El usuario elige entre:
 6. Alertas de tipologías atípicas (D-172): con un proyecto real, revisar si los umbrales de `typology_alerts` señalan
    las tipologías que el ingeniero considera atípicas (`tipologias_estadistica.csv`, `alertas_columnas.csv` y la sección
    final de la memoria) y ajustarlos en la plantilla.
+7. Entregables del muro en voladizo (D-175), con `muros/voladizo/muro_voladizo.json`:
+   - en DL-NET, que el `.dli` lea las verticales L-U y U, las horizontales y las de la base, con las cantidades y
+     longitudes de la cartilla;
+   - en AutoCAD, el DXF con la planta nueva;
+   - en la memoria, las presiones de cada caso y los diagramas de la pantalla, la puntera y el talón.
 
 ## Cimentaciones
 
@@ -85,13 +90,13 @@ Geotechnical Engineering* SI, 8.ª ed., 2014, capítulo 13, sin simplificaciones
 3. Fase B: diseño de menor costo, cada solución verificada.
 4. Fase C: despiece. Hecho para el muro verificado (D-175): cartilla con el largo declarado, marcas y empalmes.
    Pendientes:
-   - **Prioritario (pedido del usuario): sacar el `.dli` de DL-NET del muro.** El motor lo escribe con la misma ruta de
-     las zapatas, pero no se ha generado ni revisado con la plantilla (`references/dlnet/plantilla.dli`, que no está en
-     este PC): comprobar que DL-NET lee las barras del muro (las verticales L-U y U, los grupos de las dos caras y los
-     empalmes de las horizontales y longitudinales) y agregar su prueba.
    - El corte de barras en la pantalla (con el diseño).
-5. Fase D: dibujo. Hecho para el muro verificado (D-175): las láminas de geometría y de detallado del plano de muros de
-   referencia en DXF y SVG, en el formato de las zapatas.
+5. Fase D: dibujo. Hecho para el muro verificado (D-175), en DXF y SVG y en el formato de las zapatas:
+   - las láminas de geometría y de detallado del plano de muros de referencia;
+   - la planta del muro;
+   - las presiones de cada caso y los diagramas de V y M de la memoria.
+
+   Con esto el muro tiene los mismos entregables que las zapatas y los cabezales.
 
 ### Pendientes del voladizo (después de las fases A a D)
 

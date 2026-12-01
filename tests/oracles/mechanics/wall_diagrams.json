@@ -1,0 +1,433 @@
+{
+  "description": "Diagramas del muro en voladizo (D-175): V y M de la pantalla, la puntera y el talón por franja de 1 m (N y N·mm), con fórmulas cerradas escritas aquí.",
+  "unit_weight_concrete_kNm3": 23.56,
+  "tolerance_rel": 1e-09,
+  "cases": [
+    {
+      "id": "manual-ejemplo-2",
+      "description": "el ejemplo 2 del manual (Rankine; el paquete usa Chu sobre AC con las cargas según su geometría)",
+      "wall": {
+        "stem_height": 4876.8,
+        "stem_thickness": 381.0,
+        "toe": 762.0,
+        "heel": 1676.4,
+        "base_thickness": 609.6,
+        "backfill_height": 4876.8,
+        "stem_cover": 50.8,
+        "base_cover": 76.2,
+        "earth_pressure": {
+          "state": "active",
+          "method": "rankine"
+        },
+        "stem": {
+          "back": {
+            "designation": "#7",
+            "spacing": 228.6,
+            "end": "hook90"
+          },
+          "front": {
+            "designation": "#5",
+            "spacing": 450.0,
+            "end": "straight"
+          },
+          "horizontal": {
+            "designation": "#5",
+            "spacing": 450.0,
+            "end": "straight"
+          }
+        },
+        "base": {
+          "top": {
+            "designation": "#7",
+            "spacing": 114.3,
+            "end": "straight"
+          },
+          "bottom": {
+            "designation": "#7",
+            "spacing": 228.6,
+            "end": "straight"
+          },
+          "longitudinal": {
+            "designation": "#7",
+            "spacing": 355.6,
+            "end": "straight"
+          }
+        }
+      },
+      "soil": {
+        "unit_weight_backfill": 17.28,
+        "friction_angle": 35.0,
+        "friction_coefficient": 0.5,
+        "allowable_pressure_kPa": 143.64,
+        "min_contact_fraction": 0.5,
+        "sliding_safety_factor": 1.5,
+        "overturning_safety_factor": 2.0
+      },
+      "factored": {
+        "case": "1.2D+1.6H",
+        "kind": "factored",
+        "dead_factor": 1.2,
+        "fill_factor": 1.6,
+        "earth_factor": 1.6
+      },
+      "expected": {
+        "stem": [
+          {
+            "position": 0.0,
+            "V": 89095.74578021339,
+            "M": 144834044.3403149
+          },
+          {
+            "position": 1625.6000000000001,
+            "V": 39598.109235650394,
+            "M": 42913790.915648855
+          },
+          {
+            "position": 3251.2000000000003,
+            "V": 9899.527308912599,
+            "M": 5364223.864456107
+          },
+          {
+            "position": 4876.8,
+            "V": 0.0,
+            "M": 0.0
+          }
+        ],
+        "toe": [
+          {
+            "position": 0.0,
+            "V": 0.0,
+            "M": 0.0
+          },
+          {
+            "position": 254.0,
+            "V": 42725.39438992872,
+            "M": 5500016.958639494
+          },
+          {
+            "position": 381.0,
+            "V": 62778.98363200542,
+            "M": 12208781.446922133
+          },
+          {
+            "position": 762.0,
+            "V": 117703.3195466848,
+            "M": 46840045.26748771
+          }
+        ],
+        "heel": [
+          {
+            "position": 1143.0,
+            "V": 112241.9128064382,
+            "M": 115324788.69345465
+          },
+          {
+            "position": 1562.1,
+            "V": 98437.62021177537,
+            "M": 70844961.02793948
+          },
+          {
+            "position": 1981.2,
+            "V": 75129.203879148,
+            "M": 34142101.51813824
+          },
+          {
+            "position": 2400.3,
+            "V": 42316.66380855624,
+            "M": 9199388.422631351
+          },
+          {
+            "position": 2819.4,
+            "V": 0.0,
+            "M": 0.0
+          }
+        ]
+      }
+    },
+    {
+      "id": "talon-corto-coulomb",
+      "description": "talón corto con Coulomb: la cuña, la cuña de concreto y Pv repartido a lo largo de AC",
+      "wall": {
+        "stem_height": 4876.8,
+        "stem_thickness": 381.0,
+        "toe": 762.0,
+        "heel": 1200.0,
+        "base_thickness": 609.6,
+        "backfill_height": 4876.8,
+        "stem_cover": 50.8,
+        "base_cover": 76.2,
+        "earth_pressure": {
+          "state": "active",
+          "method": "coulomb",
+          "wall_friction_angle": 20.0
+        },
+        "stem": {
+          "back": {
+            "designation": "#7",
+            "spacing": 228.6,
+            "end": "hook90"
+          },
+          "front": {
+            "designation": "#5",
+            "spacing": 450.0,
+            "end": "straight"
+          },
+          "horizontal": {
+            "designation": "#5",
+            "spacing": 450.0,
+            "end": "straight"
+          }
+        },
+        "base": {
+          "top": {
+            "designation": "#7",
+            "spacing": 114.3,
+            "end": "straight"
+          },
+          "bottom": {
+            "designation": "#7",
+            "spacing": 228.6,
+            "end": "straight"
+          },
+          "longitudinal": {
+            "designation": "#7",
+            "spacing": 355.6,
+            "end": "straight"
+          }
+        }
+      },
+      "soil": {
+        "unit_weight_backfill": 17.28,
+        "friction_angle": 35.0,
+        "friction_coefficient": 0.5,
+        "allowable_pressure_kPa": 143.64,
+        "min_contact_fraction": 0.5,
+        "sliding_safety_factor": 1.5,
+        "overturning_safety_factor": 2.0,
+        "cohesion": 0.0
+      },
+      "factored": {
+        "case": "1.2D+1.6H",
+        "kind": "factored",
+        "dead_factor": 1.2,
+        "fill_factor": 1.6,
+        "earth_factor": 1.6
+      },
+      "expected": {
+        "stem": [
+          {
+            "position": 0.0,
+            "V": 75702.68437610645,
+            "M": 123062283.72179866
+          },
+          {
+            "position": 1625.6000000000001,
+            "V": 33645.63750049176,
+            "M": 36462898.88053293
+          },
+          {
+            "position": 3251.2000000000003,
+            "V": 8411.40937512294,
+            "M": 4557862.360066616
+          },
+          {
+            "position": 4876.8,
+            "V": 0.0,
+            "M": 0.0
+          }
+        ],
+        "toe": [
+          {
+            "position": 0.0,
+            "V": 0.0,
+            "M": 0.0
+          },
+          {
+            "position": 254.0,
+            "V": 47961.00077563205,
+            "M": 6206977.814628213
+          },
+          {
+            "position": 381.0,
+            "V": 69887.6105234747,
+            "M": 13704855.971636854
+          },
+          {
+            "position": 762.0,
+            "V": 127451.87720710906,
+            "M": 51689294.551228
+          }
+        ],
+        "heel": [
+          {
+            "position": 1143.0,
+            "V": 120161.7051133031,
+            "M": 88386111.13031097
+          },
+          {
+            "position": 1443.0,
+            "V": 105392.29889341095,
+            "M": 54298493.52832993
+          },
+          {
+            "position": 1743.0,
+            "V": 80442.21263456304,
+            "M": 26168799.79816004
+          },
+          {
+            "position": 2043.0,
+            "V": 45311.446336759385,
+            "M": 7051233.9514876995
+          },
+          {
+            "position": 2343.0,
+            "V": 0.0,
+            "M": 0.0
+          }
+        ]
+      }
+    },
+    {
+      "id": "contacto-parcial",
+      "description": "K declarado sobre AB con contacto parcial: el talón sin presión cerca de su extremo",
+      "wall": {
+        "stem_height": 4876.8,
+        "stem_thickness": 381.0,
+        "toe": 300.0,
+        "heel": 1300.0,
+        "base_thickness": 609.6,
+        "backfill_height": 4876.8,
+        "stem_cover": 50.8,
+        "base_cover": 76.2,
+        "earth_pressure": {
+          "state": "active",
+          "method": "declared",
+          "coefficient": 0.25
+        },
+        "stem": {
+          "back": {
+            "designation": "#7",
+            "spacing": 228.6,
+            "end": "hook90"
+          },
+          "front": {
+            "designation": "#5",
+            "spacing": 450.0,
+            "end": "straight"
+          },
+          "horizontal": {
+            "designation": "#5",
+            "spacing": 450.0,
+            "end": "straight"
+          }
+        },
+        "base": {
+          "top": {
+            "designation": "#7",
+            "spacing": 114.3,
+            "end": "straight"
+          },
+          "bottom": {
+            "designation": "#7",
+            "spacing": 228.6,
+            "end": "straight"
+          },
+          "longitudinal": {
+            "designation": "#7",
+            "spacing": 355.6,
+            "end": "straight"
+          }
+        }
+      },
+      "soil": {
+        "unit_weight_backfill": 17.28,
+        "friction_angle": 35.0,
+        "friction_coefficient": 0.5,
+        "allowable_pressure_kPa": 143.64,
+        "min_contact_fraction": 0.5,
+        "sliding_safety_factor": 1.5,
+        "overturning_safety_factor": 2.0
+      },
+      "factored": {
+        "case": "1.2D+1.6H",
+        "kind": "factored",
+        "dead_factor": 1.2,
+        "fill_factor": 1.6,
+        "earth_factor": 1.6
+      },
+      "expected": {
+        "stem": [
+          {
+            "position": 0.0,
+            "V": 82194.66399744002,
+            "M": 133615645.7942385
+          },
+          {
+            "position": 1625.6000000000001,
+            "V": 36530.961776640004,
+            "M": 39589820.97607066
+          },
+          {
+            "position": 3251.2000000000003,
+            "V": 9132.740444160001,
+            "M": 4948727.622008832
+          },
+          {
+            "position": 4876.8,
+            "V": 0.0,
+            "M": 0.0
+          }
+        ],
+        "toe": [
+          {
+            "position": 0.0,
+            "V": 0.0,
+            "M": 0.0
+          },
+          {
+            "position": 100.0,
+            "V": 40951.11350184306,
+            "M": 2079153.17313081
+          },
+          {
+            "position": 150.0,
+            "V": 60004.78284102503,
+            "M": 4607000.268957345
+          },
+          {
+            "position": 300.0,
+            "V": 111478.24121161264,
+            "M": 17574868.62878563
+          }
+        ],
+        "heel": [
+          {
+            "position": 681.0,
+            "V": 151334.60198111276,
+            "M": 120857457.16360222
+          },
+          {
+            "position": 1006.0,
+            "V": 142821.5494767727,
+            "M": 71972399.6893375
+          },
+          {
+            "position": 1331.0,
+            "V": 98844.44544000004,
+            "M": 32124444.768000025
+          },
+          {
+            "position": 1656.0,
+            "V": 49422.222720000034,
+            "M": 8031111.192000012
+          },
+          {
+            "position": 1981.0,
+            "V": 0.0,
+            "M": 0.0
+          }
+        ]
+      }
+    }
+  ]
+}

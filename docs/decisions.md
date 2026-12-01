@@ -4335,6 +4335,70 @@
   del muro.
 - **Control:** `tests/test_retaining_wall_detailing.py` con las cantidades, las dimensiones y las longitudes de corte
   calculadas a mano (Tabla 25.3.1 y la convención de DL-NET) y la revisión del gancho de la corona.
+- **`cartilla.csv` y `.dli` del muro (2026-11-30):** con la plantilla de DL-NET del PC personal, el `.dli` del muro sale
+  con un elemento y una línea por marca (verticales L-U y U, horizontales y barras de la base). `cartilla.csv` salía
+  vacía: `detailing_csv` no recorría `retaining_walls`. Se corrige. Pruebas: el `.dli` del muro con la plantilla
+  sintética (`test_dlnet.py`) y las filas de `cartilla.csv`. La huella no incluye el CSV. La lectura en DL-NET queda
+  como validación del usuario.
+- **Los mismos entregables que las zapatas y los cabezales (2026-11-30).** Pedido del usuario. Decisiones, todas las
+  recomendaciones salvo la planta:
+  1. Presiones: primero, una figura con la presión bajo la base del caso que gobierna. Después el usuario pidió
+     reemplazarla por una figura por combinación, de servicio y mayorada (`cargas_<id>_<n>_<caso>.svg`). Cada una muestra
+     todas las presiones que actúan sobre el muro con los factores del caso:
+     - el empuje lateral sobre la pantalla (el de `stem_thrust`, triangular);
+     - las cargas del relleno y de Pv sobre el talón (las de `heel_loads`, sin el concreto);
+     - la presión del suelo de Bellos y Bakas bajo la base (`case_pressure`, lineal en el largo en contacto);
+     - la resultante N.
+
+     Luego el usuario pidió dos esquemas lado a lado en cada figura, e incluir el peso propio:
+     - las presiones, también el peso propio del concreto como presión (γc·altura sobre la corona de la pantalla y
+       γc·espesor sobre la base);
+     - la resultante de cada presión como flecha, con su punto de aplicación, dirección y sentido: el empuje sobre la
+       pantalla, los pesos de la pantalla y de la base, el peso del suelo, Pv y N, con los valores y puntos de la
+       estabilidad.
+
+     Van en el capítulo del empuje y los casos de carga, y en el resultado como `case_pressures`, con `concrete` y
+     `forces` (`domain/retaining_wall/pressures.py`).
+  2. Diagramas de V y M de la pantalla, la puntera y el talón (envolvente de los casos mayorados, por metro), con la
+     tabla de las secciones críticas, como las combinadas (D-104), en un capítulo «Solicitaciones internas».
+  3. Planta: una vista en planta del muro en el DXF y su SVG (el largo, la base, la pantalla y el relleno), sin
+     coordenadas globales.
+  4. Talón: las cargas según su geometría:
+     - el concreto, uniforme;
+     - el suelo como la altura de relleno sobre cada x (el rectángulo con AB; con AC, la cuña menos la cuña de concreto
+       entre AC y AB, y el triángulo ABC);
+     - Pv triangular a lo largo de AC proyectado en planta, o puntual en AB.
+
+     Sus totales y centroides son los de la estabilidad, así que en la cara da lo mismo que antes. Con Rankine y relleno
+     horizontal equivale, en cada x, al suelo uniforme sobre el talón.
+- **Implementación:**
+  - `domain/envelope.py`, con `Envelope` y su armado. Sale de `combined_diagrams.py` y lo usan las dos.
+  - `stem_section`: V y M de la pantalla a cualquier altura, con el empuje triangular del relleno que queda encima.
+  - `heel_loads` y `heel_section`: el talón a cualquier x. `_heel` de la verificación es `heel_section` en la cara: los
+    valores son iguales, salvo diferencias de 1e-15.
+  - `toe_section` y `case_pressure`: antes `_toe` y `_pressure`; `toe_shear_section`: la sección a d.
+  - `domain/retaining_wall/diagrams.py`: las tres envolventes.
+  - Reporte:
+    - `diagrams` en el resultado del muro;
+    - `wall_load_figures` (una figura por caso) y los diagramas del muro en `figures.py`, con su nota de signos;
+    - `Figures` agrupa las figuras de `report_documents`;
+    - `_envelope_blocks`, común a las combinadas y al muro, en la memoria;
+    - la vista `planta` en `drawing.py`.
+- **Control:**
+  - Oráculo `derive_wall_diagrams.py` (`tests/oracles/mechanics/wall_diagrams.json`), sin el paquete, con tres casos:
+    - el ejemplo 2 (Rankine; el oráculo usa el suelo uniforme y el paquete Chu sobre AC);
+    - talón corto con Coulomb;
+    - K declarado con contacto parcial.
+
+    En cada uno, la pantalla, la puntera y el talón en varias secciones, a 1e-9.
+  - Pruebas:
+    - las secciones críticas iguales a las demandas de las verificaciones;
+    - V y M nulos en la corona, el borde de la puntera y el extremo del talón;
+    - las presiones de cada caso iguales a las de las verificaciones: el empuje lateral, el total del talón y la presión
+      del suelo de servicio;
+    - las resultantes de los pesos, de Pv y de N en equilibrio vertical;
+    - las figuras y el capítulo de la memoria.
+  - Cambian las huellas del muro (el resultado, la memoria y el dibujo con la planta). Las de las combinadas no cambian.
 
 ### D-174: control de agrietamiento con fs calculado
 

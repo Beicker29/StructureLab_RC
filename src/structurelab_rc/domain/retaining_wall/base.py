@@ -80,16 +80,16 @@ def base_moments(wall: RetainingWall, soil: RetainingSoil, thrust: Thrust, kind:
         if case.kind != kind:
             continue
         try:
-            pressure = _pressure(wall, soil, case, thrust)
+            pressure = case_pressure(wall, soil, case, thrust)
         except NoEquilibrium:
             continue
         heel.append(_heel(wall, soil, case, thrust, pressure)[1] * STRIP)
-        toe.append(_toe(wall, soil, case, pressure, wall.toe)[1] * STRIP)
+        toe.append(toe_section(wall, soil, case, pressure, wall.toe)[1] * STRIP)
     return {HEEL: max(heel, default=None), TOE: max(toe, default=None)}
 
 
-def _pressure(wall: RetainingWall, soil: RetainingSoil, case: WallCase, thrust: Thrust) -> SoilPressure:
-    """La presión del suelo con la resultante mayorada del caso (lanza NoEquilibrium si no hay equilibrio)."""
+def case_pressure(wall: RetainingWall, soil: RetainingSoil, case: WallCase, thrust: Thrust) -> SoilPressure:
+    """La presión del suelo con la resultante del caso, con sus factores (lanza NoEquilibrium si no hay equilibrio)."""
     resultant = wall_resultant(wall, soil, case, thrust)
     if resultant.n <= 0:
         raise NoEquilibrium("la carga mayorada sobre el suelo no es de compresion")
@@ -107,18 +107,61 @@ def _soil(pressure: SoilPressure, wall: RetainingWall, span: tuple[float, float]
 
 def _heel(wall: RetainingWall, soil: RetainingSoil, case: WallCase, thrust: Thrust, pressure: SoilPressure) -> tuple[float, float]:
     """(Vu, Mu) del talón en la cara de la pantalla por mm de muro: positivos hacia abajo y con tracción arriba."""
-    face = wall.toe + wall.stem_thickness
-    concrete = soil.unit_weight_concrete * wall.base_thickness * wall.heel * case.dead_factor
-    loads = ((concrete, face + wall.heel / 2), (thrust.soil_weight * case.fill_factor, thrust.soil_x),
-             (thrust.inside_weight * (case.fill_factor - case.earth_factor), thrust.inside_x),
-             (thrust.vertical * case.earth_factor, thrust.point[0]))
-    force, moment = _soil(pressure, wall, (face, wall.base_width))
-    shear = sum(load for load, _ in loads) - force
-    bending = sum(load * (x - face) for load, x in loads) - (moment - force * face)
-    return shear, bending
+    return heel_section(wall, soil, (case, thrust, pressure), wall.toe + wall.stem_thickness)
 
 
-def _toe(wall: RetainingWall, soil: RetainingSoil, case: WallCase, pressure: SoilPressure, section: float) -> tuple[float, float]:
+Linear = tuple[float, float, float, float]  # carga repartida lineal: (x inicial, x final, intensidad en cada uno), N/mm²
+
+
+def _beyond(load: Linear, section: float) -> tuple[float, float]:
+    """Fuerza y momento respecto a section de la parte de la carga lineal más allá de section (hacia el extremo del
+    talón)."""
+    start, end, first, last = load
+    low = max(section, start)
+    if low >= end:
+        return 0.0, 0.0
+    at_low = first + (last - first) * (low - start) / (end - start)
+    span = end - low
+    return (at_low + last) / 2 * span, span**2 * (at_low + 2 * last) / 6 + (at_low + last) / 2 * span * (low - section)
+
+
+def heel_loads(wall: RetainingWall, soil: RetainingSoil, case: WallCase, thrust: Thrust) -> tuple[list[Linear], list[tuple[float, float]]]:
+    """Las cargas hacia abajo sobre el talón con su forma (decisión del usuario, D-175, diagramas), en mm desde el borde
+    de la puntera: las repartidas lineales y las puntuales (fuerza, x), con los factores del caso. Su resultante es la de
+    la estabilidad (mismos totales y centroides): el concreto uniforme; el suelo del lado del muro como la altura de
+    relleno sobre cada x (con AB, el rectángulo sobre el talón; con AC, la cuña entre la cara, la cara superior del talón
+    y AC, menos la cuña del talón entre AC y AB, D-173 decisión 9); el triángulo ABC con (relleno − empuje); Pv repartido
+    a lo largo de AC como el empuje triangular (creciendo hacia A), proyectado en planta, o puntual en AB."""
+    face, end, projection = wall.toe + wall.stem_thickness, wall.base_width, wall.heel
+    concrete = soil.unit_weight_concrete * wall.base_thickness * case.dead_factor
+    linear: list[Linear] = [(face, end, concrete, concrete)]
+    points: list[tuple[float, float]] = []
+    if projection <= 0:
+        return linear, points
+    gamma = soil.unit_weight_backfill * case.fill_factor
+    if thrust.plane.name == "AC":
+        edge = projection * wall.backfill_height / thrust.plane.height  # donde AC corta la cara superior del talón
+        linear += [(face, face + edge, gamma * wall.backfill_height, 0.0),
+                   (face + edge, end, 0.0, -gamma * wall.base_thickness)]
+        inside = thrust.inside_weight * (case.fill_factor - case.earth_factor)
+        linear += [(face, end, 0.0, 2 * inside / projection), (face, end, 0.0, 2 * thrust.vertical * case.earth_factor / projection)]
+    else:
+        linear.append((face, end, thrust.soil_weight * case.fill_factor / projection, thrust.soil_weight * case.fill_factor / projection))
+        points.append((thrust.vertical * case.earth_factor, thrust.point[0]))
+    return linear, points
+
+
+def heel_section(wall: RetainingWall, soil: RetainingSoil, given: tuple[WallCase, Thrust, SoilPressure], x: float) -> tuple[float, float]:
+    """(V, M) del talón en la sección x (mm desde el borde de la puntera, entre la cara de la pantalla y el extremo) por mm
+    de muro, del cuerpo libre entre x y el extremo: positivos hacia abajo y con tracción arriba."""
+    case, thrust, pressure = given
+    linear, points = heel_loads(wall, soil, case, thrust)
+    parts = [_beyond(load, x) for load in linear] + [(force, force * (at - x)) for force, at in points if at > x]
+    force, moment = _soil(pressure, wall, (x, wall.base_width))
+    return sum(part[0] for part in parts) - force, sum(part[1] for part in parts) - (moment - force * x)
+
+
+def toe_section(wall: RetainingWall, soil: RetainingSoil, case: WallCase, pressure: SoilPressure, section: float) -> tuple[float, float]:
     """(Vu, Mu) de la puntera en la sección a section (mm desde el borde) por mm de muro: positivos hacia arriba y con
     tracción abajo. Fuera de la puntera (section ≤ 0), nulos."""
     if section <= 0:
@@ -128,6 +171,12 @@ def _toe(wall: RetainingWall, soil: RetainingSoil, case: WallCase, pressure: Soi
     return force - weight * section, force * section - moment - weight * section**2 / 2
 
 
+def toe_shear_section(basis: Basis, wall: RetainingWall) -> float:
+    """La sección del cortante de la puntera: a d de la cara exterior de la pantalla (mm desde el borde)."""
+    _, bottom_db = per_strip(basis, wall.base.bottom)
+    return wall.toe - (wall.base_thickness - wall.base_cover - bottom_db / 2)
+
+
 def _strength_checks(basis: Basis, wall: RetainingWall, soil: RetainingSoil, given: tuple[Thrust, list[WallCase]]) -> list[Check]:
     """Flexión y cortante del talón y de la puntera en cada caso mayorado."""
     thrust, cases = given
@@ -135,21 +184,20 @@ def _strength_checks(basis: Basis, wall: RetainingWall, soil: RetainingSoil, giv
     clauses, footing = profile.retaining_wall.clauses(), profile.footing.clauses()
     heel = Slab(HEEL, wall.base_thickness, wall.base_cover, wall.base.top, wall.id, HEEL_NOTE)
     toe = Slab(TOE, wall.base_thickness, wall.base_cover, wall.base.bottom, wall.id, TOE_NOTE)
-    _, bottom_db = per_strip(basis, wall.base.bottom)
-    toe_section = wall.toe - (wall.base_thickness - wall.base_cover - bottom_db / 2)
+    at_d = toe_shear_section(basis, wall)
     demands: dict[str, list[tuple[str, float, float]]] = {"heel": [], "toe": [], "toe shear": []}
     checks: list[Check] = []
     for case in cases:
         where = {"member": wall.id, "case": case.case}
         try:
-            pressure = _pressure(wall, soil, case, thrust)
+            pressure = case_pressure(wall, soil, case, thrust)
         except NoEquilibrium as error:
             failure = invalid_input(f"Sin equilibrio con el suelo en el caso mayorado: {error}", **where)
             checks.append(Check(LOADS, Status.FAIL, (failure,), footing["strength"], member=wall.id, case=case.case))
             continue
         demands["heel"].append((case.case, *_heel(wall, soil, case, thrust, pressure)))
-        demands["toe"].append((case.case, *_toe(wall, soil, case, pressure, wall.toe)))
-        demands["toe shear"].append((case.case, *_toe(wall, soil, case, pressure, toe_section)))
+        demands["toe"].append((case.case, *toe_section(wall, soil, case, pressure, wall.toe)))
+        demands["toe shear"].append((case.case, *toe_section(wall, soil, case, pressure, at_d)))
     flexure = (clauses["base_strength"], clauses["base_net_tensile_strain"])
     for slab, key, shear_key, shear_clause in ((heel, "heel", "heel", clauses["heel_shear"]),
                                                (toe, "toe", "toe shear", footing["one_way_shear"])):

@@ -17,9 +17,8 @@ así que su máximo y su mínimo, con el caso de cada uno, son exactos. La secci
 de esa sección en cada caso (D-131, D-151), la misma de las verificaciones: su posición puede cambiar de un caso a otro.
 """
 
-from dataclasses import dataclass
-
 from structurelab_rc.domain.basis import Basis
+from structurelab_rc.domain.envelope import Envelope, Layout, Section, envelope, fixed
 from structurelab_rc.domain.footing.base import column_vertical
 from structurelab_rc.domain.footing.combined_beam import (
     beam_case,
@@ -49,82 +48,6 @@ _CANTILEVER_SAMPLES = 40  # intervalos por voladizo transversal
 _JUMP = 1e-3  # mm: a cada lado del eje de una columna, para dibujar el salto de V
 
 
-@dataclass(frozen=True)
-class CriticalValues:
-    """Una sección crítica de un diagrama: el máximo y el mínimo de M y de V entre los casos, cada uno con su caso."""
-
-    label: str
-    position: float
-    moment_max: tuple[float, str]
-    moment_min: tuple[float, str]
-    shear_max: tuple[float, str]
-    shear_min: tuple[float, str]
-
-
-@dataclass(frozen=True)
-class Envelope:
-    """Envolvente de un diagrama: en cada posición, el máximo y el mínimo de M y de V entre los casos, y el caso de cada
-    extremo global. segments agrupa las posiciones en tramos continuos (los voladizos de una franja son dos tramos)."""
-
-    title: str
-    positions: tuple[float, ...]
-    moment_max: tuple[float, ...]
-    moment_min: tuple[float, ...]
-    shear_max: tuple[float, ...]
-    shear_min: tuple[float, ...]
-    segments: tuple[tuple[int, int], ...]
-    marks: tuple[tuple[float, str], ...]
-    extremes: tuple[tuple[str, float, float, str], ...]  # (magnitud, valor, posición, caso)
-    per_metre: bool = False
-    sections: tuple[CriticalValues, ...] = ()
-
-
-Layout = tuple[list[tuple[float, str]], list[tuple[int, int]], bool]  # marcas, tramos y si es por metro
-Section = tuple[tuple[float, ...], str]  # la posición de la sección en cada caso y su nombre
-
-
-def _fixed(position: float, count: int) -> tuple[float, ...]:
-    """La misma posición en los count casos (una cara, o un extremo de momento)."""
-    return (position,) * count
-
-
-def _critical(samples: list[list[tuple[float, float, float]]], cases: list[str], section: Section) -> CriticalValues:
-    """Máximo y mínimo de M y de V en una sección, cada caso en su posición (que es una de las posiciones muestreadas). La
-    posición reportada es la del caso del mayor V."""
-    positions, label = section
-    values = [(next(point for point in own if point[0] == position), case)
-              for own, case, position in zip(samples, cases, positions, strict=True)]
-
-    def pick(key: int, largest: bool) -> tuple[float, str]:
-        # Con empate gobierna el primer caso, como en los extremos de la envolvente.
-        point, case = (max if largest else min)(values, key=lambda item: item[0][key])
-        return point[key], case
-
-    shear_max = pick(2, True)
-    position = next(point[0] for point, case in values if case == shear_max[1])
-    return CriticalValues(label, position, pick(1, True), pick(1, False), shear_max, pick(2, False))
-
-
-def _envelope(title: str, samples: list[list[tuple[float, float, float]]], cases: list[str], layout: Layout,
-              sections: list[Section] | None = None) -> Envelope:
-    """samples[c] = [(posición, M, V)] del caso c, con las mismas posiciones en todos los casos; sections, las secciones
-    críticas (posición, nombre), que deben estar entre las posiciones."""
-    marks, segments, per_metre = layout
-    positions = tuple(point for point, _, _ in samples[0])
-    columns = list(zip(*samples, strict=True))  # por posición: los (posición, M, V) de cada caso
-    moment_max = tuple(max(value[1] for value in column) for column in columns)
-    moment_min = tuple(min(value[1] for value in column) for column in columns)
-    shear_max = tuple(max(value[2] for value in column) for column in columns)
-    shear_min = tuple(min(value[2] for value in column) for column in columns)
-    extremes = []
-    for name, index, pick in (("M+", 1, max), ("M-", 1, min), ("V+", 2, max), ("V-", 2, min)):
-        case, point = pick(((case, point) for case, own in zip(cases, samples, strict=True) for point in own),
-                           key=lambda item: item[1][index])
-        extremes.append((name, point[index], point[0], case))
-    return Envelope(title, positions, moment_max, moment_min, shear_max, shear_min, tuple(segments), tuple(marks),
-                    tuple(extremes), per_metre, tuple(_critical(samples, cases, section) for section in sections or []))
-
-
 def long_beam_envelope(basis: Basis, footing: CombinedFooting, soil: Soil, cases: Cases) -> Envelope:
     """M(x) y V(x) de la viga larga en toda su longitud, con el salto de V en el eje de cada columna; secciones críticas:
     las caras de las columnas, las secciones a d hacia cada tramo y los extremos de momento (D-104)."""
@@ -133,7 +56,7 @@ def long_beam_envelope(basis: Basis, footing: CombinedFooting, soil: Soil, cases
     member = long_beam_member(footing, basis.bars, basis.profile)
     beams = [beam_case(footing, soil, pressure, loads) for pressure, loads in cases]
     count = len(beams)
-    sections = [(_fixed(section.x, count), section.label) for section in moment_sections(beams[0]) if section.label.startswith("cara")]
+    sections = [(fixed(section.x, count), section.label) for section in moment_sections(beams[0]) if section.label.startswith("cara")]
     # Las secciones a d de cada caso, a la d del cortante de esa sección (D-151); una que no exista en todos los casos se omite.
     sheared = [{section.label: section.x for section in shear_sections(beam, depth, beam_depth_at(basis, footing, member, beam))}
                for beam in beams]
@@ -148,12 +71,12 @@ def long_beam_envelope(basis: Basis, footing: CombinedFooting, soil: Soil, cases
         names.append(pressure.case)
     marks = [(column.x, column.id) for column in footing.columns]
     layout: Layout = (marks, [(0, len(points) - 1)], False)
-    envelope = _envelope("Dirección principal", samples, names, layout)
-    extremes = {name: position for name, _, position, _ in envelope.extremes}
-    sections += [(_fixed(extremes["M+"], count), "momento positivo máximo"),
-                 (_fixed(extremes["M-"], count), "momento negativo máximo")]
+    whole = envelope("Dirección principal", samples, names, layout)
+    extremes = {name: position for name, _, position, _ in whole.extremes}
+    sections += [(fixed(extremes["M+"], count), "momento positivo máximo"),
+                 (fixed(extremes["M-"], count), "momento negativo máximo")]
     sections = sorted(dict.fromkeys(sections), key=lambda item: item[0][0])
-    return _envelope("Dirección principal", samples, names, layout, sections)
+    return envelope("Dirección principal", samples, names, layout, sections)
 
 
 def _cantilever_points(start: float, end: float) -> list[float]:
@@ -172,7 +95,7 @@ def strip_envelopes(basis: Basis, footing: CombinedFooting, soil: Soil, cases: C
         low, high = column.y - column.cy / 2, column.y + column.cy / 2
         # Secciones críticas de la franja (D-104): las caras de la columna y las secciones a d hacia cada borde, en cada caso
         # a la d del cortante de esa sección (D-151), como en las verificaciones.
-        sections: list[Section] = [(_fixed(low, count), f"cara -Y de {column.id}"), (_fixed(high, count), f"cara +Y de {column.id}")]
+        sections: list[Section] = [(fixed(low, count), f"cara -Y de {column.id}"), (fixed(high, count), f"cara +Y de {column.id}")]
         at_d: dict[str, list[float]] = {}
         for pressure, loads in cases:
             force = column_vertical(footing, soil, column, loads[index])
@@ -198,7 +121,7 @@ def strip_envelopes(basis: Basis, footing: CombinedFooting, soil: Soil, cases: C
             names.append(pressure.case)
         segments = [segment for segment in ((0, len(left) - 1), (len(left), len(left) + len(right) - 1)) if segment[1] >= segment[0]]
         marks = [(low, f"cara -Y de {column.id}"), (high, f"cara +Y de {column.id}")]  # ASCII: la fuente del PDF no tiene "−"
-        envelopes.append(_envelope(f"Franja transversal de la columna {column.id}", samples, names, (marks, segments, False),
+        envelopes.append(envelope(f"Franja transversal de la columna {column.id}", samples, names, (marks, segments, False),
                                    sorted(sections, key=lambda item: item[0][0])))
     return envelopes
 
@@ -230,12 +153,12 @@ def flange_envelope(basis: Basis, footing: CombinedFooting, cases: Cases) -> Env
     segments = [(0, len(left) - 1), (len(left), len(left) + len(right) - 1)]
     marks = [(face_low, "cara -Y de la viga"), (face_high, "cara +Y de la viga")]
     count = len(cases)
-    sections = [(_fixed(face_low, count), "cara -Y de la viga"), (_fixed(face_high, count), "cara +Y de la viga")]
+    sections = [(fixed(face_low, count), "cara -Y de la viga"), (fixed(face_high, count), "cara +Y de la viga")]
     if depth < spans[0]:
-        sections.append((_fixed(face_low - depth, count), "a d de la cara -Y de la viga"))
+        sections.append((fixed(face_low - depth, count), "a d de la cara -Y de la viga"))
     if depth < spans[1]:
-        sections.append((_fixed(face_high + depth, count), "a d de la cara +Y de la viga"))
-    return _envelope("Aletas de la zarpa (por metro)", samples, names, (marks, segments, True),
+        sections.append((fixed(face_high + depth, count), "a d de la cara +Y de la viga"))
+    return envelope("Aletas de la zarpa (por metro)", samples, names, (marks, segments, True),
                      sorted(sections, key=lambda item: item[0][0]))
 
 
@@ -245,4 +168,4 @@ def combined_diagrams(basis: Basis, footing: CombinedFooting, soil: Soil, cases:
     transversal se convierte."""
     longitudinal = long_beam_envelope(basis, footing, soil, cases)
     transverse = [flange_envelope(basis, footing, cases)] if footing.beam is not None else strip_envelopes(basis, footing, soil, cases)
-    return longitudinal, [declared_envelope(footing, envelope) for envelope in transverse]
+    return longitudinal, [declared_envelope(footing, item) for item in transverse]

@@ -5,11 +5,14 @@ geometría de las barras sale de domain/retaining_wall/detailing.py; el dibujo e
 drawing/views.py.
 
 Ejes de las vistas: en los cortes, x a través del muro (de la puntera a la izquierda al talón a la derecha) y z desde la
-cara inferior de la base; en el alzado, y a lo largo del muro y z.
+cara inferior de la base; en el alzado, y a lo largo del muro y z; en la planta, y a lo largo del muro (horizontal) y x a
+través (la puntera abajo y el talón arriba).
 
 - Geometría: el corte del concreto (capa MURO) con el relleno sobre el talón sombreado (capa RELLENO, patrón EARTH),
   cotas en cadena (puntera, pantalla y talón abajo; base y pantalla a la izquierda; el relleno a la derecha; el espesor
   de la pantalla arriba) y una nota con el largo, los recubrimientos y el área de concreto por metro.
+- Planta: la base en todo el largo del muro, la pantalla y el relleno sobre el talón sombreado, con el largo y las
+  cotas en cadena de la puntera, la pantalla y el talón (decisión del usuario: sin coordenadas globales, D-175).
 - Detallado del refuerzo: el corte con cada grupo de barras (las verticales y las transversales con sus patas de la
   cartilla; las horizontales de la pantalla y las longitudinales de la base como puntos) y su rótulo con llamada.
 - Barras despiezadas: cada marca dibujada aparte con sus patas, su cota y su rótulo, como la referencia.
@@ -100,6 +103,26 @@ def _geometry(drawing: Drawing, wall: RetainingWall) -> View:
     note = (f"{length}recubrimientos: pantalla {metres(wall.stem_cover)}, base {metres(wall.base_cover)}; "
             f"area de concreto {area:.2f} m2 por metro")
     view.entities.append(Text(LABELS, (left, -3.4 * gap), note, height))
+    view_title(drawing, view)
+    return view
+
+
+def _plan(drawing: Drawing, wall: RetainingWall) -> View:
+    """La planta del muro en su largo (decisión del usuario, D-175): la base, la pantalla y el relleno sobre el talón."""
+    assert wall.length is not None
+    half, width = wall.length / 2, wall.base_width
+    front, back = _faces(wall)
+    left, right = -width / 2, width / 2
+    soil = Polyline(BACKFILL, ((-half, back), (half, back), (half, right), (-half, right)), closed=True, pattern=EARTH)
+    base = Polyline(WALL, ((-half, left), (half, left), (half, right), (-half, right)), closed=True)
+    stem = Polyline(WALL, ((-half, front), (half, front), (half, back), (-half, back)), closed=True)
+    view = View("planta", f"Planta {wall.id}", [soil, base, stem])
+    height, gap = drawing.text_height(small=True), drawing.gap()
+    view.entities += [measure(((-half, left), (half, left)), (0.0, -1.0), gap, height),
+                      *chain([left, front, back, right], ("y", -half), ((-1.0, 0.0), gap), height),
+                      measure(((-half, left), (-half, right)), (-1.0, 0.0), 2 * gap, height),
+                      Text(LABELS, (0.0, (back + right) / 2), "RELLENO", height, align="center"),
+                      Text(LABELS, (0.0, (left + front) / 2), "PUNTERA", height, align="center")]
     view_title(drawing, view)
     return view
 
@@ -295,11 +318,11 @@ def _elevation(drawing: Drawing, wall: RetainingWall, marked: list[Marked]) -> V
 
 def wall_views(drawing: Drawing, wall: RetainingWall, runs: list[BarRun], rows: tuple[list[ScheduleRow], float],
                units: int) -> list[View]:
-    """Las vistas del tipo de un muro (D-175): geometría, detallado del refuerzo, barras despiezadas, alzado de la cara
-    del relleno y cartilla; rows = (cartilla, longitud comercial); units, las veces que se construye el tipo (D-159)."""
+    """Las vistas del tipo de un muro (D-175): geometría, planta, detallado del refuerzo, barras despiezadas, alzado de la
+    cara del relleno y cartilla; rows = (cartilla, longitud comercial); units, las veces que se construye el tipo (D-159)."""
     schedule, stock = rows
     marked = numbered(runs, run_marks(wall.id, runs, stock), stock, schedule)
     drawing.titles[wall.id] = wall_title(wall)
-    views = [_geometry(drawing, wall), _reinforcement(drawing, wall, marked), _bars(drawing, wall, marked),
+    views = [_geometry(drawing, wall), _plan(drawing, wall), _reinforcement(drawing, wall, marked), _bars(drawing, wall, marked),
              _elevation(drawing, wall, marked), cartilla_view(drawing, wall.id, schedule, units)]
     return [view for view in views if view.entities]

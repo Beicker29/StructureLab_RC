@@ -12,13 +12,10 @@ las capacidades y los estados no dependen de los ejes.
 
 import re
 from dataclasses import replace
-from typing import TYPE_CHECKING
 
 from structurelab_rc.domain.check import Check
+from structurelab_rc.domain.envelope import Envelope
 from structurelab_rc.model.combined import CombinedFooting, beam_to_global
-
-if TYPE_CHECKING:  # combined_diagrams importa los módulos que usan los nombres de las direcciones de este
-    from structurelab_rc.domain.footing.combined_diagrams import Envelope
 
 PRINCIPAL = "direccion principal"
 SECONDARY = "direccion secundaria"
@@ -103,7 +100,7 @@ def declared_checks(footing: CombinedFooting, checks: list[Check]) -> list[Check
     return out
 
 
-def declared_envelope(footing: CombinedFooting, envelope: "Envelope") -> "Envelope":
+def declared_envelope(footing: CombinedFooting, envelope: Envelope) -> Envelope:
     """Un diagrama transversal (posición y de la viga) en el eje X declarado: x = −y, así que las posiciones se invierten
     de orden y V, del cuerpo libre a la izquierda (−X), cambia de signo; M no cambia."""
     if not _rotated(footing):

@@ -204,6 +204,23 @@ def test_report_writes_the_dli_with_the_declared_template(tmp_path: Path, monkey
     assert len(written.elements[0].lines) == len(rows)  # una línea por marca de la cartilla
 
 
+def test_report_writes_the_wall_dli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """D-175: el muro en voladizo tiene su .dli como las zapatas: un elemento con una línea por marca; las verticales con
+    gancho de 90° al pie y de 180° en la corona (L-U) o solo en la corona (U), y las rectas de la pantalla y la base."""
+    template = tmp_path / "plantilla.dli"
+    template.write_bytes(_synthetic())
+    monkeypatch.setenv(TEMPLATE_VARIABLE, str(template))
+    output = tmp_path / "muro_voladizo"
+    report = report_file(frozen("aci_318_25", "muros", "muro_voladizo.json"), output)
+    path = output / "muro_voladizo.dli"
+    assert path in report.files and not report.notes
+    written = read_dli(path.read_bytes())
+    assert [element.name for element in written.elements] == ["M1"]
+    no7, no5 = "\"7/8''\"", "\"5/8''\""
+    assert written.elements[0].lines == (f"44  {no7}  5.94   L.35   U.25", f"22  {no5}  5.54   U.2", f"22  {no5}  9.9",
+                                         f"129  {no7}  2.67", f"16  {no7}  9.85")
+
+
 def test_report_without_template_says_so(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(TEMPLATE_VARIABLE, str(tmp_path / "no_existe.dli"))
     report = report_file(frozen("nsr_10", "zapatas", "zapata_centrica.json"), tmp_path / "salida")

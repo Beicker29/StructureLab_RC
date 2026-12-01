@@ -52,6 +52,16 @@ def stem_shears(wall: RetainingWall, thrust: Thrust, kind: str = "factored") -> 
     return [(case.case, case.earth_factor * thrust.horizontal * STRIP) for case in wall.cases if case.kind == kind]
 
 
+def stem_section(thrust: Thrust, factor: float, height: float) -> tuple[float, float]:
+    """(V, M) de la pantalla a la altura height sobre la cara superior de la base, por mm de muro, con el factor del empuje
+    de un caso: el empuje triangular sobre la cara (el de stem_thrust, ½·K·γ·h²) del relleno que queda encima, de altura
+    h = H − height, con su resultante a h/3 de la sección; en la unión (height = 0), Vu y Mu = Vu·H/3 de las
+    verificaciones. Por encima del relleno, nulos (D-175, diagramas)."""
+    depth = max(thrust.plane.height - height, 0.0)
+    shear = factor * thrust.horizontal * (depth / thrust.plane.height) ** 2 if thrust.plane.height > 0 else 0.0
+    return shear, shear * depth / 3
+
+
 def stem_moment(wall: RetainingWall, thrust: Thrust) -> float:
     """El mayor Mu de la pantalla en la unión con la base por franja de 1 m (N·mm), el de su flexión; 0 sin casos
     mayorados. Lo usa el despiece para la clase de los empalmes (D-175)."""

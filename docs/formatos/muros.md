@@ -215,11 +215,41 @@ dos caras y los recubrimientos quepan en el espesor de la pantalla y en el de la
 | `reinforcement` | El refuerzo declarado de la pantalla y de la base. |
 | `cases` | Los casos con sus factores. |
 | `checks` | Las verificaciones, cada una con su `case` (None si vale para todo el muro). |
+| `case_pressures` | Las presiones de cada caso, de servicio y mayorado, con sus factores (D-175): `lateral` (el empuje sobre la cara del relleno de la pantalla: `z top [mm]` y `z bottom [mm]` del triángulo y `p [kPa]` en su base), `heel` (la carga hacia abajo sobre el talón sin su concreto, `x [mm]` y `w [kPa]` en sus quiebres), `heel_points` (las puntuales, `x [mm]` y `P [kN]`), `soil` (`q puntera [kPa]`, `q talon [kPa]` y el tramo en contacto `contact [mm]`; null sin equilibrio), `resultant` (`x [mm]` y `N [kN]`), `thrust` (`Ph [kN]` y `Pv [kN]` del empuje para la estabilidad), `concrete` (el peso propio como presión: `stem [kPa]` y `base [kPa]`) y `forces` (la resultante de cada presión: `name`, `Fx [kN]` y `Fz [kN]`, con x hacia el talón y z hacia arriba, y su punto `x [mm]`, `z [mm]`): el empuje sobre la pantalla, los pesos de la pantalla y de la base, el peso del suelo, Pv del empuje y la reacción del suelo N. |
+| `diagrams` | Los diagramas envolventes de los casos mayorados (D-175), como los de las zapatas combinadas ([zapatas.md](zapatas.md)): la pantalla, la puntera y el talón, cada uno con `title`, `positions [mm]`, `M max [kN-m]`, `M min [kN-m]`, `V max [kN]`, `V min [kN]`, `marks`, `extremes` y `sections` (las secciones críticas con su máximo, su mínimo y su caso). Solo si todos los casos mayorados tienen equilibrio con el suelo. |
+
+**Diagramas (D-175).** Se calculan con las mismas funciones que las verificaciones:
+- **Pantalla:** posición = altura sobre la cara superior de la base. Con el relleno de altura h = H − z sobre la sección,
+  V = factor·Ph·(h/H)² y M = V·h/3; M > 0 tracciona la cara del relleno. Sección crítica: la unión con la base.
+- **Puntera:** posición desde su borde; V > 0 hacia arriba y M > 0 tracciona la cara inferior. Secciones críticas: la
+  cara exterior de la pantalla y a d de ella.
+- **Talón:** posición desde el borde de la puntera; V > 0 hacia abajo y M > 0 tracciona la cara superior. Sección
+  crítica: la cara del relleno. Las cargas van según su geometría (decisión del usuario):
+  - el concreto, uniforme;
+  - el suelo como la altura de relleno sobre cada x: el rectángulo con AB; con AC, la cuña entre la cara, la cara
+    superior del talón y AC, menos la cuña del talón entre AC y AB, y el triángulo ABC;
+  - Pv triangular a lo largo de AC (creciente hacia A), o puntual en AB.
+
+  Con Rankine y relleno horizontal, esto equivale en cada x al suelo uniforme sobre el talón.
 
 La memoria del muro tiene los capítulos de materiales; geometría, suelo y armado; empuje del relleno y casos de carga
-(la tabla de los empujes de la estabilidad y de la pantalla); revisión geotécnica (con la tabla de la resultante, las
-presiones y los factores de seguridad de cada caso de servicio); requisitos técnicos; flexión; cortante en una
+(la tabla de los empujes de la estabilidad y de la pantalla, y la figura de las presiones de cada caso); solicitaciones internas (los diagramas de cortante y de
+momento de la pantalla, la puntera y el talón, cada uno con la tabla de sus secciones críticas, D-175); revisión
+geotécnica (con la tabla de la resultante, las presiones y los factores de seguridad de cada caso de servicio);
+requisitos técnicos; flexión; cortante en una
 dirección; desarrollo; índices DCR; despiece y cantidades (si se pide despiece), y notas y limitaciones.
+
+Figuras (D-175):
+- `cargas_<id>_<n>_<caso>.svg`: una por caso, de servicio y mayorado, en su orden, con los factores del caso. Lleva dos
+  esquemas del corte del muro lado a lado:
+  - **Presiones, en kPa:**
+    - el empuje lateral triangular sobre la cara del relleno de la pantalla;
+    - el peso propio del concreto (el de la pantalla sobre su corona y el de la base sobre la puntera y el talón);
+    - las cargas del suelo y de Pv sobre el talón;
+    - la presión del suelo bajo la base, lineal en el largo en contacto.
+  - **Resultantes, en kN/m:** cada una como flecha con la punta en su punto de aplicación (E, Wp, Wb, Ws, Pv y N), y
+    debajo la lista con su valor, dirección, sentido y punto.
+- `diagrama_<id>_<pantalla|puntera|talon>_<cortante|momento>.svg`.
 
 ## Despiece y dibujo (D-175)
 
@@ -247,6 +277,8 @@ escala:
 - **Geometría:** el corte del concreto (capa `MURO`) y el relleno sobre el talón sombreado con el patrón EARTH (capa
   `RELLENO`, como la referencia); cotas en cadena y una nota con el largo, los recubrimientos y el área de concreto por
   metro.
+- **Planta:** la base en todo el largo del muro, la pantalla y el relleno sobre el talón sombreado, con el largo y las
+  cotas de la puntera, la pantalla y el talón; sin coordenadas globales (D-175).
 - **Detallado del refuerzo:** el corte con las verticales y las transversales con las patas de su cartilla, las
   horizontales y las longitudinales como puntos, y el rótulo de cada grupo con su llamada.
 - **Barras despiezadas:** cada marca dibujada aparte con sus patas, la cota de su tramo y su rótulo.
