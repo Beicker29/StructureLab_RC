@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from wall_inputs import bars
+from wall_inputs import bars, basis, internal_soil, wall
 
 from structurelab_rc.codes.registry import PROFILES
 from structurelab_rc.domain.basis import Basis
@@ -14,6 +14,7 @@ from structurelab_rc.domain.check import Check
 from structurelab_rc.domain.retaining_wall import base as names
 from structurelab_rc.domain.retaining_wall.base import base_checks
 from structurelab_rc.domain.retaining_wall.thrust import stability_thrust
+from structurelab_rc.domain.status import Status
 from structurelab_rc.mechanics.flexure import CompressionStrip, SteelLayer, cracked_steel_stress
 from structurelab_rc.model.project import Materials
 from structurelab_rc.model.retaining_wall import RetainingSoil, RetainingWall
@@ -99,3 +100,22 @@ def test_the_manual_toe_service_stress() -> None:
     fs = cracked_steel_stress(7500 * lb_ft, (CompressionStrip(1000.0, 0.0, 609.6),), (SteelLayer(20.56 * 25.4, 0.8 * 645.16 / 0.3048),),
                               200000 / (4700 * 31.03**0.5))
     assert fs == pytest.approx(5858 * 0.00689476, rel=1e-2)
+
+
+def test_the_shear_key_is_a_cantilever_under_the_passive_pressure() -> None:
+    """D-176, manual ACI MNL-17(21), ejemplo 5: la llave bajo la pasiva Kp·γ·z de hb a hb + hk (sin el suelo sobre la
+    puntera), por el factor del empuje: V = Kp·γ·(hb·hk + hk²/2) y M = Kp·γ·(hb·hk²/2 + hk³/3) en la unión con la base."""
+    key = {"position": 914.4, "width": 508.0, "depth": 381.0, "soil_friction_coefficient": 0.7,
+           "bars": bars("#7", 304.8, "hook90"), "cover": 76.2}
+    factored = {"case": "1.2D+1.6H", "kind": "factored", "dead_factor": 1.2, "fill_factor": 1.6, "earth_factor": 1.6}
+    own = RetainingWall.model_validate(wall(heel=2600.0, base_thickness=406.4, shear_key=key, cases=[factored]))
+    soil = RetainingSoil.model_validate(internal_soil(passive_coefficient=3.69, unit_weight_front=17.28))
+    unit = 3.69 * 17.28e-6 * 1.6  # N/mm³ por el factor
+    hb, hk = 406.4, 381.0
+    expected_v, expected_m = unit * (hb * hk + hk**2 / 2) * 1000.0, unit * (hb * hk**2 / 2 + hk**3 / 3) * 1000.0
+    checks = {check.name: check for check in names.key_checks(basis(), own, soil)}
+    assert checks["Flexion llave"].demand == pytest.approx(expected_m, rel=1e-12)
+    assert checks["Cortante llave"].demand == pytest.approx(expected_v, rel=1e-12)
+    assert checks["Desarrollo barras de la llave en la base"].capacity == pytest.approx(hb - own.base_cover)
+    without = RetainingSoil.model_validate(internal_soil())
+    assert [check.status for check in names.key_checks(basis(), own, without)] == [Status.INCOMPLETE]

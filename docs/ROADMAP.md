@@ -13,7 +13,7 @@ neutras que después reutilizan las vigas.
 
 El usuario elige entre:
 
-1. Muro de contención en voladizo, fase A (en curso, ver [Muros de contención](#muros-de-contención-d-173)).
+1. Muro de contención en voladizo, fase B: diseño (ver [Muros de contención](#muros-de-contención-d-173)).
 2. Cerrar lo pendiente de cabezales (ver [Cabezales](#cabezales-sobre-pilotes)).
 3. El siguiente tipo de cimentación (ver [Tipos nuevos](#tipos-nuevos-uno-por-vez-d-052-d-055)).
 
@@ -42,6 +42,8 @@ El usuario elige entre:
      longitudes de la cartilla;
    - en AutoCAD, el DXF con la planta nueva;
    - en la memoria, las presiones de cada caso y los diagramas de la pantalla, la puntera y el talón.
+   - los ejemplos de la fase A2 (D-176): las figuras de presiones y resultantes por caso (plano AB o AC, suelo que cuenta
+     como peso, cotas), el corte acotado de la geometría y el dibujo de la pantalla variable y de la llave.
 
 ## Cimentaciones
 
@@ -86,7 +88,9 @@ Geotechnical Engineering* SI, 8.ª ed., 2014, capítulo 13, sin simplificaciones
    la pasiva declarada, presiones bajo la base, pantalla como losa en una dirección (flexión, cortante, mínimos,
    separaciones y retracción), talón con carga neta y factor del relleno declarado, puntera y desarrollo de los
    pasadores. Cada caso declara sus factores de carga.
-2. Fase A2: sobrecarga, relleno inclinado, muro sin puntera o sin talón y llave de cortante (ejemplos 3 a 6 del manual).
+2. Fase A2 hecha (D-176): talud, sobrecarga, pantalla de espesor variable, muro sin puntera o sin talón y llave de
+   cortante (ejemplos 3 a 6 del manual y 13.1 de Das). Pendientes: talud con quiebre (cuña de prueba o Culmann) y
+   cargas en franja o en línea (Das §12.7).
 3. Fase B: diseño de menor costo, cada solución verificada.
 4. Fase C: despiece. Hecho para el muro verificado (D-175): cartilla con el largo declarado, marcas y empalmes.
    Pendientes:

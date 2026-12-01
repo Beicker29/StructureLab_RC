@@ -18,6 +18,7 @@ from structurelab_rc.domain.footing.combined_beam import two_way_warning
 from structurelab_rc.domain.footing.combined_columns import BEAM_SHEAR
 from structurelab_rc.domain.pile_cap.loads import CapAnalysis
 from structurelab_rc.domain.retaining_wall.pressures import CasePressures
+from structurelab_rc.domain.retaining_wall.section import wall_section
 from structurelab_rc.domain.retaining_wall.thrust import Thrust
 from structurelab_rc.domain.status import Status, aggregate
 from structurelab_rc.model.combined import COLUMNS, CombinedColumn, CombinedFooting, beam_to_global
@@ -54,7 +55,10 @@ _VALUE_UNITS = {"s": "mm", "db": "mm", "dagg": "mm", "bslab sin recortar": "mm",
                 "my* inf": "N*mm/mm", "my* sup": "N*mm/mm",
                 # Muro de contención (D-173), por franja de 1 m: pesos, empuje, resultante y presiones; fisuración (D-174).
                 "W pantalla": "N", "W base": "N", "W suelo": "N", "Pv": "N", "H": "N", "Pp": "N", "e": "mm",
-                "x resultante": "mm", "q puntera": "N/mm2", "q talon": "N/mm2", "Ms": "N*mm", "fs calculado": "MPa"}
+                "x resultante": "mm", "q puntera": "N/mm2", "q talon": "N/mm2", "Ms": "N*mm", "fs calculado": "MPa",
+                # D-176: la sobrecarga y el deslizamiento con llave de cortante.
+                "W sobrecarga": "N", "Pv sobrecarga": "N", "mu' P delante de la llave": "N", "mu P detras de la llave": "N",
+                "H hasta el fondo de la llave": "N"}
 # Valores con número: "esquina 3 v" (esfuerzo de punzonamiento en la esquina 3) y sus coordenadas (D-083).
 _CORNER_UNITS = {"x": "mm", "y": "mm", "v": "MPa"}
 
@@ -391,21 +395,27 @@ WallAnalyses = dict[str, WallAnalysis]
 
 
 def _case_pressures_data(own: CasePressures) -> dict[str, Any]:
-    """Las presiones de un caso sobre el muro (D-175) en kPa y, las fuerzas, en kN por metro; x desde el borde de la
-    puntera y z desde la cara inferior de la base, en mm."""
-    top, bottom, lateral = own.lateral
+    """Las presiones de un caso sobre el muro (D-175, D-176) en kPa y, las fuerzas, en kN por metro; x desde el borde de
+    la puntera y z desde la cara inferior de la base, en mm."""
+    name, heel, foot, top = own.plane
+
+    def point(value: tuple[float, float]) -> list[float]:
+        return [significant(value[0]), significant(value[1])]
+
     data: dict[str, Any] = {
         "case": own.case, "kind": own.kind,
-        "lateral": {"z top [mm]": significant(top), "z bottom [mm]": significant(bottom), "p [kPa]": significant(lateral * 1e3)},
-        "heel": [{"x [mm]": significant(x), "w [kPa]": significant(value * 1e3)} for x, value in own.heel],
-        "heel_points": [{"x [mm]": significant(x), "P [kN]": significant(force)} for x, force in own.heel_points],
-        "thrust": {"Ph [kN]": significant(own.thrust[0]), "Pv [kN]": significant(own.thrust[1])},
+        "plane": {"name": name, "heel": heel, "foot [mm]": point(foot), "top [mm]": point(top),
+                  "p soil [kPa]": significant(own.push[0] * 1e3), "p surcharge [kPa]": significant(own.push[1] * 1e3),
+                  "angle [deg]": significant(math.degrees(own.push[2]))},
+        "soil_polygon [mm]": [point(vertex) for vertex in own.soil],
+        "sliver_polygon [mm]": [point(vertex) for vertex in own.sliver],
+        "weights": [{"x [mm]": significant(x), "w [kPa]": significant(value * 1e3)} for x, value in own.weights],
         "concrete": {"stem [kPa]": significant(own.concrete[0] * 1e3), "base [kPa]": significant(own.concrete[1] * 1e3)},
-        "forces": [{"name": name, "Fx [kN]": significant(fx), "Fz [kN]": significant(fz), "x [mm]": significant(x),
-                    "z [mm]": significant(z)} for name, fx, fz, x, z in own.forces],
+        "forces": [{"name": force, "Fx [kN]": significant(fx), "Fz [kN]": significant(fz), "x [mm]": significant(x),
+                    "z [mm]": significant(z)} for force, fx, fz, x, z in own.forces],
         "soil": None, "resultant": None}
-    if own.soil is not None:
-        q_toe, q_heel, (low, high) = own.soil
+    if own.reaction is not None:
+        q_toe, q_heel, (low, high) = own.reaction
         data["soil"] = {"q puntera [kPa]": significant(q_toe * 1e3), "q talon [kPa]": significant(q_heel * 1e3),
                         "contact [mm]": [significant(low), significant(high)]}
     if own.resultant is not None:
@@ -427,6 +437,24 @@ def _thrust_data(thrust: Thrust) -> dict[str, Any]:
             "W suelo [kN]": significant(kN(thrust.soil_weight * per_m)), "invalida": thrust.blocked}
 
 
+def _outline_data(wall: RetainingWall) -> dict[str, Any]:
+    """El corte del muro para las figuras (D-176): el contorno del concreto (la base con la llave, la pantalla), C (la
+    corona de la cara en contacto con el relleno), B (la superficie sobre el extremo del talón) y la llave."""
+    section = wall_section(wall)
+    (f0, f1), (b0, b1) = section.front, section.back
+    bottom: list[tuple[float, float]] = [(0.0, 0.0)]
+    if section.key is not None:
+        x, width, depth = section.key
+        bottom += [(x, 0.0), (x, -depth), (x + width, -depth), (x + width, 0.0)]
+    outline = [*bottom, (section.width, 0.0), (section.width, section.hb), (b0, section.hb), (b1, section.top),
+               (f1, section.top), (f0, section.hb), (0.0, section.hb)]
+    return {"outline": [[significant(x), significant(z)] for x, z in dict.fromkeys(outline)],
+            "contact": [significant(value) for value in section.contact],
+            "above_heel_end": [significant(value) for value in section.above_heel_end],
+            **({"shear_key": {"position": wall.shear_key.position, "width": wall.shear_key.width, "depth": wall.shear_key.depth}}
+               if wall.shear_key is not None else {})}
+
+
 def retaining_wall_data(wall: RetainingWall, checks: list[Check],
                         analysis: WallAnalysis | None) -> dict[str, Any]:
     """Un muro de contención (D-173): geometría, teoría del empuje declarada, refuerzo, casos, empujes calculados, sus
@@ -437,13 +465,21 @@ def retaining_wall_data(wall: RetainingWall, checks: list[Check],
         "geometry [mm]": {"stem_height": wall.stem_height, "stem_thickness": wall.stem_thickness, "toe": wall.toe,
                           "heel": wall.heel, "base_thickness": wall.base_thickness, "backfill_height": wall.backfill_height,
                           "stem_cover": wall.stem_cover, "base_cover": wall.base_cover, "base_width": wall.base_width,
-                          "retained_height": wall.retained_height},
+                          "retained_height": wall_section(wall).retained_height,
+                          **({"stem_thickness_top": wall.stem_thickness_top, "stem_front_batter": wall.stem_front_batter}
+                             if wall.stem_thickness_top is not None else {}),
+                          **_outline_data(wall)},
         "earth_pressure": {"state": pressure.state, "method": pressure.method, "coefficient": pressure.coefficient,
                            "ocr": pressure.ocr,
                            "wall_friction_angle [deg]": None if pressure.wall_friction_angle is None
                            else significant(math.degrees(pressure.wall_friction_angle))},
-        "reinforcement": {"stem": wall.stem.model_dump(exclude_none=True), "base": wall.base.model_dump(exclude_none=True)},
-        "cases": [case.model_dump() for case in wall.cases],
+        # D-176: el talud y la sobrecarga del relleno, solo si se declaran.
+        **({"backfill": {"slope [deg]": significant(math.degrees(wall.backfill_slope)),
+                         "surcharge [kPa]": None if wall.surcharge is None else significant(wall.surcharge * 1e3)}}
+           if wall.backfill_slope or wall.surcharge is not None else {}),
+        "reinforcement": {"stem": wall.stem.model_dump(exclude_none=True), "base": wall.base.model_dump(exclude_none=True),
+                          **({"shear_key": wall.shear_key.model_dump()} if wall.shear_key is not None else {})},
+        "cases": [case.model_dump(exclude_none=True) for case in wall.cases],
         # Como en las zapatas, cada verificación lleva su caso (None si vale para todo el muro).
         "checks": [{**check_data(check), "case": check.case} for check in checks],
     }

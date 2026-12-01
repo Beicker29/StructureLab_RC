@@ -55,8 +55,11 @@ def test_stability_matches_the_oracle(folder: str, case_id: str) -> None:
 
     close(_value(bearing, "N"), expected["N_kN"], KN_M)
     close(_value(bearing, "H"), expected["H_kN"], KN_M)
-    close(_value(bearing, "Mr"), expected["Mr_kNm"], KNM_M)
-    close(_value(bearing, "Mo"), expected["Mo_kNm"], KNM_M)
+    # Talón corto con talud (D-176): la ruta de AC equivale a la de AB en la resultante, no en Mr y Mo por separado.
+    close(_value(bearing, "Mr") - _value(bearing, "Mo"), expected["Mr_kNm"] - expected["Mo_kNm"], KNM_M)
+    if not item.get("resultant_only"):
+        close(_value(bearing, "Mr"), expected["Mr_kNm"], KNM_M)
+        close(_value(bearing, "Mo"), expected["Mo_kNm"], KNM_M)
     statuses = tuple(str(check.status) for check in (bearing, contact, sliding, overturning))
     assert statuses == (expected["bearing"], expected["contact_status"], expected["sliding"], expected["overturning"])
     if not expected["equilibrium"]:
@@ -70,7 +73,8 @@ def test_stability_matches_the_oracle(folder: str, case_id: str) -> None:
     close(sliding.capacity or 0.0, expected["R_kN"], KN_M)
     close(_value(sliding, "Pp"), expected["Pp_kN"], KN_M)
     close(_value(sliding, "FS"), expected["FS_sliding"], 1.0)
-    close(_value(overturning, "FS"), expected["FS_overturning"], 1.0)
+    if not item.get("resultant_only"):
+        close(_value(overturning, "FS"), expected["FS_overturning"], 1.0)
     assert bearing.clause == oracle["bearing_clause"] and sliding.clause == oracle["stability_clause"]
 
 

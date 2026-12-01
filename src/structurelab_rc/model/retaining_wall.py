@@ -3,9 +3,12 @@ grados al declarar, convertidos a N/mm³, MPa y radianes al cargar. Los nombres 
 la unidad (decisión del usuario); los comunes con las zapatas (BearingSoil) conservan los suyos. El cálculo es por metro
 de muro.
 
-Sección transversal: la pantalla (stem) de espesor constante se apoya en la base, que se extiende hacia el lado del
-relleno (talón, heel) y hacia el frente (puntera, toe). El relleno es horizontal en esta fase; su cara superior queda a
-backfill_height sobre la cara superior de la base. Las propiedades que salen de las dimensiones (ancho de la base,
+Sección transversal: la pantalla (stem) se apoya en la base, que se extiende hacia el lado del relleno (talón, heel) y
+hacia el frente (puntera, toe); una de las dos puede faltar (D-176). La pantalla tiene stem_thickness en la base y,
+opcionalmente, stem_thickness_top en la corona, con su cara exterior retirada stem_front_batter en la corona: espesor
+lineal, con la cara del relleno, la exterior o ambas inclinadas (D-176). El relleno llega a backfill_height sobre la
+cara superior de la base en la cara de la pantalla y sube desde allí con backfill_slope (talud infinito, D-176), con la
+sobrecarga uniforme surcharge por área horizontal. Las propiedades que salen de las dimensiones (ancho de la base,
 alturas, pesos) se calculan; nunca se declaran.
 """
 
@@ -111,16 +114,35 @@ class BaseReinforcement(_Input):
     longitudinal: BarSet
 
 
+class ShearKey(_Input):
+    """La llave de cortante bajo la base (D-176, manual ACI MNL-17(21), ejemplo 5): position, de la cara inferior del
+    borde de la puntera a la cara de la llave del lado de la puntera; width y depth (bajo la cara inferior de la base);
+    soil_friction_coefficient, la fricción suelo–suelo delante de la llave (declarada, como el manual); bars, las barras
+    verticales de la cara de la llave del lado de la puntera (la cara en tracción bajo la pasiva), con su recubrimiento
+    libre cover."""
+
+    position: NonNegativeFloat
+    width: PositiveFloat
+    depth: PositiveFloat
+    soil_friction_coefficient: PositiveFloat
+    bars: BarSet
+    cover: PositiveFloat
+
+
 class WallCase(_Input):
     """Un caso de carga del muro (D-173, como D-057): kind distingue servicio (estabilidad y presiones) de mayorado
     (resistencia); cada caso declara los factores de su combinación: dead_factor multiplica el peso propio del concreto,
-    fill_factor el peso del relleno sobre el talón y earth_factor el empuje del relleno."""
+    fill_factor el peso del relleno sobre el talón y earth_factor el empuje del relleno. Con sobrecarga (D-176),
+    surcharge_factor multiplica su empuje y surcharge_weight_factor su peso sobre el talón (los dos obligatorios con
+    sobrecarga y prohibidos sin ella)."""
 
     case: str = Field(min_length=1)
     kind: Literal["service", "factored"]
     dead_factor: NonNegativeFloat
     fill_factor: NonNegativeFloat
     earth_factor: NonNegativeFloat
+    surcharge_factor: NonNegativeFloat | None = None
+    surcharge_weight_factor: NonNegativeFloat | None = None
 
 
 class RetainingWall(_Input):
@@ -135,25 +157,47 @@ class RetainingWall(_Input):
     length: PositiveFloat | None = None  # mm, a lo largo del muro: las cantidades de la cartilla (D-175); obligatorio con despiece
     stem_height: PositiveFloat
     stem_thickness: PositiveFloat
+    stem_thickness_top: PositiveFloat | None = None  # D-176: espesor en la corona; sin él, constante
+    stem_front_batter: NonNegativeFloat | None = None  # D-176: retiro de la cara exterior en la corona, con stem_thickness_top
     toe: NonNegativeFloat
     heel: NonNegativeFloat
     base_thickness: PositiveFloat
     backfill_height: PositiveFloat
+    backfill_slope: float = Field(default=0.0, ge=0.0, lt=90.0)  # D-176: talud α del relleno, en grados (0: horizontal)
+    surcharge: PositiveFloat | None = None  # D-176: sobrecarga uniforme sobre el relleno, kPa por área horizontal
     stem_cover: PositiveFloat
     base_cover: PositiveFloat
     earth_pressure: EarthPressure
+    shear_key: ShearKey | None = None  # D-176
     stem: StemReinforcement
     base: BaseReinforcement
     cases: tuple[WallCase, ...] = Field(min_length=1)
+
+    @field_validator("backfill_slope")
+    @classmethod
+    def _slope_to_radians(cls, value: float) -> float:
+        return math.radians(value)
+
+    @field_validator("surcharge")
+    @classmethod
+    def _surcharge_to_mpa(cls, value: float | None) -> float | None:
+        return None if value is None else value * MPA_PER_KPA
 
     @model_validator(mode="after")
     def _check(self) -> Self:
         if self.backfill_height > self.stem_height:
             raise ValueError(f"el relleno del muro '{self.id}' pasa de la altura de la pantalla")
-        if self.toe <= 0 or self.heel <= 0:
-            raise ValueError(f"el muro '{self.id}' necesita puntera y talón: el muro sin uno de ellos queda para la fase A2 "
-                             "(D-173)")
-        for part, cover, thickness in (("la pantalla", self.stem_cover, self.stem_thickness),
+        if self.toe <= 0 and self.heel <= 0:
+            raise ValueError(f"el muro '{self.id}' necesita puntera o talón (D-176)")
+        self._check_stem()
+        self._check_surcharge()
+        key = self.shear_key
+        if key is not None:
+            if key.position + key.width > self.base_width:
+                raise ValueError(f"la llave de cortante del muro '{self.id}' sale de la base (D-176)")
+            if 2 * key.cover >= key.width:
+                raise ValueError(f"el recubrimiento de la llave del muro '{self.id}' no deja espacio para el refuerzo (D-176)")
+        for part, cover, thickness in (("la pantalla", self.stem_cover, self.stem_thickness_top or self.stem_thickness),
                                        ("la base", self.base_cover, self.base_thickness)):
             if 2 * cover >= thickness:
                 raise ValueError(f"el recubrimiento de {part} del muro '{self.id}' no deja espacio para el refuerzo")
@@ -166,12 +210,44 @@ class RetainingWall(_Input):
             raise ValueError(f"el refuerzo del muro '{self.id}' no lleva band_spacing (es de las zapatas)")
         return self
 
+    def _check_stem(self) -> None:
+        """La pantalla de espesor variable (D-176): los dos datos juntos, más delgada en la corona y con la cara del relleno
+        sin inclinarse hacia el relleno."""
+        if (self.stem_thickness_top is None) != (self.stem_front_batter is None):
+            raise ValueError(f"el muro '{self.id}' declara stem_thickness_top y stem_front_batter juntos (D-176)")
+        if self.stem_thickness_top is None or self.stem_front_batter is None:
+            return
+        if self.stem_thickness_top > self.stem_thickness:
+            raise ValueError(f"la pantalla del muro '{self.id}' es más gruesa en la corona que en la base (D-176)")
+        if self.stem_front_batter > self.stem_thickness - self.stem_thickness_top:
+            raise ValueError(f"el retiro de la cara exterior del muro '{self.id}' pasa de la diferencia de espesores: "
+                             "la cara del relleno quedaría hacia el relleno (D-176)")
+
+    def _check_surcharge(self) -> None:
+        """Los factores de la sobrecarga en cada caso, obligatorios con ella y prohibidos sin ella (D-176)."""
+        for case in self.cases:
+            declared = (case.surcharge_factor is not None, case.surcharge_weight_factor is not None)
+            if self.surcharge is not None and not all(declared):
+                raise ValueError(f"el caso '{case.case}' del muro '{self.id}' necesita surcharge_factor y "
+                                 "surcharge_weight_factor: el muro tiene sobrecarga (D-176)")
+            if self.surcharge is None and any(declared):
+                raise ValueError(f"el caso '{case.case}' del muro '{self.id}' declara factores de sobrecarga sin sobrecarga (D-176)")
+
     @property
     def base_width(self) -> float:
         """Ancho de la base: puntera + pantalla + talón, en mm."""
         return self.toe + self.stem_thickness + self.heel
 
     @property
-    def retained_height(self) -> float:
-        """Altura del empuje para la estabilidad (D-173): del fondo de la base a la cara superior del relleno, en mm."""
-        return self.base_thickness + self.backfill_height
+    def crown_thickness(self) -> float:
+        """Espesor de la pantalla en la corona (D-176): stem_thickness_top o, sin él, el de la base."""
+        return self.stem_thickness if self.stem_thickness_top is None else self.stem_thickness_top
+
+    @property
+    def front_batter(self) -> float:
+        """Retiro de la cara exterior de la pantalla en la corona (D-176): 0 con espesor constante."""
+        return self.stem_front_batter or 0.0
+
+    def case_surcharge(self, case: WallCase) -> tuple[float, float]:
+        """(factor del empuje, factor del peso) de la sobrecarga en el caso; (0, 0) sin sobrecarga (D-176)."""
+        return (case.surcharge_factor or 0.0, case.surcharge_weight_factor or 0.0)

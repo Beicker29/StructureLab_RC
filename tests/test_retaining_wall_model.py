@@ -11,6 +11,7 @@ from wall_inputs import project as _project
 from wall_inputs import soil as _soil
 from wall_inputs import wall as _wall
 
+from structurelab_rc.domain.retaining_wall.section import wall_section
 from structurelab_rc.domain.status import Status
 from structurelab_rc.domain.validation import validate_project
 from structurelab_rc.model.project import Project
@@ -28,7 +29,7 @@ def test_the_manual_example_loads_with_internal_units() -> None:
     assert soil.allowable_pressure == pytest.approx(0.1436)  # MPa
     assert soil.friction_angle == pytest.approx(math.radians(35.0))
     assert wall.base_width == pytest.approx(762.0 + 381.0 + 1676.0)
-    assert wall.retained_height == pytest.approx(610.0 + 4877.0)
+    assert wall_section(wall).retained_height == pytest.approx(610.0 + 4877.0)
     assert validate_project(project, BARS).status is Status.PASS
 
 
@@ -75,9 +76,13 @@ def test_the_passive_pressure_needs_its_coefficient_and_the_front_soil_weight() 
     assert soil.unit_weight_front == pytest.approx(17.28e-6)
 
 
-@pytest.mark.parametrize(("change", "message"), [({"backfill_height": 5000.0}, "relleno"), ({"toe": 0.0}, "puntera"),
-                                                 ({"heel": 0.0}, "talón"), ({"stem_cover": 200.0}, "pantalla"),
-                                                 ({"base_cover": 400.0}, "base")])
+_INVALID = [({"backfill_height": 5000.0}, "relleno"), ({"toe": 0.0, "heel": 0.0}, "puntera o talón"),
+            ({"stem_cover": 200.0}, "pantalla"), ({"base_cover": 400.0}, "base"),
+            ({"stem_thickness_top": 300.0}, "juntos"), ({"stem_thickness_top": 400.0, "stem_front_batter": 0.0}, "corona"),
+            ({"stem_thickness_top": 300.0, "stem_front_batter": 100.0}, "retiro"), ({"surcharge": 10.0}, "surcharge_factor")]
+
+
+@pytest.mark.parametrize(("change", "message"), _INVALID)
 def test_invalid_walls_are_rejected(change: dict[str, float], message: str) -> None:
     with pytest.raises(ValidationError, match=message):
         RetainingWall.model_validate(_wall(**change))

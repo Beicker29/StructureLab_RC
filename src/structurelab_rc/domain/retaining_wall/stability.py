@@ -24,12 +24,13 @@ from structurelab_rc.codes.registry import Profile
 from structurelab_rc.domain.check import Check
 from structurelab_rc.domain.footing.service import BEARING, CONTACT, CONTACT_CLAUSE
 from structurelab_rc.domain.footing.stability import OVERTURNING, SLIDING
+from structurelab_rc.domain.retaining_wall.section import wall_section, weight
 from structurelab_rc.domain.retaining_wall.thrust import Thrust
 from structurelab_rc.domain.status import Status
-from structurelab_rc.errors import incomplete, invalid_input
+from structurelab_rc.errors import StructuredError, incomplete, invalid_input
 from structurelab_rc.mechanics.earth_pressure import passive_force
 from structurelab_rc.mechanics.materials import NoEquilibrium
-from structurelab_rc.mechanics.soil_pressure import footing_pressure
+from structurelab_rc.mechanics.soil_pressure import SoilPressure, footing_pressure
 from structurelab_rc.model.retaining_wall import RetainingSoil, RetainingWall, WallCase
 
 STRIP = 1.0  # mm: la franja de muro sobre la que se resuelve la presión (todo es por unidad de ancho)
@@ -60,23 +61,40 @@ class WallResultant:
 
 
 def wall_resultant(wall: RetainingWall, soil: RetainingSoil, case: WallCase, thrust: Thrust) -> WallResultant:
-    """Las fuerzas del caso con sus factores declarados (D-173) y sus momentos alrededor del borde de la puntera."""
-    gamma = soil.unit_weight_concrete
-    stem = gamma * wall.stem_thickness * wall.stem_height * case.dead_factor
-    base = gamma * wall.base_width * wall.base_thickness * case.dead_factor
+    """Las fuerzas del caso con sus factores declarados (D-173, D-176) y sus momentos alrededor del borde de la puntera:
+    los pesos del concreto (polígonos de la pantalla y la base), el suelo y la sobrecarga del lado del muro, y el empuje
+    del relleno y el de la sobrecarga en sus puntos."""
+    section = wall_section(wall)
+    gamma = soil.unit_weight_concrete * case.dead_factor
+    stem, stem_x = weight(section.stem(), gamma)
+    base, base_x = weight(section.base(), gamma)
+    if section.key is not None:  # la llave de cortante con la base (D-176)
+        key, key_x = weight(section.shear_key(), gamma)
+        base, base_x = base + key, (base * base_x + key * key_x) / (base + key)
     # El suelo sobre el talón lleva siempre el factor del relleno (opción b de la decisión 9): la parte que P_a contiene
-    # (el triángulo ABC con Chu) va con el del empuje dentro de P_a y se corrige aquí con (relleno − empuje).
+    # (el triángulo ABC con Chu) va con el factor del empuje dentro de P_a y se corrige aquí con (relleno − empuje); lo
+    # mismo la sobrecarga con su factor del peso y el de su empuje (D-176).
+    pushing, carried = wall.case_surcharge(case)
     correction = thrust.inside_weight * (case.fill_factor - case.earth_factor)
     fill = thrust.soil_weight * case.fill_factor + correction
+    over = (thrust.surcharge_weight[0] * carried, thrust.surcharge_inside[0] * (carried - pushing))
     vertical, horizontal = thrust.vertical * case.earth_factor, thrust.horizontal * case.earth_factor
+    q_horizontal, q_vertical, (q_x, q_z) = thrust.surcharge
+    q_horizontal, q_vertical = q_horizontal * pushing, q_vertical * pushing
     x_thrust, y_thrust = thrust.point
-    resisting = (stem * (wall.toe + wall.stem_thickness / 2) + base * wall.base_width / 2
-                 + thrust.soil_weight * case.fill_factor * thrust.soil_x + correction * thrust.inside_x + vertical * x_thrust)
+    resisting = (stem * stem_x + base * base_x + thrust.soil_weight * case.fill_factor * thrust.soil_x
+                 + correction * thrust.inside_x + vertical * x_thrust + over[0] * thrust.surcharge_weight[1]
+                 + over[1] * thrust.surcharge_inside[1] + q_vertical * q_x)
     passive = 0.0
     if soil.passive_coefficient is not None and soil.unit_weight_front is not None:
-        passive = passive_force(soil.passive_coefficient, soil.unit_weight_front, 0.0, wall.base_thickness, 0.0)
-    parts = (("W pantalla", stem), ("W base", base), ("W suelo", fill), ("Pv", vertical))
-    return WallResultant(stem + base + fill + vertical, horizontal, resisting, horizontal * y_thrust, passive, parts)
+        # Sobre el espesor de la base y, con llave, hasta su fondo, sin el suelo sobre la puntera (manual, ejemplo 5).
+        depth = wall.base_thickness + (wall.shear_key.depth if wall.shear_key is not None else 0.0)
+        passive = passive_force(soil.passive_coefficient, soil.unit_weight_front, 0.0, depth, 0.0)
+    parts: tuple[tuple[str, float], ...] = (("W pantalla", stem), ("W base", base), ("W suelo", fill), ("Pv", vertical))
+    if wall.surcharge is not None:  # D-176: el peso de la sobrecarga y la componente vertical de su empuje
+        parts += (("W sobrecarga", sum(over)), ("Pv sobrecarga", q_vertical))
+    return WallResultant(stem + base + fill + vertical + sum(over) + q_vertical, horizontal + q_horizontal, resisting,
+                         horizontal * y_thrust + q_horizontal * q_z, passive, parts)
 
 
 def stability_checks(profile: Profile, wall: RetainingWall, soil: RetainingSoil, thrust: Thrust) -> list[Check]:
@@ -86,14 +104,15 @@ def stability_checks(profile: Profile, wall: RetainingWall, soil: RetainingSoil,
     if not cases:
         error = incomplete("El muro no tiene casos de servicio", member=wall.id)
         return [Check(BEARING, Status.INCOMPLETE, (error,), clauses["bearing"], member=wall.id)]
-    return [check for case in cases for check in _case_checks(clauses, wall, soil, (case, wall_resultant(wall, soil, case, thrust)))]
+    return [check for case in cases
+            for check in _case_checks(clauses, wall, soil, (case, wall_resultant(wall, soil, case, thrust), thrust))]
 
 
 def _case_checks(clauses: dict[str, str], wall: RetainingWall, soil: RetainingSoil,
-                 given: tuple[WallCase, WallResultant]) -> list[Check]:
+                 given: tuple[WallCase, WallResultant, Thrust]) -> list[Check]:
     """Las cuatro revisiones de un caso; las fuerzas y momentos se reportan por franja de 1 m de muro, como la pantalla
     y la base (el cálculo es por mm)."""
-    case, unit_resultant = given
+    case, unit_resultant, thrust = given
     resultant = unit_resultant.scaled(REPORT_STRIP)
     member, name = wall.id, case.case
     where = {"member": member, "case": name}
@@ -114,8 +133,12 @@ def _case_checks(clauses: dict[str, str], wall: RetainingWall, soil: RetainingSo
     fraction = pressure.contact_fraction()
     p_toe, p_heel = pressure.at(-width / 2, 0.0), pressure.at(width / 2, 0.0)
     friction = soil.friction_coefficient * resultant.n
-    resistance = friction + resultant.passive
-    sliding_ok = soil.sliding_safety_factor * resultant.horizontal <= resistance
+    resistance, driving = friction + resultant.passive, resultant.horizontal
+    key_values: tuple[tuple[str, float], ...] = ()
+    key_errors: tuple[StructuredError, ...] = ()
+    if wall.shear_key is not None:
+        resistance, driving, key_values, key_errors = _keyed(wall, soil, (case, resultant, thrust), pressure)
+    sliding_ok = soil.sliding_safety_factor * driving <= resistance
     overturning_ok = soil.overturning_safety_factor * resultant.overturning <= resultant.resisting
     return [
         Check(BEARING, Status.PASS if pressure.pmax <= soil.allowable_pressure else Status.FAIL, clause=clauses["bearing"],
@@ -123,16 +146,44 @@ def _case_checks(clauses: dict[str, str], wall: RetainingWall, soil: RetainingSo
               values=(*values, ("q puntera", p_toe), ("q talon", p_heel)), member=member, case=name),
         Check(CONTACT, Status.PASS if fraction >= soil.min_contact_fraction else Status.FAIL, clause=CONTACT_CLAUSE,
               demand=soil.min_contact_fraction, capacity=fraction, values=(*values, ("contacto", fraction)), member=member, case=name),
-        Check(SLIDING, Status.PASS if sliding_ok else Status.FAIL, clause=clauses["stability"],
-              demand=soil.sliding_safety_factor * resultant.horizontal, capacity=resistance, unit="N",
-              values=(*values, ("mu N", friction), ("Pp", resultant.passive), ("R", resistance),
-                      ("FS requerido", soil.sliding_safety_factor), *_safety(resistance, resultant.horizontal)), member=member, case=name),
+        Check(SLIDING, Status.INCOMPLETE if key_errors else (Status.PASS if sliding_ok else Status.FAIL), key_errors,
+              clause=clauses["stability"], demand=soil.sliding_safety_factor * driving, capacity=resistance, unit="N",
+              values=(*values, *(key_values or (("mu N", friction),)), ("Pp", resultant.passive), ("R", resistance),
+                      ("FS requerido", soil.sliding_safety_factor), *_safety(resistance, driving)), member=member, case=name),
         Check(OVERTURNING, Status.PASS if overturning_ok else Status.FAIL, clause=clauses["stability"],
               demand=soil.overturning_safety_factor * resultant.overturning, capacity=resultant.resisting, unit="N*mm",
               values=(*values, ("FS requerido", soil.overturning_safety_factor),
                       *_safety(resultant.resisting, resultant.overturning)),
               note="Alrededor del borde de la puntera", member=member, case=name),
     ]
+
+
+def _keyed(wall: RetainingWall, soil: RetainingSoil, given: tuple[WallCase, WallResultant, Thrust],
+           pressure: SoilPressure) -> tuple[float, float, tuple[tuple[str, float], ...], tuple[StructuredError, ...]]:
+    """El deslizamiento con llave de cortante, como el manual ACI MNL-17(21), ejemplo 5 (D-176): la fricción suelo–suelo
+    (la declarada en la llave) sobre la presión del suelo entre el borde de la puntera y la llave, la de suelo–concreto
+    (μ) sobre el resto y la pasiva hasta el fondo de la llave; el empuje (el del relleno y el de la sobrecarga, con sus
+    factores) llega hasta el fondo de la llave, con el mismo coeficiente y dirección. (resistencia, empuje, valores,
+    errores), por franja de 1 m."""
+    case, resultant, thrust = given
+    key = wall.shear_key
+    assert key is not None
+    if soil.passive_coefficient is None:
+        error = incomplete("La llave de cortante necesita la pasiva del frente (passive_coefficient y unit_weight_front)",
+                           member=wall.id, case=case.case)
+        return 0.0, resultant.horizontal, (), (error,)
+    half = wall.base_width / 2
+    ahead, _, _ = pressure.resultant(((-half, -STRIP / 2), (key.position - half, -STRIP / 2), (key.position - half, STRIP / 2),
+                                      (-half, STRIP / 2)))
+    ahead *= REPORT_STRIP / STRIP
+    height = thrust.plane.height
+    deeper = (height + key.depth) / height
+    pushing, _ = wall.case_surcharge(case)
+    driving = (thrust.horizontal * case.earth_factor * deeper**2 + thrust.surcharge[0] * pushing * deeper) * REPORT_STRIP
+    soil_soil, soil_concrete = key.soil_friction_coefficient * ahead, soil.friction_coefficient * (resultant.n - ahead)
+    values = (("mu' P delante de la llave", soil_soil), ("mu P detras de la llave", soil_concrete),
+              ("H hasta el fondo de la llave", driving))
+    return soil_soil + soil_concrete + resultant.passive, driving, values, ()
 
 
 def _safety(capacity: float, demand: float) -> tuple[tuple[str, float], ...]:

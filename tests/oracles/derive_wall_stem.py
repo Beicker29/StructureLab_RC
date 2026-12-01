@@ -4,7 +4,9 @@ No importa el paquete. Por franja de 1 m, en N, mm y MPa:
 
 1. Empuje sobre la cara de la pantalla, con la altura del relleno sobre la base H: Rankine, Ka = tan²(45° − φ'/2),
    horizontal; Coulomb, Ka de la ec. 12.26 con β = 90° y el δ' declarado, P_h = P_a·cos δ'. Vu = factor·P_h y
-   Mu = Vu·H/3 en la unión con la base.
+   Mu = Vu·H/3 en la unión con la base. Fase A2 (D-176): con talud α, Ka de Rankine con talud y P_a paralelo al talud
+   (P_h = P_a·cos α); la sobrecarga q por área horizontal como altura equivalente, Ka·q·H paralelo al talud, a H/2, con su
+   factor.
 2. Flexión con el bloque rectangular: a = As·fy/(0.85·f'c·b), c = a/β1 (β1 = 0.85 hasta 28 MPa y 0.05 menos cada 7 MPa,
    no menor que 0.65), εt = 0.003·(d − c)/c, φ = 0.90 si la sección es controlada por tracción (ACI: εt ≥ fy/Es + 0.003;
    NSR-10: εt ≥ 0.005), Mn = As·fy·(d − a/2), con d = t − recubrimiento − db/2. Tracción controlada: ACI εt ≥ εty + 0.003;
@@ -54,10 +56,16 @@ def _expected(profile: str, data: dict) -> dict:
     if pressure["method"] == "coulomb":
         delta = pressure["wall_friction_angle"]
         ph = 0.5 * _coulomb(90.0, phi, delta) * gamma * height**2 * math.cos(math.radians(delta))
+        k, along = _coulomb(90.0, phi, delta), math.cos(math.radians(delta))
     else:
-        ph = 0.5 * math.tan(math.radians(45.0 - phi / 2)) ** 2 * gamma * height**2
-    vu = data["earth_factor"] * ph * STRIP
-    mu = vu * height / 3
+        alpha, p = math.radians(wall.get("backfill_slope", 0.0)), math.radians(phi)
+        root = math.sqrt(math.cos(alpha) ** 2 - math.cos(p) ** 2)
+        k, along = math.cos(alpha) * (math.cos(alpha) - root) / (math.cos(alpha) + root), math.cos(alpha)
+        ph = 0.5 * k * gamma * height**2 * along
+    q = wall.get("surcharge", 0.0) * 1e-3  # kPa → MPa
+    pq = k * q * height * along * data.get("surcharge_factor", 0.0) * STRIP
+    vu = data["earth_factor"] * ph * STRIP + pq
+    mu = data["earth_factor"] * ph * STRIP * height / 3 + pq * height / 2
     db, bar_area = BARS[wall["stem"]["back"]["designation"]]
     spacing = wall["stem"]["back"]["spacing"]
     area = bar_area * STRIP / spacing
@@ -123,6 +131,8 @@ CASES = [
                      "la fila (c) de la Tabla 22.5.5.1",
      _wall(stem_thickness=300.0, stem={"back": _bars("#7", 90.0), "front": _bars("#4", 450.0),
                                        "horizontal": _bars("#4", 450.0)})),
+    ("talud-sobrecarga", "relleno inclinado 10° y sobrecarga de 14.4 kPa con factor 1.6 (D-176)",
+     _wall(backfill_slope=10.0, surcharge=14.4)),
 ]
 
 
@@ -130,7 +140,8 @@ def main() -> None:
     for folder, (clause, section_clause) in CLAUSES.items():
         cases = []
         for case_id, text, wall in CASES:
-            data = {"wall": wall, "soil": SOIL, "fc": 31.03, "fy": 413.7, "earth_factor": 1.6}
+            data = {"wall": wall, "soil": SOIL, "fc": 31.03, "fy": 413.7, "earth_factor": 1.6,
+                    **({"surcharge_factor": 1.6} if "surcharge" in wall else {})}
             cases.append({"id": case_id, "description": text, **data, "expected": _expected(folder, data)})
         payload = {"description": "Pantalla del muro en voladizo (D-173): flexión, cortante, mínimos, separaciones y refuerzo "
                                   "de distribución, con fórmulas cerradas escritas aquí.",

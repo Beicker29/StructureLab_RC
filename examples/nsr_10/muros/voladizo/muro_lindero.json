@@ -1,0 +1,103 @@
+{
+  "description": "Muro en voladizo en el lindero, sin puntera: el ejemplo 6 del manual ACI MNL-17(21), capítulo 12, pasado a SI (relleno horizontal de 8 ft sobre el terreno final y 2 ft 6 in bajo él; pantalla de 10 in, base de 15 in y talón de 4 ft 10 in). Sin puntera se omiten sus verificaciones y los ganchos del pie de la pantalla van hacia el talón (D-176). Unidades: mm, MPa, kPa y kN/m3; ángulos en grados.",
+  "profile": "nsr-10",
+  "seismic": {
+    "level": "DES",
+    "justification": "Capacidad especial de disipación de energía (DES) declarada por el ingeniero para este ejemplo; el sismo del muro está pendiente (D-173)."
+  },
+  "concrete": {
+    "fc": 31.03,
+    "type": "normalweight",
+    "unit_weight_kNm3": 23.56
+  },
+  "reinforcement_steel": {
+    "fy": 413.7,
+    "fyt": 413.7,
+    "coating": "uncoated"
+  },
+  "retaining_soil": {
+    "unit_weight_backfill": 18.85,
+    "friction_angle": 35.0,
+    "friction_coefficient": 0.4,
+    "allowable_pressure_kPa": 143.64,
+    "min_contact_fraction": 1.0,
+    "sliding_safety_factor": 1.5,
+    "overturning_safety_factor": 2.0
+  },
+  "retaining_walls": [
+    {
+      "id": "M1",
+      "quantity": 1,
+      "length": 10000.0,
+      "stem_height": 2819.4,
+      "stem_thickness": 254.0,
+      "toe": 0.0,
+      "heel": 1473.2,
+      "base_thickness": 381.0,
+      "backfill_height": 2819.4,
+      "stem_cover": 50.8,
+      "base_cover": 76.2,
+      "earth_pressure": {
+        "state": "active",
+        "method": "rankine"
+      },
+      "stem": {
+        "back": {
+          "designation": "#5",
+          "spacing": 304.8,
+          "end": "hook90"
+        },
+        "front": {
+          "designation": "#4",
+          "spacing": 304.8,
+          "end": "straight"
+        },
+        "horizontal": {
+          "designation": "#4",
+          "spacing": 450.0,
+          "end": "straight"
+        },
+        "crown_end": "hook180"
+      },
+      "base": {
+        "top": {
+          "designation": "#6",
+          "spacing": 152.4,
+          "end": "hook90"
+        },
+        "bottom": {
+          "designation": "#4",
+          "spacing": 304.8,
+          "end": "straight"
+        },
+        "longitudinal": {
+          "designation": "#5",
+          "spacing": 300.0,
+          "end": "straight"
+        }
+      },
+      "cases": [
+        {
+          "case": "D+H",
+          "kind": "service",
+          "dead_factor": 1.0,
+          "fill_factor": 1.0,
+          "earth_factor": 1.0
+        },
+        {
+          "case": "1.2D+1.6H",
+          "kind": "factored",
+          "dead_factor": 1.2,
+          "fill_factor": 1.6,
+          "earth_factor": 1.6
+        }
+      ]
+    }
+  ],
+  "detailing": {
+    "stock_length_mm": 12000
+  },
+  "drawing": {
+    "scale": 50
+  }
+}

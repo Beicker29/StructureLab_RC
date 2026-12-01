@@ -44,7 +44,8 @@ def wall_diagrams(basis: Basis, wall: RetainingWall, soil: RetainingSoil) -> lis
     count = len(cases)
     union: list[Section] = [(fixed(0.0, count), "union con la base")]
     heights = _points(0.0, wall.stem_height)
-    stem = [[_sample(z, stem_section(face_thrust, case.earth_factor, z)) for z in heights] for case in cases]
+    stem = [[_sample(z, stem_section(face_thrust, (case.earth_factor, wall.case_surcharge(case)[0]), z)) for z in heights]
+            for case in cases]
     diagrams = [envelope(STEM, stem, names, ([(0.0, "union con la base")], [(0, len(heights) - 1)], True), union)]
     if wall.toe > 0:
         at_d = toe_shear_section(basis, wall)

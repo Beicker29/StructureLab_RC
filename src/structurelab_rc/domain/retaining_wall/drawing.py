@@ -21,7 +21,10 @@ través (la puntera abajo y el talón arriba).
 - Cartilla con croquis.
 """
 
+import math
+
 from structurelab_rc.detailing.schedule import BarRun, Piece, ScheduleRow, run_marks
+from structurelab_rc.domain.retaining_wall.section import wall_section
 from structurelab_rc.drawing.model import (
     BACKFILL,
     DIMENSIONS,
@@ -70,17 +73,24 @@ def wall_title(wall: RetainingWall) -> str:
 
 
 def _outline(wall: RetainingWall) -> Polyline:
-    """El corte del concreto: la base y la pantalla, antihorario desde el borde inferior de la puntera."""
-    width, hb, top = wall.base_width, wall.base_thickness, wall.base_thickness + wall.stem_height
-    front = -width / 2 + wall.toe
-    back = front + wall.stem_thickness
-    return Polyline(WALL, ((-width / 2, 0.0), (width / 2, 0.0), (width / 2, hb), (back, hb), (back, top), (front, top),
-                           (front, hb), (-width / 2, hb)), closed=True)
+    """El corte del concreto: la base y la pantalla (con sus caras inclinadas si el espesor es variable, D-176),
+    antihorario desde el borde inferior de la puntera; x desde el centro de la base."""
+    section = wall_section(wall)
+    half, hb, top = wall.base_width / 2, section.hb, section.top
+    (f0, f1), (b0, b1) = section.front, section.back
+    bottom: list[tuple[float, float]] = [(0.0, 0.0)]
+    if section.key is not None:  # la llave de cortante bajo la base (D-176)
+        x, width, depth = section.key
+        bottom += [(x, 0.0), (x, -depth), (x + width, -depth), (x + width, 0.0)]
+    points = (*bottom, (section.width, 0.0), (section.width, hb), (b0, hb), (b1, top), (f1, top), (f0, hb), (0.0, hb))
+    return Polyline(WALL, tuple(dict.fromkeys((x - half, z) for x, z in points)), closed=True)
 
 
-def _faces(wall: RetainingWall) -> tuple[float, float]:
-    front = -wall.base_width / 2 + wall.toe
-    return front, front + wall.stem_thickness
+def _faces(wall: RetainingWall, at_crown: bool = False) -> tuple[float, float]:
+    """La x de la cara exterior y la de la cara del relleno, en la base o en la corona (D-176), desde el centro."""
+    section = wall_section(wall)
+    index = 1 if at_crown else 0
+    return section.front[index] - wall.base_width / 2, section.back[index] - wall.base_width / 2
 
 
 def _geometry(drawing: Drawing, wall: RetainingWall) -> View:
@@ -88,7 +98,8 @@ def _geometry(drawing: Drawing, wall: RetainingWall) -> View:
     top = hb + wall.stem_height
     front, back = _faces(wall)
     fill = hb + wall.backfill_height
-    soil = Polyline(BACKFILL, ((back, hb), (width / 2, hb), (width / 2, fill), (back, fill)), closed=True, pattern=EARTH)
+    section = wall_section(wall)
+    soil = Polyline(BACKFILL, tuple((x - width / 2, z) for x, z in section.backfill()), closed=True, pattern=EARTH)
     view = View("geometria", f"Geometria {wall.id}", [soil, _outline(wall)])
     height, gap = drawing.text_height(small=True), drawing.gap()
     left, right = -width / 2, width / 2
@@ -97,7 +108,7 @@ def _geometry(drawing: Drawing, wall: RetainingWall) -> View:
                       *chain([0.0, hb, top], ("y", left), ((-1.0, 0.0), gap), height),
                       measure(((left, 0.0), (left, top)), (-1.0, 0.0), 2 * gap, height),
                       measure(((right, hb), (right, fill)), (1.0, 0.0), gap, height),
-                      measure(((front, top), (back, top)), (0.0, 1.0), 0.6 * gap, height)]
+                      measure((( _faces(wall, True)[0], top), (_faces(wall, True)[1], top)), (0.0, 1.0), 0.6 * gap, height)]
     area = (width * hb + wall.stem_thickness * wall.stem_height) / 1e6
     length = "" if wall.length is None else f"Largo del muro L = {metres(wall.length)}; "
     note = (f"{length}recubrimientos: pantalla {metres(wall.stem_cover)}, base {metres(wall.base_cover)}; "
@@ -130,19 +141,21 @@ def _plan(drawing: Drawing, wall: RetainingWall) -> View:
 def _vertical(item: Marked) -> tuple[list[Entity], Point]:
     """Una vertical de la pantalla con las patas de su cartilla (pie y corona) y el punto de su llamada."""
     place = item.place
-    x, (z0, z1) = place.level, place.span
+    (z0, z1), slope = place.span, place.slope
     first, straight, last = piece_legs(item.pieces[0])
     if len(item.pieces) == 1:  # el tramo A de la cartilla: la barra mide su longitud de corte (D-166)
-        z1 = z0 + straight
+        z1 = z0 + straight / math.hypot(1.0, slope)  # inclinada con la cara (D-176)
     else:  # empalmada: el tramo completo con la pata del pie y la de la corona, sin marca
         _, _, last = piece_legs(item.pieces[-1])
-    points: list[Point] = [(x, z0), (x, z1)]
+    x0, x1 = place.level + slope * z0, place.level + slope * z1
+    points: list[Point] = [(x0, z0), (x1, z1)]
     if first:
-        points.insert(0, (x + place.cross[0] * first, z0))
+        points.insert(0, (x0 + place.cross[0] * first, z0))
     if last:
-        points.append((x + place.cross[1] * last, z1))
+        points.append((x1 + place.cross[1] * last, z1))
     shape = tuple(points)
-    return [Polyline(item.layer, shape, mark=measured_mark(item, shape))], (x, z0 + _ANCHOR_AT * (z1 - z0))
+    anchor = z0 + _ANCHOR_AT * (z1 - z0)
+    return [Polyline(item.layer, shape, mark=measured_mark(item, shape))], (place.level + slope * anchor, anchor)
 
 
 def _transverse(item: Marked, middle: float) -> tuple[list[Entity], Point]:
@@ -169,7 +182,8 @@ def _dots(drawing: Drawing, item: Marked) -> tuple[list[Entity], Point]:
     longitudinales de la base (a sus x, en z = level)."""
     place = item.place
     radius = drawing.paper(CUT_DOT)
-    points = [(place.level, z) for z in place.positions] if place.vertical else [(x, place.level) for x in place.positions]
+    points = ([(place.level + place.slope * z, z) for z in place.positions] if place.vertical
+              else [(x, place.level) for x in place.positions])
     return [Circle(item.layer, point, radius) for point in points], points[len(points) // 2]
 
 
@@ -205,6 +219,7 @@ def _reinforcement(drawing: Drawing, wall: RetainingWall, marked: list[Marked]) 
     height, gap = drawing.text_height(small=True), drawing.gap()
     front, back = _faces(wall)
     top = wall.base_thickness + wall.stem_height
+    front, back = _faces(wall, True)
     view.entities += [measure(((-wall.base_width / 2, 0.0), (wall.base_width / 2, 0.0)), (0.0, -1.0), gap, height),
                       measure(((front, top), (back, top)), (0.0, 1.0), 0.6 * gap, height)]
     _stacked(drawing, view, anchors, (x1, y1))

@@ -39,23 +39,24 @@
       "expected": {
         "N_kN": 225.540710208,
         "H_kN": 70.47612703317661,
-        "Mr_kNm": 378.66738501210244,
+        "Mr_kNm": 378.6673850121024,
         "Mo_kNm": 128.8867411182734,
         "equilibrium": true,
         "R_kN": 112.770355104,
         "Pp_kN": 0.0,
-        "e_m": -0.3022252400620966,
-        "q_max_kPa": 131.446961832491,
-        "q_toe_kPa": 131.446961832491,
-        "q_heel_kPa": 28.545029518860353,
+        "e_m": -0.30222524006209683,
+        "q_max_kPa": 131.44696183249107,
+        "q_toe_kPa": 131.44696183249107,
+        "q_heel_kPa": 28.545029518860307,
         "contact": 1.0,
-        "FS_overturning": 2.937985565672864,
+        "FS_overturning": 2.9379855656728635,
         "FS_sliding": 1.6001213439398196,
         "bearing": "PASS",
         "contact_status": "PASS",
         "sliding": "PASS",
         "overturning": "PASS"
-      }
+      },
+      "resultant_only": false
     },
     {
       "id": "pasiva",
@@ -93,23 +94,24 @@
       "expected": {
         "N_kN": 225.540710208,
         "H_kN": 70.47612703317661,
-        "Mr_kNm": 378.66738501210244,
+        "Mr_kNm": 378.6673850121024,
         "Mo_kNm": 128.8867411182734,
         "equilibrium": true,
         "R_kN": 124.617945344256,
         "Pp_kN": 11.847590240256002,
-        "e_m": -0.3022252400620966,
-        "q_max_kPa": 131.446961832491,
-        "q_toe_kPa": 131.446961832491,
-        "q_heel_kPa": 28.545029518860353,
+        "e_m": -0.30222524006209683,
+        "q_max_kPa": 131.44696183249107,
+        "q_toe_kPa": 131.44696183249107,
+        "q_heel_kPa": 28.545029518860307,
         "contact": 1.0,
-        "FS_overturning": 2.937985565672864,
+        "FS_overturning": 2.9379855656728635,
         "FS_sliding": 1.7682291946263187,
         "bearing": "PASS",
         "contact_status": "PASS",
         "sliding": "PASS",
         "overturning": "PASS"
-      }
+      },
+      "resultant_only": false
     },
     {
       "id": "talon-corto-coulomb",
@@ -163,7 +165,8 @@
         "contact_status": "PASS",
         "sliding": "FAIL",
         "overturning": "PASS"
-      }
+      },
+      "resultant_only": false
     },
     {
       "id": "reposo-jaky",
@@ -215,7 +218,8 @@
         "contact_status": "FAIL",
         "sliding": "FAIL",
         "overturning": "FAIL"
-      }
+      },
+      "resultant_only": false
     },
     {
       "id": "contacto-parcial",
@@ -268,7 +272,8 @@
         "contact_status": "PASS",
         "sliding": "FAIL",
         "overturning": "FAIL"
-      }
+      },
+      "resultant_only": false
     },
     {
       "id": "sin-equilibrio",
@@ -312,7 +317,8 @@
         "contact_status": "FAIL",
         "sliding": "FAIL",
         "overturning": "FAIL"
-      }
+      },
+      "resultant_only": false
     },
     {
       "id": "factores",
@@ -348,23 +354,370 @@
       "expected": {
         "N_kN": 202.9866391872,
         "H_kN": 70.47612703317661,
-        "Mr_kNm": 340.8006465108922,
+        "Mr_kNm": 340.80064651089214,
         "Mo_kNm": 128.8867411182734,
         "equilibrium": true,
         "R_kN": 101.4933195936,
         "Pp_kN": 0.0,
-        "e_m": -0.36572042458969034,
-        "q_max_kPa": 128.03077055710753,
-        "q_toe_kPa": 128.03077055710753,
-        "q_heel_kPa": 15.962021659108693,
+        "e_m": -0.36572042458969056,
+        "q_max_kPa": 128.0307705571076,
+        "q_toe_kPa": 128.0307705571076,
+        "q_heel_kPa": 15.962021659108654,
         "contact": 1.0,
-        "FS_overturning": 2.6441870091055777,
+        "FS_overturning": 2.6441870091055772,
         "FS_sliding": 1.4401092095458377,
         "bearing": "PASS",
         "contact_status": "PASS",
         "sliding": "FAIL",
         "overturning": "PASS"
-      }
+      },
+      "resultant_only": false
+    },
+    {
+      "id": "talud",
+      "description": "relleno inclinado 10° (D-176): H' en el extremo del talón, el triángulo del talud y P_a paralelo al talud",
+      "wall": {
+        "stem_height": 4876.8,
+        "stem_thickness": 381.0,
+        "toe": 762.0,
+        "heel": 2600.0,
+        "base_thickness": 609.6,
+        "backfill_height": 4876.8,
+        "earth_pressure": {
+          "state": "active",
+          "method": "rankine"
+        },
+        "backfill_slope": 10.0
+      },
+      "soil": {
+        "unit_weight_backfill": 17.28,
+        "friction_angle": 35.0,
+        "friction_coefficient": 0.5,
+        "allowable_pressure_kPa": 400.0,
+        "min_contact_fraction": 0.5,
+        "sliding_safety_factor": 1.5,
+        "overturning_safety_factor": 2.0
+      },
+      "case": {
+        "case": "D+H",
+        "kind": "service",
+        "dead_factor": 1.0,
+        "fill_factor": 1.0,
+        "earth_factor": 1.0
+      },
+      "expected": {
+        "N_kN": 341.8763595790145,
+        "H_kN": 84.72513813222884,
+        "Mr_kNm": 763.117329667551,
+        "Mo_kNm": 167.89275004025518,
+        "equilibrium": true,
+        "R_kN": 170.93817978950725,
+        "Pp_kN": 0.0,
+        "e_m": -0.13044782441156966,
+        "q_max_kPa": 110.43682844030242,
+        "q_toe_kPa": 110.43682844030242,
+        "q_heel_kPa": 72.23822343200024,
+        "contact": 1.0,
+        "FS_overturning": 4.545266722265139,
+        "FS_sliding": 2.017561535547188,
+        "bearing": "PASS",
+        "contact_status": "PASS",
+        "sliding": "PASS",
+        "overturning": "PASS"
+      },
+      "resultant_only": false
+    },
+    {
+      "id": "sobrecarga",
+      "description": "sobrecarga de 14.4 kPa (D-176): empuje Ka·q·H' a H'/2 y su peso sobre el talón con factores propios",
+      "wall": {
+        "stem_height": 4876.8,
+        "stem_thickness": 381.0,
+        "toe": 762.0,
+        "heel": 1676.4,
+        "base_thickness": 609.6,
+        "backfill_height": 4876.8,
+        "earth_pressure": {
+          "state": "active",
+          "method": "rankine"
+        },
+        "surcharge": 14.4
+      },
+      "soil": {
+        "unit_weight_backfill": 17.28,
+        "friction_angle": 35.0,
+        "friction_coefficient": 0.5,
+        "allowable_pressure_kPa": 400.0,
+        "min_contact_fraction": 0.5,
+        "sliding_safety_factor": 1.5,
+        "overturning_safety_factor": 2.0
+      },
+      "case": {
+        "case": "D+H",
+        "kind": "service",
+        "dead_factor": 1.0,
+        "fill_factor": 1.0,
+        "earth_factor": 1.0,
+        "surcharge_factor": 1.0,
+        "surcharge_weight_factor": 0.0
+      },
+      "expected": {
+        "N_kN": 225.540710208,
+        "H_kN": 91.88546862729315,
+        "Mr_kNm": 378.6673850121024,
+        "Mo_kNm": 187.6168469792539,
+        "equilibrium": true,
+        "R_kN": 112.770355104,
+        "Pp_kN": 0.0,
+        "e_m": -0.5626221582362834,
+        "q_max_kPa": 177.504906938578,
+        "q_toe_kPa": 177.504906938578,
+        "q_heel_kPa": 0.0,
+        "contact": 0.9013384143048698,
+        "FS_overturning": 2.018301613681709,
+        "FS_sliding": 1.2272925935810413,
+        "bearing": "PASS",
+        "contact_status": "PASS",
+        "sliding": "FAIL",
+        "overturning": "PASS"
+      },
+      "resultant_only": false
+    },
+    {
+      "id": "pantalla-variable",
+      "description": "pantalla de 381 mm en la base y 250 mm en la corona, retiro exterior de 60 mm (las dos caras inclinadas), talud de 5° y sobrecarga con su peso (D-176)",
+      "wall": {
+        "stem_height": 4876.8,
+        "stem_thickness": 381.0,
+        "toe": 762.0,
+        "heel": 2600.0,
+        "base_thickness": 609.6,
+        "backfill_height": 4876.8,
+        "earth_pressure": {
+          "state": "active",
+          "method": "rankine"
+        },
+        "stem_thickness_top": 250.0,
+        "stem_front_batter": 60.0,
+        "backfill_slope": 5.0,
+        "surcharge": 10.0
+      },
+      "soil": {
+        "unit_weight_backfill": 17.28,
+        "friction_angle": 35.0,
+        "friction_coefficient": 0.5,
+        "allowable_pressure_kPa": 400.0,
+        "min_contact_fraction": 0.5,
+        "sliding_safety_factor": 1.5,
+        "overturning_safety_factor": 2.0
+      },
+      "case": {
+        "case": "D+H",
+        "kind": "service",
+        "dead_factor": 1.0,
+        "fill_factor": 1.0,
+        "earth_factor": 1.0,
+        "surcharge_factor": 1.0,
+        "surcharge_weight_factor": 1.0
+      },
+      "expected": {
+        "N_kN": 352.31171642145756,
+        "H_kN": 92.63688680682154,
+        "Mr_kNm": 783.6886370202394,
+        "Mo_kNm": 191.49268315003954,
+        "equilibrium": true,
+        "R_kN": 176.15585821072878,
+        "Pp_kN": 0.0,
+        "e_m": -0.19061365342792747,
+        "q_max_kPa": 122.88574401423317,
+        "q_toe_kPa": 122.88574401423317,
+        "q_heel_kPa": 65.36523991387666,
+        "contact": 1.0,
+        "FS_overturning": 4.0925252293122805,
+        "FS_sliding": 1.9015735986256947,
+        "bearing": "PASS",
+        "contact_status": "PASS",
+        "sliding": "PASS",
+        "overturning": "PASS"
+      },
+      "resultant_only": false
+    },
+    {
+      "id": "llave",
+      "description": "llave de cortante como el manual, ejemplo 5 (D-176): talón largo (AB), pasiva hasta el fondo de la llave, fricción suelo–suelo delante de ella y empuje hasta su fondo",
+      "wall": {
+        "stem_height": 4876.8,
+        "stem_thickness": 381.0,
+        "toe": 762.0,
+        "heel": 2600.0,
+        "base_thickness": 609.6,
+        "backfill_height": 4876.8,
+        "earth_pressure": {
+          "state": "active",
+          "method": "rankine"
+        },
+        "shear_key": {
+          "position": 914.4,
+          "width": 508.0,
+          "depth": 381.0,
+          "soil_friction_coefficient": 0.7,
+          "bars": {
+            "designation": "#7",
+            "spacing": 304.8,
+            "end": "hook90"
+          },
+          "cover": 76.2
+        }
+      },
+      "soil": {
+        "unit_weight_backfill": 17.28,
+        "friction_angle": 35.0,
+        "friction_coefficient": 0.5,
+        "allowable_pressure_kPa": 400.0,
+        "min_contact_fraction": 0.5,
+        "sliding_safety_factor": 1.5,
+        "overturning_safety_factor": 2.0,
+        "passive_coefficient": 3.69,
+        "unit_weight_front": 17.28
+      },
+      "case": {
+        "case": "D+H",
+        "kind": "service",
+        "dead_factor": 1.0,
+        "fill_factor": 1.0,
+        "earth_factor": 1.0
+      },
+      "expected": {
+        "N_kN": 321.19839849600004,
+        "H_kN": 70.47612703317661,
+        "Mr_kNm": 682.9050430914242,
+        "Mo_kNm": 128.8867411182734,
+        "equilibrium": true,
+        "R_kN": 210.36573483195133,
+        "Pp_kN": 31.285042978176005,
+        "e_m": -0.14665235266638477,
+        "q_max_kPa": 105.98625389841308,
+        "q_toe_kPa": 105.98625389841308,
+        "q_heel_kPa": 65.63992750473946,
+        "contact": 1.0,
+        "FS_overturning": 5.298489489037153,
+        "FS_sliding": 2.6098558132253062,
+        "bearing": "PASS",
+        "contact_status": "PASS",
+        "sliding": "PASS",
+        "overturning": "PASS"
+      },
+      "resultant_only": false
+    },
+    {
+      "id": "sin-puntera",
+      "description": "muro en el lindero sin puntera (D-176, manual ejemplo 6): el talón largo sostiene el muro",
+      "wall": {
+        "stem_height": 4876.8,
+        "stem_thickness": 381.0,
+        "toe": 0.0,
+        "heel": 2600.0,
+        "base_thickness": 609.6,
+        "backfill_height": 4876.8,
+        "earth_pressure": {
+          "state": "active",
+          "method": "rankine"
+        }
+      },
+      "soil": {
+        "unit_weight_backfill": 17.28,
+        "friction_angle": 35.0,
+        "friction_coefficient": 0.5,
+        "allowable_pressure_kPa": 400.0,
+        "min_contact_fraction": 0.5,
+        "sliding_safety_factor": 1.5,
+        "overturning_safety_factor": 2.0
+      },
+      "case": {
+        "case": "D+H",
+        "kind": "service",
+        "dead_factor": 1.0,
+        "fill_factor": 1.0,
+        "earth_factor": 1.0
+      },
+      "expected": {
+        "N_kN": 305.694429504,
+        "H_kN": 70.47612703317661,
+        "Mr_kNm": 440.4683388045121,
+        "Mo_kNm": 128.8867411182734,
+        "equilibrium": true,
+        "R_kN": 152.847214752,
+        "Pp_kN": 0.0,
+        "e_m": -0.47124165698148035,
+        "q_max_kPa": 199.81303835037357,
+        "q_toe_kPa": 199.81303835037357,
+        "q_heel_kPa": 5.282184396355746,
+        "contact": 1.0,
+        "FS_overturning": 3.4174837146383794,
+        "FS_sliding": 2.168779999503197,
+        "bearing": "PASS",
+        "contact_status": "PASS",
+        "sliding": "PASS",
+        "overturning": "PASS"
+      },
+      "resultant_only": false
+    },
+    {
+      "id": "factores-distintos",
+      "description": "talón corto con talud: Chu sobre AC con factores del relleno y del empuje distintos y la sobrecarga con factores distintos (D-176, opción b). La ruta de AC equivale a la de AB en N, H, la línea de la resultante y las presiones; Mr y Mo por separado (y el FS al volcamiento) dependen de la ruta y no se comparan",
+      "wall": {
+        "stem_height": 4876.8,
+        "stem_thickness": 381.0,
+        "toe": 762.0,
+        "heel": 1676.4,
+        "base_thickness": 609.6,
+        "backfill_height": 4876.8,
+        "earth_pressure": {
+          "state": "active",
+          "method": "rankine"
+        },
+        "backfill_slope": 8.0,
+        "surcharge": 12.0
+      },
+      "soil": {
+        "unit_weight_backfill": 17.28,
+        "friction_angle": 35.0,
+        "friction_coefficient": 0.5,
+        "allowable_pressure_kPa": 400.0,
+        "min_contact_fraction": 0.5,
+        "sliding_safety_factor": 1.5,
+        "overturning_safety_factor": 2.0
+      },
+      "case": {
+        "case": "0.9D+H+0.5L",
+        "kind": "service",
+        "dead_factor": 0.9,
+        "fill_factor": 0.9,
+        "earth_factor": 1.0,
+        "surcharge_factor": 0.5,
+        "surcharge_weight_factor": 0.25
+      },
+      "expected": {
+        "N_kN": 223.34958664191475,
+        "H_kN": 87.25225768900316,
+        "Mr_kNm": 392.2802549110271,
+        "Mo_kNm": 175.42489375435125,
+        "equilibrium": true,
+        "R_kN": 111.67479332095738,
+        "Pp_kN": 0.0,
+        "e_m": -0.43877650550368275,
+        "q_max_kPa": 153.19066865938652,
+        "q_toe_kPa": 153.19066865938652,
+        "q_heel_kPa": 5.24700364104247,
+        "contact": 1.0,
+        "FS_overturning": 2.2361721105576953,
+        "FS_sliding": 1.2799072055992462,
+        "bearing": "PASS",
+        "contact_status": "PASS",
+        "sliding": "FAIL",
+        "overturning": "PASS"
+      },
+      "resultant_only": true
     }
   ]
 }

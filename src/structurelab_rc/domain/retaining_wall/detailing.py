@@ -26,6 +26,7 @@ from structurelab_rc.domain.development import BarAnchorage, lap_splice
 from structurelab_rc.domain.footing.detailing import bar_hook, class_note, splice_ratio
 from structurelab_rc.domain.footing.mesh import uniform_positions
 from structurelab_rc.domain.retaining_wall.base import HEEL, TOE, base_moments
+from structurelab_rc.domain.retaining_wall.section import wall_section, weight
 from structurelab_rc.domain.retaining_wall.slab import STRIP, per_strip
 from structurelab_rc.domain.retaining_wall.stem import stem_moment
 from structurelab_rc.domain.retaining_wall.thrust import stability_thrust, stem_thrust
@@ -39,12 +40,14 @@ STEM_HORIZONTAL = "pantalla horizontal"
 BASE_TOP = "base transversal superior"
 BASE_BOTTOM = "base transversal inferior"
 BASE_LONGITUDINAL = "base longitudinal"
+KEY_VERTICAL = "llave vertical"
 
 
 def wall_concrete(wall: RetainingWall) -> float:
-    """Volumen de concreto de un muro (base y pantalla en su largo), en m³."""
+    """Volumen de concreto de un muro (base y pantalla, con sus polígonos, en su largo), en m³."""
     assert wall.length is not None
-    return (wall.base_width * wall.base_thickness + wall.stem_thickness * wall.stem_height) * wall.length / 1e9
+    section = wall_section(wall)
+    return sum(weight(polygon, 1.0)[0] for polygon in (section.base(), section.stem(), section.shear_key())) * wall.length / 1e9
 
 
 def _run(basis: Basis, bars: BarSet, given: tuple[str, float, tuple[Hook | None, Hook | None], Placement],
@@ -80,8 +83,12 @@ def wall_runs(basis: Basis, wall: RetainingWall, soil: RetainingSoil) -> list[Ba
     assert wall.length is not None and crown_end is not None
     length, width, hb = wall.length, wall.base_width, wall.base_thickness
     stem, base = wall.stem, wall.base
-    front_face = -width / 2 + wall.toe
-    back_face = front_face + wall.stem_thickness
+    section = wall_section(wall)
+    # Las caras de la pantalla, x = cara + pendiente·z (D-176: con espesor variable, inclinadas), con x desde el centro.
+    back_slope = (section.back[1] - section.back[0]) / wall.stem_height
+    front_slope = (section.front[1] - section.front[0]) / wall.stem_height
+    back_face = section.back[0] - width / 2 - back_slope * hb
+    front_face = section.front[0] - width / 2 - front_slope * hb
     top = hb + wall.stem_height
     db = {name: per_strip(basis, bars)[1] for name, bars in
           (("back", stem.back), ("front", stem.front), ("horizontal", stem.horizontal), ("top", base.top),
@@ -96,22 +103,24 @@ def wall_runs(basis: Basis, wall: RetainingWall, soil: RetainingSoil) -> list[Ba
     # Verticales: del pie, sobre las transversales inferiores, a la corona.
     foot = base_cover + db["bottom"]
     crown = top - stem_cover
-    for group, bars, key, x, legs, moment in (
-            (STEM_BACK, stem.back, "back", back_face - stem_cover - db["back"] / 2, (-1.0, -1.0),
-             stem_moment(wall, stem_thrust(wall, soil))),
-            (STEM_FRONT, stem.front, "front", front_face + stem_cover + db["front"] / 2, (1.0, 1.0), None)):
+    for group, bars, key, x, legs, moment, slope in (
+            # Sin puntera (D-176), el gancho del pie de las verticales del relleno va hacia el talón.
+            (STEM_BACK, stem.back, "back", back_face - stem_cover - db["back"] / 2, (-1.0 if wall.toe > 0 else 1.0, -1.0),
+             stem_moment(wall, stem_thrust(wall, soil)), back_slope),
+            (STEM_FRONT, stem.front, "front", front_face + stem_cover + db["front"] / 2, (1.0, 1.0), None, front_slope)):
         hooks = (bar_hook(basis, db[key], bars.end), bar_hook(basis, db[key], crown_end))
-        place = Placement("vertical", along(bars, db[key], stem_cover), x, (foot, crown), legs)
+        place = Placement("vertical", along(bars, db[key], stem_cover), x, (foot, crown), legs, slope=slope)
         ratio = _ratio(basis, (wall.stem_thickness, stem_cover), bars, moment or None)
-        runs.append(_run(basis, bars, (group, crown - foot, hooks, place), (stem_cover, 0.0, ratio)))
+        straight = (crown - foot) * math.hypot(1.0, slope)  # inclinada con la cara (D-176)
+        runs.append(_run(basis, bars, (group, straight, hooks, place), (stem_cover, 0.0, ratio)))
     # Horizontales de cada cara de la pantalla, por dentro de las verticales.
     horizontal = stem.horizontal
     heights = tuple(uniform_positions(hb + stem_cover + db["horizontal"] / 2, crown - db["horizontal"] / 2, horizontal.spacing))
     span = (-length / 2 + stem_cover, length / 2 - stem_cover)
     hooks = (bar_hook(basis, db["horizontal"], horizontal.end), bar_hook(basis, db["horizontal"], horizontal.end))
-    for face, x in (("cara del relleno", back_face - stem_cover - db["back"] - db["horizontal"] / 2),
-                    ("cara exterior", front_face + stem_cover + db["front"] + db["horizontal"] / 2)):
-        place = Placement("y", heights, x, span, vertical=True)
+    for face, x, slope in (("cara del relleno", back_face - stem_cover - db["back"] - db["horizontal"] / 2, back_slope),
+                           ("cara exterior", front_face + stem_cover + db["front"] + db["horizontal"] / 2, front_slope)):
+        place = Placement("y", heights, x, span, slope=slope, vertical=True)
         runs.append(_run(basis, horizontal, (f"{STEM_HORIZONTAL} {face}", span[1] - span[0], hooks, place), (stem_cover, 0.0, None)))
     # Transversales de la base, de la puntera al talón.
     for group, bars, key, z, moment, below in (
@@ -132,4 +141,12 @@ def wall_runs(basis: Basis, wall: RetainingWall, soil: RetainingSoil) -> list[Ba
         place = Placement("y", across, z, span)
         runs.append(_run(basis, longitudinal, (f"{BASE_LONGITUDINAL} {face}", span[1] - span[0], hooks, place),
                          (base_cover, z if face == "superior" else 0.0, None)))
+    shear_key = wall.shear_key
+    if shear_key is not None:  # D-176: las verticales de la llave, de su fondo a la base, ancladas con su extremo arriba
+        _, diameter = per_strip(basis, shear_key.bars)
+        x = shear_key.position + shear_key.cover + diameter / 2 - width / 2
+        low, high = -shear_key.depth + shear_key.cover, hb - base_cover - db["top"]
+        hooks = (None, bar_hook(basis, diameter, shear_key.bars.end))
+        place = Placement("vertical", along(shear_key.bars, diameter, shear_key.cover), x, (low, high), (1.0, 1.0))
+        runs.append(_run(basis, shear_key.bars, (KEY_VERTICAL, high - low, hooks, place), (shear_key.cover, 0.0, None)))
     return [run for run in runs if run.count > 0 and not math.isclose(run.length, 0.0)]

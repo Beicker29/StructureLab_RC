@@ -1,66 +1,70 @@
-"""Presiones que actúan sobre el muro en voladizo en cada caso, de servicio y mayorado, con sus factores (D-175), para
-la figura de cada combinación. Salen de las mismas funciones de las verificaciones; aquí no hay fórmulas nuevas.
+"""Presiones que actúan sobre el muro en voladizo en cada caso, de servicio y mayorado, con sus factores (D-175, D-176),
+para la figura de cada combinación. Salen de las mismas funciones de la estabilidad; aquí no hay fórmulas nuevas.
 
-- Pantalla: el empuje lateral sobre la cara del relleno (stem_thrust), triangular desde la superficie del relleno hasta la
-  cara superior de la base: su componente horizontal vale 2·factor·Ph/H en la base.
-- Talón: las cargas hacia abajo sobre él sin su concreto (heel_loads: el suelo según su geometría y Pv), repartidas
-  lineales por tramos, y las puntuales (Pv en AB).
-- Base: la presión del suelo de Bellos y Bakas con la resultante del caso (case_pressure), lineal en el largo en contacto,
-  y la resultante N en su abscisa.
-- El empuje para la estabilidad (Ph y Pv en su plano).
-- El peso propio del concreto como presión: el de la pantalla (γc·altura) sobre su espesor y el de la base (γc·espesor)
-  en todo su ancho, con el factor del concreto.
-- La resultante de cada presión, con su punto de aplicación, dirección y sentido: el empuje sobre la pantalla (a H/3 de
-  la base de la pantalla), los pesos de la pantalla y de la base (en sus centroides), el peso del suelo sobre el talón y
-  Pv (los de la estabilidad, en sus puntos) y la reacción del suelo (N, en la abscisa de la resultante).
+- El empuje sobre el plano de la estabilidad (AB o AC, según el talón, D-173): triangular el del relleno (su intensidad
+  al pie del plano, 2·P/H por altura vertical) y uniforme el de la sobrecarga (P_q/H), los dos en la dirección de P_a.
+- El suelo que cuenta como peso: el polígono del lado del muro respecto al plano (y la cuña de concreto del talón que se
+  descuenta como suelo).
+- Las cargas de peso sobre la base, repartidas lineales por tramos: el suelo y la sobrecarga que cuentan como peso, con
+  sus factores (sin Pv, que es parte del empuje).
+- El peso propio del concreto como presión: el de la pantalla (γc·altura) sobre su corona y el de la base (γc·espesor).
+- La presión del suelo de Bellos y Bakas con la resultante del caso (case_pressure), lineal en el largo en contacto.
+- La resultante de cada presión, con su punto de aplicación, dirección y sentido: el empuje del relleno y el de la
+  sobrecarga en sus puntos del plano, los pesos de la pantalla y de la base (con la llave), del suelo y de la sobrecarga
+  en sus centroides, y la reacción del suelo N en la abscisa de la resultante. Las verticales suman N.
 
 Por mm de muro, en N y mm; x desde el borde de la puntera, z desde la cara inferior de la base.
 """
 
+import math
 from dataclasses import dataclass
 
-from structurelab_rc.domain.retaining_wall.base import case_pressure, heel_loads
+from structurelab_rc.domain.retaining_wall.base import case_pressure
+from structurelab_rc.domain.retaining_wall.section import Linear, Polygon, columns, scaled, wall_section, weight
 from structurelab_rc.domain.retaining_wall.stability import wall_resultant
-from structurelab_rc.domain.retaining_wall.thrust import Thrust, stability_thrust, stem_thrust
+from structurelab_rc.domain.retaining_wall.thrust import VERTICAL, Thrust, stability_thrust
 from structurelab_rc.mechanics.materials import NoEquilibrium
+from structurelab_rc.mechanics.polygon import Point, area_centroid
 from structurelab_rc.model.retaining_wall import RetainingSoil, RetainingWall, WallCase
+
+Force = tuple[str, float, float, float, float]  # nombre, Fx, Fz (N/mm, x hacia el talón, z hacia arriba) y su punto x, z (mm)
+Profile = tuple[tuple[float, float], ...]
+_SAME_X = 1e-6  # mm: dos abscisas más cercanas son la misma
 
 
 @dataclass(frozen=True)
 class CasePressures:
-    """Las presiones de un caso: lateral = (z de la superficie del relleno, z de la base de la pantalla, presión
-    horizontal en la base, N/mm²); heel = (x, intensidad hacia abajo, N/mm²) en los quiebres de la carga del talón y
-    heel_points = (x, fuerza, N/mm); soil = (q en el borde de la puntera, q en el extremo del talón, N/mm², y el tramo en
-    contacto (x0, x1)), None sin equilibrio; resultant = (x, N, N/mm), None sin equilibrio; thrust = (Ph, Pv, N/mm) del
-    empuje de la estabilidad con el factor del caso; forces = las resultantes de cada presión (nombre, Fx, Fz en N/mm, con
-    x hacia el talón y z hacia arriba, y su punto (x, z))."""
+    """Las presiones de un caso: plane = (nombre, talón, pie, cabeza); push = (intensidad del empuje del relleno al pie del
+    plano y la de la sobrecarga, N/mm² por altura vertical, y el ángulo de P_a con la horizontal, rad); soil y sliver, los
+    polígonos del suelo que cuenta como peso y de la cuña de concreto que se descuenta; weights, las cargas de peso del
+    suelo y la sobrecarga sobre la base en sus quiebres (x, N/mm²); concrete, el peso propio como presión de la pantalla y
+    de la base (N/mm²); reaction = (q en el borde de la puntera, q en el extremo del talón, N/mm², y el tramo en contacto),
+    None sin equilibrio; resultant = (x, N), None sin equilibrio; forces, las resultantes de cada presión."""
 
     case: str
     kind: str
-    lateral: tuple[float, float, float]
-    heel: tuple[tuple[float, float], ...]
-    heel_points: tuple[tuple[float, float], ...]
-    soil: tuple[float, float, tuple[float, float]] | None
+    plane: tuple[str, str, Point, Point]
+    push: tuple[float, float, float]
+    soil: Polygon
+    sliver: Polygon
+    weights: Profile
+    concrete: tuple[float, float]
+    reaction: tuple[float, float, tuple[float, float]] | None
     resultant: tuple[float, float] | None
-    thrust: tuple[float, float]
-    concrete: tuple[float, float] = (0.0, 0.0)  # peso propio como presión, N/mm²: pantalla (γc·altura) y base (γc·espesor)
-    forces: tuple["Force", ...] = ()
+    forces: tuple[Force, ...]
 
 
-Force = tuple[str, float, float, float, float]  # nombre, Fx, Fz (N/mm) y su punto x, z (mm)
-Profile = tuple[tuple[float, float], ...]
-
-
-def _heel_profile(wall: RetainingWall, soil: RetainingSoil, case: WallCase, thrust: Thrust) -> tuple[Profile, Profile]:
-    """La carga del talón sin su concreto en los quiebres (suma de las lineales) y las puntuales."""
-    linear, points = heel_loads(wall, soil, case, thrust)
-    own = linear[1:]  # la primera es el concreto del talón
-    stops = sorted({at for start, end, _, _ in own for at in (start, end)})
+def _profile(loads: list[Linear]) -> Profile:
+    """La suma de cargas lineales por tramos en sus quiebres (con el salto en cada borde)."""
+    stops: list[float] = []
+    for at in sorted(at for start, end, _, _ in loads for at in (start, end)):
+        if not stops or at - stops[-1] > _SAME_X:  # el recorte de los polígonos deja abscisas casi iguales
+            stops.append(at)
 
     def intensity(x: float, side: int) -> float:
         total = 0.0
-        for start, end, first, last in own:
-            inside = start <= x < end if side > 0 else start < x <= end
+        for start, end, first, last in loads:
+            inside = start - _SAME_X <= x < end - _SAME_X if side > 0 else start + _SAME_X < x <= end + _SAME_X
             if inside:
                 total += first + (last - first) * (x - start) / (end - start)
         return total
@@ -69,63 +73,75 @@ def _heel_profile(wall: RetainingWall, soil: RetainingSoil, case: WallCase, thru
     for x in stops:
         for side in (-1, 1):
             value = intensity(x, side)
-            if not profile or profile[-1] != (x, value):
+            if not profile or profile[-1][0] != x or not math.isclose(profile[-1][1], value, rel_tol=1e-9, abs_tol=1e-12):
                 profile.append((x, value))
-    return tuple(profile), tuple((x, force) for force, x in points)
+    return tuple(profile)
 
 
-def _weights(wall: RetainingWall, soil: RetainingSoil, case: WallCase, thrust: Thrust) -> list[Force]:
-    """Las resultantes de los pesos con los factores del caso, como en la estabilidad (wall_resultant): la pantalla y la
-    base en sus centroides, el suelo sobre el talón (con la corrección del triángulo ABC) en su centroide y Pv en su
-    punto."""
-    gamma = soil.unit_weight_concrete * case.dead_factor
-    stem, base = gamma * wall.stem_thickness * wall.stem_height, gamma * wall.base_width * wall.base_thickness
-    forces: list[Force] = [("peso de la pantalla", 0.0, -stem, wall.toe + wall.stem_thickness / 2,
-                            wall.base_thickness + wall.stem_height / 2),
-                           ("peso de la base", 0.0, -base, wall.base_width / 2, wall.base_thickness / 2)]
-    fill = thrust.soil_weight * case.fill_factor
-    correction = thrust.inside_weight * (case.fill_factor - case.earth_factor)
-    if fill + correction > 0:
-        x = (fill * thrust.soil_x + correction * thrust.inside_x) / (fill + correction)
-        forces.append(("peso del suelo", 0.0, -(fill + correction), x, wall.base_thickness))
-    if thrust.vertical > 0:
-        forces.append(("Pv del empuje", 0.0, -thrust.vertical * case.earth_factor, thrust.point[0], wall.base_thickness))
-    return forces
+def _weights(wall: RetainingWall, soil: RetainingSoil, case: WallCase, thrust: Thrust) -> tuple[list[Linear], list[Force]]:
+    """Las cargas de peso del suelo y de la sobrecarga sobre la base y las resultantes de todos los pesos, con los factores
+    del caso, como en la estabilidad (wall_resultant): el suelo del lado del muro menos la cuña de concreto, el triángulo
+    ABC con (relleno − empuje), la sobrecarga del lado del muro y la de CB con (peso − empuje)."""
+    section = wall_section(wall)
+    plane, gamma = thrust.plane, soil.unit_weight_backfill
+    pushing, carried = wall.case_surcharge(case)
+    loads = (scaled(columns(plane.soil), gamma * case.fill_factor) + scaled(columns(plane.sliver), -gamma * case.fill_factor)
+             + scaled(columns(plane.inside), gamma * (case.fill_factor - case.earth_factor)))
+    q, cx, width = wall.surcharge or 0.0, section.contact[0], section.width
+    over = q * (carried if plane.name == "AB" else 0.0) + q * ((carried - pushing) if plane.inside else 0.0)
+    if over and width > cx:
+        loads.append((cx, width, over, over))
+    dead = soil.unit_weight_concrete * case.dead_factor
+    stem, stem_x = weight(section.stem(), dead)
+    base, base_x = weight(section.base(), dead)
+    key, key_x = weight(section.shear_key(), dead)
+    _, _, stem_z = area_centroid(section.stem())
+    forces: list[Force] = [("peso de la pantalla", 0.0, -stem, stem_x, stem_z),
+                           ("peso de la base", 0.0, -(base + key), (base * base_x + key * key_x) / (base + key), section.hb / 2)]
+    fill = thrust.soil_weight * case.fill_factor + thrust.inside_weight * (case.fill_factor - case.earth_factor)
+    if fill > 0:
+        x = (thrust.soil_weight * case.fill_factor * thrust.soil_x
+             + thrust.inside_weight * (case.fill_factor - case.earth_factor) * thrust.inside_x) / fill
+        forces.append(("peso del suelo", 0.0, -fill, x, section.hb))
+    if over and width > cx:
+        forces.append(("peso de la sobrecarga", 0.0, -over * (width - cx), (cx + width) / 2, section.surface_z((cx + width) / 2)))
+    return loads, forces
 
 
 def case_pressures(wall: RetainingWall, soil: RetainingSoil) -> list[CasePressures]:
     """Las presiones de cada caso declarado, en su orden."""
-    stability, face = stability_thrust(wall, soil), stem_thrust(wall, soil)
-    base_top = wall.base_thickness
+    thrust, section = stability_thrust(wall, soil), wall_section(wall)
+    plane = thrust.plane
+    angle = VERTICAL - plane.beta + plane.delta
     out = []
     for case in wall.cases:
-        height = face.plane.height
-        lateral = (base_top + height, base_top, 2 * case.earth_factor * face.horizontal / height if height > 0 else 0.0)
-        heel, points = _heel_profile(wall, soil, case, stability) if wall.heel > 0 else ((), ())
-        soil_side: tuple[float, float, tuple[float, float]] | None = None
+        pushing, _ = wall.case_surcharge(case)
+        height = plane.height
+        push = (2 * thrust.force * case.earth_factor / height, math.hypot(*thrust.surcharge[:2]) * pushing / height, angle)
+        loads, forces = _weights(wall, soil, case, thrust)
+        forces.insert(0, ("empuje del relleno", -thrust.horizontal * case.earth_factor, -thrust.vertical * case.earth_factor,
+                          *thrust.point))
+        if wall.surcharge:
+            forces.insert(1, ("empuje de la sobrecarga", -thrust.surcharge[0] * pushing, -thrust.surcharge[1] * pushing,
+                              *thrust.surcharge[2]))
+        reaction: tuple[float, float, tuple[float, float]] | None = None
         resultant: tuple[float, float] | None = None
         try:
-            pressure = case_pressure(wall, soil, case, stability)
+            pressure = case_pressure(wall, soil, case, thrust)
         except NoEquilibrium:
             pass
         else:
-            half = wall.base_width / 2
-            q_toe, q_heel = pressure.at(-half, 0.0), pressure.at(half, 0.0)
+            half = section.width / 2
             low, high = -half, half
             if pressure.gx != 0:
                 root = -pressure.p0 / pressure.gx
                 low, high = (max(root, -half), half) if pressure.gx > 0 else (-half, min(root, half))
-            soil_side = (q_toe, q_heel, (low + half, high + half))
-            own = wall_resultant(wall, soil, case, stability)
+            reaction = (pressure.at(-half, 0.0), pressure.at(half, 0.0), (low + half, high + half))
+            own = wall_resultant(wall, soil, case, thrust)
             resultant = (own.x, own.n)
-        # El empuje sobre la cara empuja el muro hacia la puntera (y hacia abajo si tiene componente vertical).
-        forces: list[Force] = [("empuje en la pantalla", -face.horizontal * case.earth_factor, -face.vertical * case.earth_factor,
-                                *face.point)]
-        forces += _weights(wall, soil, case, stability)
-        if resultant is not None:
-            forces.append(("reaccion del suelo", 0.0, resultant[1], resultant[0], 0.0))
-        out.append(CasePressures(case.case, case.kind, lateral, heel, points, soil_side, resultant,
-                                 (stability.horizontal * case.earth_factor, stability.vertical * case.earth_factor),
-                                 (soil.unit_weight_concrete * wall.stem_height * case.dead_factor,
-                                  soil.unit_weight_concrete * wall.base_thickness * case.dead_factor), tuple(forces)))
+            forces.append(("reaccion del suelo", 0.0, own.n, own.x, 0.0))
+        out.append(CasePressures(case.case, case.kind, (plane.name, plane.heel, *plane.line), push, plane.soil, plane.sliver,
+                                 _profile(loads), (soil.unit_weight_concrete * wall.stem_height * case.dead_factor,
+                                                   soil.unit_weight_concrete * wall.base_thickness * case.dead_factor),
+                                 reaction, resultant, tuple(forces)))
     return out

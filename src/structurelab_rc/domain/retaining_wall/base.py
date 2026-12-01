@@ -27,6 +27,7 @@ from dataclasses import replace
 from structurelab_rc.domain.basis import Basis
 from structurelab_rc.domain.check import Check
 from structurelab_rc.domain.development import BarAnchorage, developed_end, development_check, required_length
+from structurelab_rc.domain.retaining_wall.section import Linear, columns, scaled, wall_section
 from structurelab_rc.domain.retaining_wall.slab import (
     STRIP,
     Slab,
@@ -46,7 +47,9 @@ from structurelab_rc.mechanics.soil_pressure import SoilPressure, footing_pressu
 from structurelab_rc.model.footing import BarSet
 from structurelab_rc.model.retaining_wall import RetainingSoil, RetainingWall, WallCase
 
-HEEL, TOE = "talon", "puntera"
+HEEL, TOE, KEY = "talon", "puntera", "llave"
+KEY_NOTE = "Llave en la cara inferior de la base"
+KEY_DEVELOPMENT = "Desarrollo barras de la llave en la base"
 HEEL_NOTE = "Talon en la cara de la pantalla (lado del relleno)"
 TOE_NOTE = "Puntera en la cara exterior de la pantalla"
 TOE_SHEAR_NOTE = "Puntera a d de la cara exterior de la pantalla"
@@ -67,7 +70,52 @@ def base_checks(basis: Basis, wall: RetainingWall, soil: RetainingSoil, thrust: 
         checks = [Check(LOADS, Status.INCOMPLETE, (error,), basis.profile.footing.clauses()["strength"], member=wall.id)]
     else:
         checks = _strength_checks(basis, wall, soil, (thrust, cases))
-    return checks + _detailing_checks(basis, wall, base_moments(wall, soil, thrust, "service"))
+    return checks + _detailing_checks(basis, wall, base_moments(wall, soil, thrust, "service")) + key_checks(basis, wall, soil)
+
+
+def key_section(wall: RetainingWall, soil: RetainingSoil, factor: float) -> tuple[float, float]:
+    """(V, M) de la llave de cortante en su unión con la base por mm de muro (D-176): la pasiva Kp·γ·z sobre su cara del
+    lado de la puntera, de la profundidad hb (sin el suelo sobre la puntera, como el manual) a hb + profundidad de la
+    llave, por el factor; la llave es un voladizo desde la cara inferior de la base."""
+    key = wall.shear_key
+    assert key is not None and soil.passive_coefficient is not None and soil.unit_weight_front is not None
+    unit = soil.passive_coefficient * soil.unit_weight_front * factor
+    hb, depth = wall.base_thickness, key.depth
+    return unit * (hb * depth + depth**2 / 2), unit * (hb * depth**2 / 2 + depth**3 / 3)
+
+
+def key_checks(basis: Basis, wall: RetainingWall, soil: RetainingSoil) -> list[Check]:
+    """La llave de cortante como voladizo bajo la pasiva (D-176, manual ACI MNL-17(21), ejemplo 5): flexión y cortante
+    en la unión con la base con los casos mayorados (la pasiva por el factor del empuje), mínimos, separaciones y
+    agrietamiento con los de servicio, y el desarrollo de sus barras en la base. Sin llave, ninguna."""
+    key = wall.shear_key
+    if key is None:
+        return []
+    profile, materials = basis.profile, basis.materials
+    clauses, footing = profile.retaining_wall.clauses(), profile.footing.clauses()
+    if soil.passive_coefficient is None:
+        error = incomplete("La llave de cortante necesita la pasiva del frente (passive_coefficient y unit_weight_front)",
+                           member=wall.id)
+        return [Check(f"Flexion {KEY}", Status.INCOMPLETE, (error,), clauses["base_strength"], member=wall.id)]
+    slab = Slab(KEY, key.width, key.cover, key.bars, wall.id, KEY_NOTE)
+    factored: list[tuple[str, float, float]] = []
+    for case in wall.cases:
+        if case.kind == "factored":
+            shear, moment = key_section(wall, soil, case.earth_factor)
+            factored.append((case.case, shear * STRIP, moment * STRIP))
+    checks = flexure_checks(basis, slab, [(case, m) for case, _, m in factored],
+                            (clauses["base_strength"], clauses["base_net_tensile_strain"]))
+    checks += shear_checks(basis, slab, factored, (profile.footing.one_way_concrete_shear, footing["one_way_shear"]))
+    service = [key_section(wall, soil, case.earth_factor)[1] * STRIP for case in wall.cases if case.kind == "service"]
+    rules = (profile.footing.min_reinforcement_ratio(materials.fy), profile.footing.combined_max_bar_spacing(key.width),
+             max(service, default=None))
+    checks += reinforcement_checks(basis, slab, rules, (footing["combined_min_reinforcement"], footing["combined_spacing"],
+                                                        clauses["base_crack_spacing"]))
+    bar = _anchorage(basis, key.bars, wall.base_cover, 0.0)
+    available = wall.base_thickness - wall.base_cover
+    checks.append(replace(development_check(KEY_DEVELOPMENT, required_length(profile, materials, bar, basis.seismic_level),
+                                            available, "Dentro de la base: espesor menos recubrimiento"), member=wall.id))
+    return checks
 
 
 def base_moments(wall: RetainingWall, soil: RetainingSoil, thrust: Thrust, kind: str) -> dict[str, float | None]:
@@ -110,9 +158,6 @@ def _heel(wall: RetainingWall, soil: RetainingSoil, case: WallCase, thrust: Thru
     return heel_section(wall, soil, (case, thrust, pressure), wall.toe + wall.stem_thickness)
 
 
-Linear = tuple[float, float, float, float]  # carga repartida lineal: (x inicial, x final, intensidad en cada uno), N/mm²
-
-
 def _beyond(load: Linear, section: float) -> tuple[float, float]:
     """Fuerza y momento respecto a section de la parte de la carga lineal más allá de section (hacia el extremo del
     talón)."""
@@ -126,28 +171,37 @@ def _beyond(load: Linear, section: float) -> tuple[float, float]:
 
 
 def heel_loads(wall: RetainingWall, soil: RetainingSoil, case: WallCase, thrust: Thrust) -> tuple[list[Linear], list[tuple[float, float]]]:
-    """Las cargas hacia abajo sobre el talón con su forma (decisión del usuario, D-175, diagramas), en mm desde el borde
-    de la puntera: las repartidas lineales y las puntuales (fuerza, x), con los factores del caso. Su resultante es la de
-    la estabilidad (mismos totales y centroides): el concreto uniforme; el suelo del lado del muro como la altura de
-    relleno sobre cada x (con AB, el rectángulo sobre el talón; con AC, la cuña entre la cara, la cara superior del talón
-    y AC, menos la cuña del talón entre AC y AB, D-173 decisión 9); el triángulo ABC con (relleno − empuje); Pv repartido
-    a lo largo de AC como el empuje triangular (creciendo hacia A), proyectado en planta, o puntual en AB."""
-    face, end, projection = wall.toe + wall.stem_thickness, wall.base_width, wall.heel
-    concrete = soil.unit_weight_concrete * wall.base_thickness * case.dead_factor
-    linear: list[Linear] = [(face, end, concrete, concrete)]
+    """Las cargas hacia abajo sobre la base con su forma (decisión del usuario, D-175, diagramas; D-176), en mm desde el
+    borde de la puntera: las repartidas lineales (la primera, el concreto de la base) y las puntuales (fuerza, x), con los
+    factores del caso. Salen de los polígonos del plano de empuje, así que su resultante es la de la estabilidad: el suelo
+    del lado del muro como la altura de relleno sobre cada x, menos la cuña de concreto del talón del lado del relleno; el
+    triángulo ABC con (relleno − empuje); Pv repartido a lo largo de AC como el empuje triangular (creciendo hacia A),
+    proyectado en planta, o puntual en AB; y la sobrecarga: su peso de C a B, la de CB que P_a contiene con (peso −
+    empuje) y la componente vertical de su empuje, uniforme a lo largo de AC o puntual en AB."""
+    section = wall_section(wall)
+    linear = scaled(columns(section.base()) + columns(section.shear_key()), soil.unit_weight_concrete * case.dead_factor)
     points: list[tuple[float, float]] = []
-    if projection <= 0:
+    if wall.heel <= 0:
         return linear, points
-    gamma = soil.unit_weight_backfill * case.fill_factor
-    if thrust.plane.name == "AC":
-        edge = projection * wall.backfill_height / thrust.plane.height  # donde AC corta la cara superior del talón
-        linear += [(face, face + edge, gamma * wall.backfill_height, 0.0),
-                   (face + edge, end, 0.0, -gamma * wall.base_thickness)]
-        inside = thrust.inside_weight * (case.fill_factor - case.earth_factor)
-        linear += [(face, end, 0.0, 2 * inside / projection), (face, end, 0.0, 2 * thrust.vertical * case.earth_factor / projection)]
+    gamma = soil.unit_weight_backfill
+    plane = thrust.plane
+    linear += scaled(columns(plane.soil), gamma * case.fill_factor) + scaled(columns(plane.sliver), -gamma * case.fill_factor)
+    linear += scaled(columns(plane.inside), gamma * (case.fill_factor - case.earth_factor))
+    pushing, carried = wall.case_surcharge(case)
+    cx, width = section.contact[0], section.width
+    q = wall.surcharge or 0.0
+    q_vertical = thrust.surcharge[1] * pushing
+    if plane.name == "AC":
+        span = width - cx
+        linear.append((cx, width, 0.0, 2 * thrust.vertical * case.earth_factor / span))
+        if q:
+            linear += [(cx, width, q_vertical / span, q_vertical / span)]
+            if plane.inside:
+                linear.append((cx, width, q * (carried - pushing), q * (carried - pushing)))
     else:
-        linear.append((face, end, thrust.soil_weight * case.fill_factor / projection, thrust.soil_weight * case.fill_factor / projection))
-        points.append((thrust.vertical * case.earth_factor, thrust.point[0]))
+        points.append((thrust.vertical * case.earth_factor + q_vertical, thrust.point[0]))
+        if q and width > cx:
+            linear.append((cx, width, q * carried, q * carried))
     return linear, points
 
 
@@ -166,9 +220,26 @@ def toe_section(wall: RetainingWall, soil: RetainingSoil, case: WallCase, pressu
     tracción abajo. Fuera de la puntera (section ≤ 0), nulos."""
     if section <= 0:
         return 0.0, 0.0
-    weight = soil.unit_weight_concrete * wall.base_thickness * case.dead_factor  # por mm de puntera
+    # El concreto entre el borde y la sección: la base y, si está ahí, la llave de cortante (D-176).
+    shape = wall_section(wall)
+    concrete = [_before(load, section) for load in scaled(columns(shape.base()) + columns(shape.shear_key()),
+                                                          soil.unit_weight_concrete * case.dead_factor)]
     force, moment = _soil(pressure, wall, (0.0, section))
-    return force - weight * section, force * section - moment - weight * section**2 / 2
+    return force - sum(f for f, _ in concrete), force * section - moment - sum(m for _, m in concrete)
+
+
+def _before(load: Linear, section: float) -> tuple[float, float]:
+    """Fuerza y momento respecto a section de la parte de la carga lineal entre su inicio y section (hacia la puntera)."""
+    start, end, first, last = load
+    high = min(section, end)
+    if high <= start:
+        return 0.0, 0.0
+    at_high = first + (last - first) * (high - start) / (end - start)
+    span = high - start
+    force = (first + at_high) / 2 * span
+    # Centroide del trapecio medido desde su extremo high, más la distancia de high a la sección.
+    arm = span * (at_high + 2 * first) / (3 * (first + at_high)) if first + at_high else 0.0
+    return force, force * (arm + section - high)
 
 
 def toe_shear_section(basis: Basis, wall: RetainingWall) -> float:
@@ -199,8 +270,9 @@ def _strength_checks(basis: Basis, wall: RetainingWall, soil: RetainingSoil, giv
         demands["toe"].append((case.case, *toe_section(wall, soil, case, pressure, wall.toe)))
         demands["toe shear"].append((case.case, *toe_section(wall, soil, case, pressure, at_d)))
     flexure = (clauses["base_strength"], clauses["base_net_tensile_strain"])
-    for slab, key, shear_key, shear_clause in ((heel, "heel", "heel", clauses["heel_shear"]),
-                                               (toe, "toe", "toe shear", footing["one_way_shear"])):
+    parts = [(heel, "heel", "heel", clauses["heel_shear"])] if wall.heel > 0 else []  # sin talón o sin puntera (D-176)
+    parts += [(toe, "toe", "toe shear", footing["one_way_shear"])] if wall.toe > 0 else []
+    for slab, key, shear_key, shear_clause in parts:
         positive = [(case, v * STRIP, m * STRIP) for case, v, m in demands[key] if m >= 0]
         checks += [Check(f"Flexion {slab.part}", Status.BLOCKED,
                          (blocked(f"momento de signo contrario en {slab.part} (traccion en la otra cara): no esta en la "
@@ -222,7 +294,9 @@ def _detailing_checks(basis: Basis, wall: RetainingWall, service: dict[str, floa
     thickness, cover, member = wall.base_thickness, wall.base_cover, wall.id
     rules = (profile.footing.min_reinforcement_ratio(materials.fy), profile.footing.combined_max_bar_spacing(thickness))
     rule_clauses = (footing["combined_min_reinforcement"], footing["combined_spacing"], clauses["base_crack_spacing"])
-    checks = [check for part, bars, note in ((HEEL, wall.base.top, HEEL_NOTE), (TOE, wall.base.bottom, TOE_NOTE))
+    present = [(HEEL, wall.base.top, HEEL_NOTE)] if wall.heel > 0 else []  # sin talón o sin puntera (D-176)
+    present += [(TOE, wall.base.bottom, TOE_NOTE)] if wall.toe > 0 else []
+    checks = [check for part, bars, note in present
               for check in reinforcement_checks(basis, Slab(part, thickness, cover, bars, member, note),
                                                 (*rules, service[part]), rule_clauses)]
     bar_area, _ = per_strip(basis, wall.base.longitudinal)
@@ -266,5 +340,6 @@ def _development_checks(basis: Basis, wall: RetainingWall) -> list[Check]:
          min(wall.toe, wall.stem_thickness + wall.heel) - cover,
          "A cada lado de la cara de la pantalla: el lado mas corto menos el recubrimiento"),
     )
+    present = {DOWEL: True, HEEL_DEVELOPMENT: wall.heel > 0, TOE_DEVELOPMENT: wall.toe > 0}  # D-176
     return [replace(development_check(name, required_length(profile, materials, bar, level), available, note), member=member)
-            for name, bar, available, note in rows]
+            for name, bar, available, note in rows if present[name]]

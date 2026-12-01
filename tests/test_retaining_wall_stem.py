@@ -29,7 +29,8 @@ def _oracle(folder: str) -> dict[str, Any]:
 
 
 def _checks(folder: str, item: dict[str, Any]) -> list[Check]:
-    case = {"case": "1.2D+1.6H", "kind": "factored", "dead_factor": 1.2, "fill_factor": 1.6, "earth_factor": item["earth_factor"]}
+    case = {"case": "1.2D+1.6H", "kind": "factored", "dead_factor": 1.2, "fill_factor": 1.6, "earth_factor": item["earth_factor"],
+            **({"surcharge_factor": item["surcharge_factor"], "surcharge_weight_factor": 0.0} if "surcharge_factor" in item else {})}
     own = RetainingWall.model_validate(wall(**{key: value for key, value in item["wall"].items() if key != "stem"},
                                             stem={key: bars(value["designation"], value["spacing"])
                                                   for key, value in item["wall"]["stem"].items()},
@@ -101,3 +102,23 @@ def test_the_manual_example_2_stem_numbers() -> None:
     assert checks[names.FLEXURE].demand == pytest.approx(32560 * ft_lb_per_ft, rel=2e-3)
     assert checks[names.SHEAR].demand == pytest.approx(6105 * lb_per_ft, rel=2e-3)
     assert checks[names.FLEXURE].capacity == pytest.approx(517 * 112.98483 / 0.3048 * 1e3, rel=1e-2)
+
+
+def test_a_tapered_stem_reports_its_governing_section() -> None:
+    """D-176: con la pantalla de espesor variable, la flexión y el cortante se revisan en cada décimo de la altura del
+    relleno con el espesor de esa altura; queda la sección de mayor razón, con su altura en la nota. La demanda es la del
+    empuje triangular del relleno que queda encima: V = factor·Ph·(h/H)² y M = V·h/3, con h = H − z."""
+    case = {"case": "1.2D+1.6H", "kind": "factored", "dead_factor": 1.2, "fill_factor": 1.6, "earth_factor": 1.6}
+    own = RetainingWall.model_validate(wall(stem_thickness=600.0, stem_thickness_top=250.0, stem_front_batter=350.0,
+                                            stem={"back": bars("#5", 300.0), "front": bars("#4", 450.0),
+                                                  "horizontal": bars("#4", 450.0)}, cases=[case]))
+    soil = RetainingSoil.model_validate(internal_soil())
+    materials = Materials(fc=28.0, fy=420.0, fyt=420.0, concrete="normalweight", coating="uncoated")
+    basis = Basis(PROFILES["aci-318-25"], materials, BARS, "none")
+    thrust = stem_thrust(own, soil)
+    flexure = next(check for check in stem_checks(basis, own, thrust) if check.name == "Flexion pantalla")
+    height = float(flexure.note.split()[1]) if flexure.note.startswith("A ") else 0.0
+    total = own.backfill_height
+    depth = total - height
+    shear = 1.6 * thrust.horizontal * (depth / total) ** 2 * 1000.0
+    assert flexure.demand == pytest.approx(shear * depth / 3, rel=1e-6)

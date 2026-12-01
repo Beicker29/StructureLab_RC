@@ -41,7 +41,7 @@ def test_sections_match_the_oracle(item: dict[str, Any]) -> None:
     case = wall.cases[0]
     thrust = stability_thrust(wall, soil)
     pressure = case_pressure(wall, soil, case, thrust)
-    functions = {"stem": lambda at: stem_section(stem_thrust(wall, soil), case.earth_factor, at),
+    functions = {"stem": lambda at: stem_section(stem_thrust(wall, soil), (case.earth_factor, 0.0), at),
                  "toe": lambda at: toe_section(wall, soil, case, pressure, at),
                  "heel": lambda at: heel_section(wall, soil, (case, thrust, pressure), at)}
     tolerance = ORACLE["tolerance_rel"]
@@ -70,41 +70,39 @@ def test_critical_sections_are_the_checked_demands(tmp_path: Path) -> None:
     assert [envelope["title"] for envelope in wall["diagrams"]] == [STEM, TOE, HEEL]
     files = [f"diagrama_M1_{part}_{word}.svg" for part in ("pantalla", "puntera", "talon") for word in ("cortante", "momento")]
     loads = ["cargas_M1_01_D_H.svg", "cargas_M1_02_1_2D_1_6H.svg"]  # una figura por caso, de servicio y mayorado
-    assert all((tmp_path / name).exists() for name in [*files, *loads]) and not (tmp_path / "presion_M1.svg").exists()
+    assert all((tmp_path / name).exists() for name in [*files, *loads, "geometria_M1.svg"])
+    assert not (tmp_path / "presion_M1.svg").exists()
     text = (tmp_path / "memoria.txt").read_text(encoding="utf-8")
     assert "Solicitaciones internas" in text and "Fuerza cortante en el talón" in text
-    assert "Presiones sobre el muro por caso" in text and all(name in text for name in loads)
+    assert "Presiones y resultantes sobre el muro por caso" in text and all(name in text for name in [*loads, "geometria_M1.svg"])
 
 
 def test_case_pressures_are_those_of_the_checks(tmp_path: Path) -> None:
-    """Las presiones de cada caso (D-175): el empuje lateral en la base de la pantalla es 2·factor·Ph/H; la carga del talón
-    suma lo que el talón recibe en la estabilidad (suelo y Pv con sus factores); la presión del suelo del caso de
-    servicio es la de su revisión de presión admisible."""
+    """Las presiones de cada caso (D-175, D-176): el empuje sobre el plano de la estabilidad (2·factor·Pa/H al pie), las
+    resultantes de los pesos, del empuje y de la reacción en equilibrio vertical, el suelo que cuenta como peso y la
+    presión del suelo del caso de servicio, iguales a los de la estabilidad."""
     report_file(frozen("aci_318_25", "muros", "muro_voladizo.json"), tmp_path)
     wall = json.loads((tmp_path / "resultado.json").read_text(encoding="utf-8"))["retaining_walls"][0]
-    stability, face = wall["thrust"]["estabilidad"], wall["thrust"]["pantalla"]
+    stability = wall["thrust"]["estabilidad"]
     bearing = {check["case"]: check["values"] for check in wall["checks"] if check["name"] == "Presion admisible del suelo"}
     factors = {case["case"]: case for case in wall["cases"]}
     for own in wall["case_pressures"]:
         case = factors[own["case"]]
-        height = face["altura del plano [mm]"] / 1e3
-        assert own["lateral"]["p [kPa]"] == pytest.approx(2 * case["earth_factor"] * face["Ph [kN]"] / height, rel=1e-5)
-        profile = own["heel"]
-        pairs = zip(profile, profile[1:], strict=False)
-        total = sum((b["x [mm]"] - a["x [mm]"]) * (a["w [kPa]"] + b["w [kPa]"]) / 2 for a, b in pairs) / 1e3
-        expected = stability["W suelo [kN]"] * case["fill_factor"] + stability["Pv [kN]"] * case["earth_factor"]
-        assert total == pytest.approx(expected, rel=1e-4)
-        # Las resultantes de los pesos, de Pv y de la reacción del suelo están en equilibrio vertical (el empuje sobre la
-        # pantalla es horizontal con Rankine); los pesos del concreto, con el factor del caso.
+        plane = own["plane"]
+        assert (plane["name"], plane["heel"]) == (stability["plano"], stability["talon"])
+        height = stability["altura del plano [mm]"] / 1e3
+        assert plane["p soil [kPa]"] == pytest.approx(2 * case["earth_factor"] * stability["Pa [kN]"] / height, rel=1e-5)
         forces = {force["name"]: force for force in own["forces"]}
-        assert sum(force["Fz [kN]"] for name, force in forces.items() if name != "empuje en la pantalla") == pytest.approx(0.0, abs=0.05)
-        assert forces["empuje en la pantalla"]["Fx [kN]"] == pytest.approx(-case["earth_factor"] * face["Ph [kN]"], rel=1e-5)
+        assert sum(force["Fz [kN]"] for force in forces.values()) == pytest.approx(0.0, abs=0.05)
+        assert forces["empuje del relleno"]["Fx [kN]"] == pytest.approx(-case["earth_factor"] * stability["Ph [kN]"], rel=1e-5)
+        assert forces["empuje del relleno"]["Fz [kN]"] == pytest.approx(-case["earth_factor"] * stability["Pv [kN]"], rel=1e-5)
         assert forces["peso del suelo"]["Fz [kN]"] == pytest.approx(-stability["W suelo [kN]"] * case["fill_factor"], rel=1e-5)
         if own["case"] in bearing:
             values = bearing[own["case"]]
             assert own["soil"]["q puntera [kPa]"] == pytest.approx(values["q puntera [kPa]"], rel=1e-5)
             assert own["soil"]["q talon [kPa]"] == pytest.approx(values["q talon [kPa]"], rel=1e-5)
             assert own["resultant"]["x [mm]"] == pytest.approx(values["x resultante [mm]"], rel=1e-5)
+            assert forces["reaccion del suelo"]["Fz [kN]"] == pytest.approx(values["N [kN]"], rel=1e-5)
 
 
 def test_free_ends_carry_nothing() -> None:

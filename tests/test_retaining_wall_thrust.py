@@ -8,6 +8,7 @@ import pytest
 from wall_inputs import basis, internal_soil, wall
 
 from structurelab_rc.domain.retaining_wall.checks import THRUST, retaining_wall_checks
+from structurelab_rc.domain.retaining_wall.section import WallSection
 from structurelab_rc.domain.retaining_wall.thrust import (
     COHESIVE,
     COHESIVE_COULOMB,
@@ -16,7 +17,6 @@ from structurelab_rc.domain.retaining_wall.thrust import (
     SHORT,
     SLOPED_AT_REST,
     STEEP,
-    Backfill,
     stability_thrust,
     stem_thrust,
     thrust_plane,
@@ -28,7 +28,6 @@ from structurelab_rc.mechanics.earth_pressure import (
     coulomb_active_coefficient,
     jaky_at_rest_coefficient,
     mayne_kulhawy_at_rest_coefficient,
-    rankine_active_coefficient,
     rankine_wedge_angle,
 )
 from structurelab_rc.model.retaining_wall import EarthPressure, RetainingSoil, RetainingWall
@@ -54,7 +53,7 @@ def test_coulomb_with_beta_90_and_delta_alpha_is_rankine(alpha: float, expected:
     """Caso 4a: con β = 90° y δ' = α, la ec. 12.26 se reduce a Rankine con relleno inclinado (φ' = 30°)."""
     coulomb = coulomb_active_coefficient(r(90), r(30), r(alpha), r(alpha))
     assert coulomb == pytest.approx(expected, abs=5e-5)
-    assert coulomb == pytest.approx(rankine_active_coefficient(r(30), r(alpha)), rel=1e-12)
+    assert coulomb == pytest.approx(chu_active_coefficient(r(30), r(alpha), 0.0), rel=1e-12)  # Rankine = Chu con θ = 0
 
 
 def test_at_rest_coefficients() -> None:
@@ -137,9 +136,9 @@ def test_coulomb_with_cohesion_and_rankine_with_cohesion_are_blocked() -> None:
 
 def test_a_backfill_steeper_than_phi_and_a_sloped_at_rest_backfill_are_blocked() -> None:
     own, granular = _example(3000.0)
-    assert stability_thrust(own, granular, alpha=r(31.0)).blocked == STEEP
+    assert stability_thrust(own.model_copy(update={"backfill_slope": r(31.0)}), granular).blocked == STEEP
     at_rest, _ = _example(3000.0, earth_pressure={"state": "at_rest", "method": "jaky"})
-    assert stability_thrust(at_rest, granular, alpha=r(10.0)).blocked == SLOPED_AT_REST
+    assert stability_thrust(at_rest.model_copy(update={"backfill_slope": r(10.0)}), granular).blocked == SLOPED_AT_REST
     flat = stability_thrust(at_rest, granular)
     assert flat.plane.name == "AB" and flat.coefficient == pytest.approx(0.5) and flat.vertical == pytest.approx(0.0)
 
@@ -158,11 +157,19 @@ def test_eta_of_equation_13_1() -> None:
 _COULOMB_PRESSURE = EarthPressure.model_validate(COULOMB)
 
 
+def _section(heel: float, beta: float, hb: float = 500.0) -> WallSection:
+    """Un muro con la cara en contacto con el relleno a β de la horizontal (del lado del muro), 4000 mm de relleno sobre la
+    base de espesor hb y el talón dado; el mismo plano sirve para un muro de gravedad o de voladizo (D-173, D-176)."""
+    foot = 1000.0
+    crown = foot - 4000.0 / math.tan(beta)
+    return WallSection(foot + heel, hb, 4000.0, (0.0, 0.0), (foot, crown), 4000.0, 0.0)
+
+
 @pytest.mark.parametrize(("beta", "expected"), [(90, 0.2973), (85, 0.3349), (80, 0.3769), (75, 0.4245), (70, 0.4794)])
 def test_a_gravity_wall_without_heel_takes_coulomb_on_its_face(beta: float, expected: float) -> None:
     """Sin talón, el plano es la cara real con el δ' declarado (Das fig. 13.4c): la tabla 12.6 (φ' = 30°, δ' = 20°)."""
-    plane = thrust_plane(Backfill(0.0, 4000.0, 4000.0, r(beta)), _COULOMB_PRESSURE, r(30), 0.0)
-    assert (plane.heel, plane.name, plane.soil_area) == (NO_HEEL, "cara", 0.0)
+    plane = thrust_plane(_section(0.0, r(beta), 0.0), _COULOMB_PRESSURE, r(30), 0.0)
+    assert (plane.heel, plane.name, plane.soil) == (NO_HEEL, "cara", ())
     assert (plane.beta, plane.delta) == pytest.approx((r(beta), r(20)))
     assert coulomb_active_coefficient(plane.beta, r(30), plane.delta, 0.0) == pytest.approx(expected, abs=5e-5)
 
@@ -170,7 +177,7 @@ def test_a_gravity_wall_without_heel_takes_coulomb_on_its_face(beta: float, expe
 @pytest.mark.parametrize(("projection", "expected"), [(1500.0, ("AC", SHORT)), (3000.0, ("AB", LONG))])
 def test_a_gravity_wall_with_a_heel_never_takes_its_face(projection: float, expected: tuple[str, str]) -> None:
     """Con Coulomb y talón, el plano es AC (δ = φ') o AB (δ = α) según θ_v y η, nunca la cara (aunque esté inclinada)."""
-    plane = thrust_plane(Backfill(projection, 4500.0, 4000.0, r(80)), _COULOMB_PRESSURE, r(30), 0.0)
+    plane = thrust_plane(_section(projection, r(80)), _COULOMB_PRESSURE, r(30), 0.0)
     assert (plane.name, plane.heel) == expected
     assert plane.delta == pytest.approx(r(30) if plane.name == "AC" else 0.0)
 
@@ -180,7 +187,7 @@ def test_gravity_and_cantilever_with_the_same_heel_take_the_same_plane() -> None
     for heel in (1500.0, 3000.0):
         own, granular = _example(heel, earth_pressure=COULOMB)
         cantilever = stability_thrust(own, granular)
-        gravity = thrust_plane(Backfill(heel, 4500.0, 4000.0), _COULOMB_PRESSURE, r(30), 0.0)
+        gravity = thrust_plane(_section(heel, r(90), own.base_thickness), _COULOMB_PRESSURE, r(30), 0.0)
         assert (cantilever.plane.name, cantilever.plane.beta, cantilever.plane.delta) == (
             gravity.name, pytest.approx(gravity.beta), pytest.approx(gravity.delta))
         coefficient = coulomb_active_coefficient(gravity.beta, r(30), gravity.delta, 0.0)

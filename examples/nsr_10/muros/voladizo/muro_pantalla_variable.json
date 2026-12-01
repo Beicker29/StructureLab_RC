@@ -1,0 +1,106 @@
+{
+  "description": "Muro en voladizo con la pantalla de espesor variable y relleno inclinado: el ejemplo 13.1 de Das, Principles of Foundation Engineering, 8.ª ed., 2016 (pantalla de 6 m con 0.7 m en la base y 0.5 m en la corona, la cara exterior inclinada; base de 0.7 m, puntera de 0.7 m y talón de 2.6 m; talud de 10°, φ' = 30°, γ = 18 kN/m3). Das usa Rankine sobre AB; aquí, con talón corto (θv < η), Chu sobre AC (D-173): N y H coinciden, el FS al volcamiento no (D-176). El refuerzo, la presión admisible y μ son supuestos (Das no los da). Unidades: mm, MPa, kPa y kN/m3; ángulos en grados.",
+  "profile": "nsr-10",
+  "seismic": {
+    "level": "DES",
+    "justification": "Capacidad especial de disipación de energía (DES) declarada por el ingeniero para este ejemplo; el sismo del muro está pendiente (D-173)."
+  },
+  "concrete": {
+    "fc": 28.0,
+    "type": "normalweight",
+    "unit_weight_kNm3": 23.58
+  },
+  "reinforcement_steel": {
+    "fy": 420.0,
+    "fyt": 420.0,
+    "coating": "uncoated"
+  },
+  "retaining_soil": {
+    "unit_weight_backfill": 18.0,
+    "friction_angle": 30.0,
+    "friction_coefficient": 0.55,
+    "allowable_pressure_kPa": 300.0,
+    "min_contact_fraction": 1.0,
+    "sliding_safety_factor": 1.5,
+    "overturning_safety_factor": 2.0
+  },
+  "retaining_walls": [
+    {
+      "id": "M1",
+      "quantity": 1,
+      "length": 10000.0,
+      "stem_height": 6000.0,
+      "stem_thickness": 700.0,
+      "stem_thickness_top": 500.0,
+      "stem_front_batter": 200.0,
+      "toe": 700.0,
+      "heel": 2600.0,
+      "base_thickness": 700.0,
+      "backfill_height": 6000.0,
+      "backfill_slope": 10.0,
+      "stem_cover": 50.0,
+      "base_cover": 75.0,
+      "earth_pressure": {
+        "state": "active",
+        "method": "rankine"
+      },
+      "stem": {
+        "back": {
+          "designation": "#8",
+          "spacing": 150.0,
+          "end": "hook90"
+        },
+        "front": {
+          "designation": "#5",
+          "spacing": 300.0,
+          "end": "straight"
+        },
+        "horizontal": {
+          "designation": "#5",
+          "spacing": 250.0,
+          "end": "straight"
+        },
+        "crown_end": "hook180"
+      },
+      "base": {
+        "top": {
+          "designation": "#8",
+          "spacing": 150.0,
+          "end": "straight"
+        },
+        "bottom": {
+          "designation": "#6",
+          "spacing": 200.0,
+          "end": "straight"
+        },
+        "longitudinal": {
+          "designation": "#5",
+          "spacing": 300.0,
+          "end": "straight"
+        }
+      },
+      "cases": [
+        {
+          "case": "D+H",
+          "kind": "service",
+          "dead_factor": 1.0,
+          "fill_factor": 1.0,
+          "earth_factor": 1.0
+        },
+        {
+          "case": "1.2D+1.6H",
+          "kind": "factored",
+          "dead_factor": 1.2,
+          "fill_factor": 1.6,
+          "earth_factor": 1.6
+        }
+      ]
+    }
+  ],
+  "detailing": {
+    "stock_length_mm": 12000
+  },
+  "drawing": {
+    "scale": 50
+  }
+}

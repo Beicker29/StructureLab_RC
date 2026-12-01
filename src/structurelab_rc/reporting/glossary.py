@@ -263,6 +263,12 @@ VALUES = {
     "Pv": ("Componente vertical del empuje", "Pv"),
     "H": ("Componente horizontal del empuje", "Ph"),
     "Pp": ("Empuje pasivo frente a la puntera", "Pp"),
+    # D-176: la sobrecarga (su peso del lado del muro y la componente vertical de su empuje) y la llave de cortante.
+    "W sobrecarga": ("Peso de la sobrecarga que cuenta sobre el talón", "Wq"),
+    "Pv sobrecarga": ("Componente vertical del empuje de la sobrecarga", "Pqv"),
+    "mu' P delante de la llave": ("Fricción suelo–suelo entre el borde de la puntera y la llave", "μ'·P"),
+    "mu P detras de la llave": ("Fricción suelo–concreto entre la llave y el extremo del talón", "μ·P"),
+    "H hasta el fondo de la llave": ("Componente horizontal del empuje hasta el fondo de la llave", "H"),
     "e": ("Excentricidad de la resultante respecto al centro de la base", "e"),
     "x resultante": ("Distancia de la resultante al borde de la puntera", "xr"),
     "q puntera": ("Presión del suelo en el borde de la puntera", "q puntera"),

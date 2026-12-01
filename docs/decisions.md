@@ -4311,6 +4311,95 @@
   en toda la altura); el peso del suelo sobre la puntera no estabiliza (puede erosionarse o retirarse); la pasiva, si
   cuenta, actúa sobre el espesor de la base, desde su cara superior; cálculo por metro de muro.
 
+### D-176: muro en voladizo, fase A2: talud, sobrecarga, pantalla variable, sin puntera o sin talón y llave de cortante
+
+- **Fecha:** 2026-12-01
+- **Pedido del usuario:**
+  - la fase A2 de D-173 (ejemplos 3 a 6 del manual ACI MNL-17(21));
+  - la pantalla de espesor variable, con la cara del relleno, la exterior o ambas inclinadas linealmente;
+  - formulaciones basadas en las referencias, con funciones únicas (DRY), dejando solo las ecuaciones necesarias, porque
+    algunas son casos particulares de otras.
+- **Decisiones del usuario:**
+  1. Sobrecarga uniforme sobre el relleno, por área horizontal, con dos factores por caso: `surcharge_factor` (su empuje)
+     y `surcharge_weight_factor` (su peso sobre el talón).
+  2. Pantalla variable declarada con `stem_thickness` (base), `stem_thickness_top` (corona) y `stem_front_batter` (el
+     retiro de la cara exterior en la corona).
+  3. Cara del relleno inclinada: con lo definido en D-173 (talón corto y largo) es suficiente. C es la corona de la cara en
+     contacto con el relleno y solo cambian la geometría y el suelo que cuenta como peso; no se fuerza otra regla. En la
+     pantalla, el empuje de hoy sobre el plano vertical por el pie de su cara del relleno, y el suelo sobre una cara
+     inclinada se desprecia en ella (la carga axial ya se desprecia). Respaldo: Das 2016, §13.3, fig. 13.4b.
+  4. Llave de cortante como el manual (ejemplo 5), con su verificación estructural, despiece y dibujo.
+  5. Talud infinito desde la corona de la cara del relleno (los dos ejemplos y las teorías lo suponen).
+  6. Sobrecarga como altura equivalente de relleno, para todas las teorías (Das 2016, ec. 12.27 y 12.28).
+  7. Ejemplos: los 3 a 6 del manual en SI y el 13.1 de Das (2016).
+  8. Figuras (pedido durante la fase):
+     - en el esquema de presiones de cada caso, el empuje en su plano (AB o AC según el talón, con las líneas AB y AC)
+       y solo el suelo que cuenta como peso;
+     - en el de resultantes, cotas que las ubiquen;
+     - en la memoria, el corte acotado junto a la geometría.
+- **Ecuaciones (DRY):**
+  - El Ka de Rankine con talud se elimina: es el de Chu (Das 2016, ec. 12.17) con θ = 0; se comprobó la igualdad a 1e-12.
+  - El empuje es una sola ecuación con sus dos términos (12.27–12.28): ½·K·γ·H² y K·q·cos α·[sen β/sen(β + α)]·H (q por
+    área horizontal, q' = q·cos α); con q = 0 queda la de siempre. Con β = 90° y α = 0 da el K·q·H del manual. Con Chu
+    sobre AC el factor vale 1/(1 + tan θ·tan α), que es exactamente el empuje de la sobrecarga del campo de Rankine sobre
+    AC. Por eso la equivalencia de Chu en AC con Rankine en AB (D-173) se conserva con la sobrecarga: su componente
+    vertical sobre AC es el peso de la sobrecarga sobre CB.
+  - Pesos, centroides y cargas sobre la base salen de polígonos (`domain/retaining_wall/section.py`, `area_centroid` y
+    la altura vertical por tramos `columns`): la pantalla trapecial, la llave, el suelo hasta AB con el talud y la cuña
+    sobre la cara inclinada, su recorte por AC (`side`, con `clip`) y la cuña de concreto. Las fórmulas de rectángulo,
+    cuña y triángulo se borran. El ejemplo 2 da los mismos resultados (diferencias de 1e-15).
+- **Plano y pesos:**
+  - **Punto C y talón:** C está en la cara del relleno a la altura del relleno, y θ_v = atan((x_A − x_C)/z_C). El talón
+    es nulo si el extremo del talón coincide con el pie de la cara.
+  - **Coulomb sin talón:** el plano es la cara prolongada hasta la cara inferior de la base.
+  - **Peso de la sobrecarga:** cuenta de C a B con AB. Con Chu, la de CB está en P_a y se corrige al factor del peso,
+    como la opción b.
+- **Talud con talón corto:** Chu sobre AC y Rankine sobre AB dan la misma N, la misma H, la misma línea de la resultante
+  y las mismas presiones. Mr y Mo por separado, y por eso el FS al volcamiento, dependen de la ruta (con relleno
+  horizontal coincidían porque Pv sobre AB es nulo). Se usa la ruta de D-173. Das, ejemplo 13.1: FS de 3.12 frente a
+  2.98 (Das usa AB).
+- **Pantalla:**
+  - **Sobrecarga:** K·q·H a H/2, con su factor.
+  - **Espesor variable:** la flexión y el cortante se revisan en la unión y en cada décimo de la altura del relleno, con
+    el espesor y la d de esa altura (ACI 13.3.6.3 pide revisarla en toda la altura). Queda la sección de mayor razón,
+    con su altura en la nota.
+  - **Mínimos y separaciones:** con el espesor de la base; el gancho de la corona, con el de la corona.
+  - **Despiece y dibujo:** las verticales y horizontales siguen la inclinación de su cara (`Placement.slope`, dx/dz).
+- **Sin puntera o sin talón:**
+  - se admite uno de los dos nulo (no ambos);
+  - se omiten las verificaciones y el desarrollo de la parte que falta;
+  - sin puntera, el gancho del pie de las verticales del relleno va hacia el talón.
+- **Llave de cortante** (`shear_key`: posición, ancho, profundidad, μ' suelo–suelo, barras y recubrimiento):
+  - **Peso:** cuenta con la base.
+  - **Pasiva:** hasta su fondo, sin el suelo sobre la puntera.
+  - **Fricción:** μ' sobre ∫q entre el borde de la puntera y la llave, y μ sobre el resto.
+  - **Empuje en el deslizamiento:** llega hasta el fondo de la llave, con el mismo K y la misma dirección.
+  - **Verificación estructural:** voladizo bajo Kp·γ·z de hb a hb + hk, por el factor del empuje (V y M cerrados), con la
+    flexión, el cortante, los mínimos, las separaciones y el agrietamiento de la losa de las zapatas, y el desarrollo de
+    sus barras en la base.
+  - **Sin pasiva declarada:** el deslizamiento y la llave quedan INCOMPLETE.
+- **Figuras y memoria:**
+  - `geometria_<id>.svg` (el corte acotado, en el capítulo de la geometría, con las filas de la corona, el retiro, el
+    talud, la sobrecarga y la llave);
+  - `cargas_<id>_<n>_<caso>.svg`, con dos esquemas: las presiones (el empuje sobre AB o AC con los puntos A, B y C y el
+    otro plano punteado, el suelo que cuenta como peso, el peso propio, la sobrecarga y la presión del suelo) y las
+    resultantes Pa, Pq, Wp, Wb, Ws, Wq y N, con cotas de x y de z y su lista;
+  - el empuje sobre la pantalla queda en sus diagramas.
+  - `case_pressures` cambia de forma: plano, intensidades, polígonos, pesos y fuerzas.
+- **Control:**
+  - **Oráculo `derive_wall_stability.py`:** casos de talud, sobrecarga, pantalla variable con talud y sobrecarga, sin
+    puntera, llave, y talón corto con talud y factores distintos (este último compara N, H, Mr − Mo, e y presiones). Usa
+    el modelo físico sobre AB con fórmulas cerradas: trapecio de la pantalla en dos triángulos, rectángulo, cuña y
+    triángulo del talud, y Ka de Rankine con talud.
+  - **Oráculo `derive_wall_stem.py`:** caso de talud y sobrecarga.
+  - **Pruebas:** la llave como voladizo (V y M cerrados, sin pasiva INCOMPLETE), la sección que gobierna de la pantalla
+    variable, las validaciones nuevas del modelo y las presiones por caso en equilibrio y iguales a la estabilidad.
+  - **Huellas:** cambian las del ejemplo 2 (la forma de `case_pressures` y las figuras) y entran las de los ejemplos
+    nuevos.
+- **Ejemplos:** `muro_talud`, `muro_sobrecarga`, `muro_llave`, `muro_lindero` (manual 3 a 6) y `muro_pantalla_variable`
+  (Das 13.1), en los dos perfiles, carpeta y `pruebas/`. Las comparaciones con la referencia y las diferencias están en
+  los LEEME. El refuerzo que la referencia no da es supuesto.
+
 ### D-175: despiece y dibujo del muro en voladizo
 
 - **Pedido del usuario (2026-11-27):** el despiece y el dibujo del muro verificado (el refuerzo declarado), con

@@ -268,6 +268,75 @@
         "horizontal_status": "FAIL",
         "front_status": "PASS"
       }
+    },
+    {
+      "id": "talud-sobrecarga",
+      "description": "relleno inclinado 10° y sobrecarga de 14.4 kPa con factor 1.6 (D-176)",
+      "wall": {
+        "stem_thickness": 381.0,
+        "backfill_height": 4876.8,
+        "stem_cover": 50.8,
+        "earth_pressure": {
+          "state": "active",
+          "method": "rankine"
+        },
+        "stem": {
+          "back": {
+            "designation": "#7",
+            "spacing": 228.6,
+            "end": "straight"
+          },
+          "front": {
+            "designation": "#5",
+            "spacing": 457.2,
+            "end": "straight"
+          },
+          "horizontal": {
+            "designation": "#5",
+            "spacing": 457.2,
+            "end": "straight"
+          }
+        },
+        "backfill_slope": 10.0,
+        "surcharge": 14.4
+      },
+      "soil": {
+        "unit_weight_backfill": 17.28,
+        "friction_angle": 35.0
+      },
+      "fc": 31.03,
+      "fy": 413.7,
+      "earth_factor": 1.6,
+      "surcharge_factor": 1.6,
+      "expected": {
+        "Mu": 224319531.5036886,
+        "Vu": 122403.34437964993,
+        "As": 1692.9133858267717,
+        "d": 319.09999999999997,
+        "phiMn": 192767300.11400044,
+        "et": 0.02686387243695525,
+        "phiVc": 226635.4678364893,
+        "Vc_table": 289416.434392674,
+        "section": 1106514.342966389,
+        "section_status": "PASS",
+        "As_min": 685.8000000000001,
+        "spacing_max": 450.0,
+        "crack": 258.7868020304569,
+        "horizontal_each_face": 476.25,
+        "horizontal": 435.2580927384077,
+        "horizontal_max": 450.0,
+        "front_required": 342.90000000000003,
+        "front": 435.2580927384077,
+        "front_max": 450.0,
+        "flexure": "FAIL",
+        "strain": "PASS",
+        "minimum": "PASS",
+        "spacing": "PASS",
+        "crack_status": "PASS",
+        "shear": "PASS",
+        "horizontal_status": "FAIL",
+        "front_status": "PASS"
+      }
     }
   ]
 }

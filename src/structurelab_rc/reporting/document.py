@@ -22,6 +22,7 @@ from structurelab_rc.reporting.figures import (
     DIAGRAM_ASPECT,
     PRESSURE,
     QUANTITIES,
+    WALL_GEOMETRY_ASPECT,
     WALL_LOADS_ASPECT,
     corner_key,
     governing_pressure,
@@ -1481,6 +1482,21 @@ def _wall_geometry(results: dict[str, Any], wall: dict[str, Any]) -> list[Block]
     g = wall["geometry [mm]"]
     soil = results["retaining_soil"]
     dimensions = [[text, number(g[key], "mm"), "mm"] for key, text in _WALL_DIMENSIONS]
+    # D-176: lo que se declara solo en algunos muros.
+    dimensions += [[text, number(g[key], "mm"), "mm"] for key, text in (("stem_thickness_top", "Espesor de la pantalla en la corona"),
+                                                                        ("stem_front_batter", "Retiro de la cara exterior en la corona"))
+                   if g.get(key) is not None]
+    backfill = wall.get("backfill") or {}
+    if backfill.get("slope [deg]"):
+        dimensions.append(["Talud del relleno (α)", number(backfill["slope [deg]"], "°"), "°"])
+    if backfill.get("surcharge [kPa]") is not None:
+        dimensions.append(["Sobrecarga uniforme sobre el relleno (q)", number(backfill["surcharge [kPa]"], "kPa"), "kPa"])
+    key = wall["reinforcement"].get("shear_key")
+    if key is not None:
+        dimensions += [["Llave de cortante: distancia desde el borde de la puntera", number(key["position"], "mm"), "mm"],
+                       ["Llave de cortante: ancho", number(key["width"], "mm"), "mm"],
+                       ["Llave de cortante: profundidad bajo la base", number(key["depth"], "mm"), "mm"],
+                       ["Llave de cortante: fricción suelo–suelo delante de ella (μ')", number(key["soil_friction_coefficient"], "–"), "–"]]
     derived = [["Ancho de la base (puntera + pantalla + talón)", number(g["base_width"], "mm"), "mm"],
                ["Altura del empuje para la estabilidad (base + relleno)", number(g["retained_height"], "mm"), "mm"]]
     optional = [("c [kPa]", "Cohesión del relleno (c')", "kPa"), ("Kp [-]", "Coeficiente de empuje pasivo frente a la puntera (Kp)", "–"),
@@ -1495,6 +1511,8 @@ def _wall_geometry(results: dict[str, Any], wall: dict[str, Any]) -> list[Block]
                  ["FS mínimo al deslizamiento", number(soil["FS deslizamiento [-]"], "–"), "–"],
                  ["FS mínimo al volcamiento", number(soil["FS volcamiento [-]"], "–"), "–"]]
     reinforcement = [[text, _bar_text(wall["reinforcement"][group][key])] for group, key, text in _WALL_BARS]
+    if key is not None:
+        reinforcement.append(["Llave de cortante, verticales de la cara del lado de la puntera", _bar_text(key["bars"])])
     return [{"kind": "table", "headers": ["Dimensión (dato del usuario)", "Valor", "Unidad"], "rows": dimensions},
             {"kind": "p", "text": "Propiedades calculadas a partir de las dimensiones (nunca declaradas):"},
             {"kind": "table", "headers": ["Propiedad", "Valor", "Unidad"], "rows": derived},
@@ -1541,15 +1559,24 @@ def _wall_actions(wall: dict[str, Any]) -> list[Block]:
                                      "resistencia de la pantalla y de la base."}]
 
 
+def _wall_geometry_figure(path: Path | None) -> list[Block]:
+    """El corte del muro acotado (D-176), junto a sus dimensiones."""
+    return [] if path is None else [{"kind": "image", "path": str(path), "aspect": WALL_GEOMETRY_ASPECT,
+                                     "caption": "Geometría del muro: corte transversal acotado, en mm"}]
+
+
 def _wall_case_loads(wall: dict[str, Any], files: list[Path] | None) -> list[Block]:
     """Las presiones sobre el muro en cada caso, de servicio y mayorado, una figura por caso (D-175)."""
     if not files:
         return []
-    blocks: list[Block] = [{"kind": "h2", "text": "Presiones sobre el muro por caso"},
-                           {"kind": "p", "text": "Con los factores de cada caso y por metro de muro: el empuje lateral sobre la cara del "
-                                                 "relleno de la pantalla, las cargas del relleno (y de Pv) sobre el talón según su "
-                                                 "geometría, la presión del suelo bajo la base de Bellos y Bakas (2017), lineal en "
-                                                 "el largo en contacto, y la resultante N. Valores en kPa."}]
+    blocks: list[Block] = [{"kind": "h2", "text": "Presiones y resultantes sobre el muro por caso"},
+                           {"kind": "p", "text": "Con los factores de cada caso y por metro de muro. A la izquierda, las presiones en "
+                                                 "kPa: el empuje sobre el plano de la estabilidad (AB o AC según el talón, D-173), "
+                                                 "con el suelo que cuenta como peso sombreado; el peso propio del concreto; la "
+                                                 "sobrecarga; y la presión del suelo bajo la base de Bellos y Bakas (2017), lineal "
+                                                 "en el largo en contacto. A la derecha, la resultante de cada presión en kN/m, "
+                                                 "con su punto de aplicación acotado (x desde el borde de la puntera, z desde la "
+                                                 "cara inferior de la base), su dirección y su sentido; las verticales suman N."}]
     for own, path in zip(wall.get("case_pressures", []), files, strict=False):
         kind = "servicio" if own["kind"] == "service" else "mayorado"
         blocks.append({"kind": "image", "path": str(path), "aspect": WALL_LOADS_ASPECT,
@@ -1585,6 +1612,7 @@ def retaining_wall_document(results: dict[str, Any], wall: dict[str, Any], full:
     """Memoria de un muro de contención en voladizo (D-173), con las presiones de cada caso, los diagramas de la
     pantalla, la puntera y el talón y el despiece y sus vistas si se pidieron (D-175)."""
     load_files, diagram_files = figures
+    geometry_figure, case_files = (load_files[0], load_files[1:]) if load_files else (None, [])
     items: list[Located] = [(f"caso {check['case']}" if check.get("case") else "todo el muro", check) for check in wall["checks"]]
     counts = {kind: sum(1 for case in wall["cases"] if case["kind"] == kind) for kind in ("service", "factored")}
     meta = [("Casos de carga", f"{counts['service']} de servicio y {counts['factored']} mayorados"),
@@ -1592,8 +1620,8 @@ def retaining_wall_document(results: dict[str, Any], wall: dict[str, Any], full:
     head = [_title(f"Muro de contención {wall['id']}", results, meta, items, wall["status"]), _summary(items)]
     chapters: list[tuple[str, Callable[[str], list[Block]]]] = [
         ("Propiedades mecánicas de los materiales", lambda _: _materials(results)),
-        ("Propiedades geométricas, suelo y armado", lambda _: _wall_geometry(results, wall)),
-        ("Empuje del relleno y casos de carga", lambda _: [*_wall_actions(wall), *_wall_case_loads(wall, load_files)]),
+        ("Propiedades geométricas, suelo y armado", lambda _: [*_wall_geometry_figure(geometry_figure), *_wall_geometry(results, wall)]),
+        ("Empuje del relleno y casos de carga", lambda _: [*_wall_actions(wall), *_wall_case_loads(wall, case_files)]),
         ("Solicitaciones internas", lambda n: _wall_internal_forces(wall, diagram_files, n)),
         (_CHAPTER_TITLES["geotechnical"], lambda n: [*_wall_stability(wall), *_chapter("geotechnical", n, items, full)]),
         (_CHAPTER_TITLES["requirements"], lambda n: _requirements(items, n)),

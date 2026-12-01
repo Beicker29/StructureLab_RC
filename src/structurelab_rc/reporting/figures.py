@@ -89,33 +89,39 @@ def _file_slug(text: str) -> str:
 
 
 def wall_load_figures(results: dict[str, Any], folder: Path) -> dict[str, list[Path]]:
-    """Escribe cargas_<muro>_<n>_<caso>.svg por cada caso de cada muro, de servicio y mayorado, en su orden (D-175)."""
+    """Escribe geometria_<muro>.svg (el corte acotado, D-176) y cargas_<muro>_<n>_<caso>.svg por cada caso de cada muro,
+    de servicio y mayorado, en su orden (D-175, D-176); la primera ruta de cada muro es la de su geometría."""
     figures: dict[str, list[Path]] = {}
     for wall in results.get("retaining_walls", []):
-        paths = []
+        geometry = wall["geometry [mm]"]
+        path = folder / f"geometria_{wall['id']}.svg"
+        path.write_text(wall_geometry_svg(geometry, wall.get("backfill")), encoding="utf-8", newline="\n")
+        paths = [path]
         for index, own in enumerate(wall.get("case_pressures", []), start=1):
             path = folder / f"cargas_{wall['id']}_{index:02d}_{_file_slug(own['case'])}.svg"
-            path.write_text(wall_loads_svg(wall["geometry [mm]"], own), encoding="utf-8", newline="\n")
+            surcharge = (wall.get("backfill") or {}).get("surcharge [kPa]")
+            path.write_text(wall_loads_svg(geometry, own, surcharge), encoding="utf-8", newline="\n")
             paths.append(path)
-        if paths:
-            figures[wall["id"]] = paths
+        figures[wall["id"]] = paths
     return figures
 
 
-_LOADS_WIDTH, _LOADS_HEIGHT = 960, 860  # la figura de un caso: dos esquemas lado a lado
+_LOADS_WIDTH, _LOADS_HEIGHT = 960, 900  # la figura de un caso: dos esquemas lado a lado
 WALL_LOADS_ASPECT = _LOADS_HEIGHT / _LOADS_WIDTH
+_GEOMETRY_WIDTH, _GEOMETRY_HEIGHT = 640, 620
+WALL_GEOMETRY_ASPECT = _GEOMETRY_HEIGHT / _GEOMETRY_WIDTH
 _PRESSURE_PX = 70.0  # px de la mayor presión del esquema
 _ARROW_PX = 55.0  # px: largo de las flechas de las resultantes
 _MIN_ARROW = 8.0  # px: flechas del empuje más cortas no se dibujan
-_SAME_KPA = 0.05  # kPa: la carga del talón es uniforme si sus dos extremos difieren menos
-_FORCE_LINES = 16  # px entre las líneas de la lista de resultantes
+_FORCE_LINES = 15  # px entre las líneas de la lista de resultantes
+_DIMENSION_STEP = 16  # px entre cotas apiladas
 Point2 = tuple[float, float]
 Frame = Callable[[float, float], Point2]
 
-# Rótulo corto y color de cada resultante (D-175), por su nombre en el resultado.
-_FORCES = {"empuje en la pantalla": ("E", "#b5482a"), "peso de la pantalla": ("Wp", "#4a5563"),
-           "peso de la base": ("Wb", "#4a5563"), "peso del suelo": ("Ws", "#3d7a3a"), "Pv del empuje": ("Pv", "#3d7a3a"),
-           "reaccion del suelo": ("N", "#c62828")}
+# Rótulo corto y color de cada resultante (D-175, D-176), por su nombre en el resultado.
+_FORCES = {"empuje del relleno": ("Pa", "#b5482a"), "empuje de la sobrecarga": ("Pq", "#d9822b"),
+           "peso de la pantalla": ("Wp", "#4a5563"), "peso de la base": ("Wb", "#4a5563"), "peso del suelo": ("Ws", "#3d7a3a"),
+           "peso de la sobrecarga": ("Wq", "#7a8f2a"), "reaccion del suelo": ("N", "#c62828")}
 
 
 def _polygon(points: list[Point2], color: str, stroke: str = _INK, extra: str = "") -> str:
@@ -123,8 +129,14 @@ def _polygon(points: list[Point2], color: str, stroke: str = _INK, extra: str = 
     return f'<polygon points="{coords}" fill="{color}" stroke="{stroke}" stroke-width="1.2"{extra}/>'
 
 
-def _label(x: float, y: float, text: str, anchor: str = "middle", color: str = _INK) -> str:
-    return f'<text x="{x:.1f}" y="{y:.1f}" font-size="11" font-family="Helvetica" text-anchor="{anchor}" fill="{color}">{text}</text>'
+def _label(x: float, y: float, text: str, anchor: str = "middle", color: str = _INK, *, size: float = 11) -> str:  # noqa: PLR0913
+    return (f'<text x="{x:.1f}" y="{y:.1f}" font-size="{size}" font-family="Helvetica" text-anchor="{anchor}" '
+            f'fill="{color}">{text}</text>')
+
+
+def _line(a: Point2, b: Point2, color: str, extra: str = "", width: float = 1.0) -> str:
+    return (f'<line x1="{a[0]:.1f}" y1="{a[1]:.1f}" x2="{b[0]:.1f}" y2="{b[1]:.1f}" stroke="{color}" '
+            f'stroke-width="{width}"{extra}/>')
 
 
 def _arrow(tail: Point2, head: Point2, color: str, width: float = 2.0) -> list[str]:
@@ -132,81 +144,129 @@ def _arrow(tail: Point2, head: Point2, color: str, width: float = 2.0) -> list[s
     (x0, y0), (x1, y1) = tail, head
     length = math.hypot(x1 - x0, y1 - y0) or 1.0
     ux, uy = (x1 - x0) / length, (y1 - y0) / length
-    base = (x1 - 10 * ux, y1 - 10 * uy)
-    wing = (-uy * 4.5, ux * 4.5)
-    return [f'<line x1="{x0:.1f}" y1="{y0:.1f}" x2="{base[0]:.1f}" y2="{base[1]:.1f}" stroke="{color}" stroke-width="{width}"/>',
+    base = (x1 - 9 * ux, y1 - 9 * uy)
+    wing = (-uy * 4.0, ux * 4.0)
+    return [_line(tail, base, color, width=width),
             _polygon([(x1, y1), (base[0] + wing[0], base[1] + wing[1]), (base[0] - wing[0], base[1] - wing[1])], color, color)]
 
 
-def _wall_outline(point: Frame, geometry: dict[str, float]) -> list[str]:
-    """El corte del muro y el relleno (punteado), en el marco point."""
-    width = geometry["base_width"]
-    hb, top = geometry["base_thickness"], geometry["base_thickness"] + geometry["stem_height"]
-    fill = hb + geometry["backfill_height"]
-    front, back = geometry["toe"], geometry["toe"] + geometry["stem_thickness"]
-    concrete = [point(x, z) for x, z in ((0.0, 0.0), (width, 0.0), (width, hb), (back, hb), (back, top), (front, top),
-                                         (front, hb), (0.0, hb))]
-    backfill = [point(x, z) for x, z in ((back, hb), (width, hb), (width, fill), (back, fill))]
-    return [_polygon(backfill, _SOIL, "#b9a77f", ' stroke-dasharray="4 3"'), _polygon(concrete, _FILL)]
+def _dimension(a: Point2, b: Point2, offset: Point2, text: str, color: str = _INK) -> list[str]:
+    """Una cota de a a b, desplazada offset (px), con sus líneas de referencia y el texto en el medio."""
+    (ax, ay), (bx, by), (ox, oy) = a, b, offset
+    p, q = (ax + ox, ay + oy), (bx + ox, by + oy)
+    parts = [_line(a, p, "#9aa4b2", width=0.6), _line(b, q, "#9aa4b2", width=0.6), _line(p, q, color, width=0.8)]
+    for end in (p, q):  # trazos de cota a 45°
+        parts.append(_line((end[0] - 3, end[1] + 3), (end[0] + 3, end[1] - 3), color, width=0.8))
+    middle = ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)
+    if abs(ax - bx) >= abs(ay - by):  # horizontal: el texto encima
+        parts.append(_label(middle[0], middle[1] - 3, text, "middle", color, size=10))
+    else:  # vertical: el texto girado
+        parts.append(f'<text x="{middle[0] - 3:.1f}" y="{middle[1]:.1f}" font-size="10" font-family="Helvetica" '
+                     f'text-anchor="middle" fill="{color}" transform="rotate(-90 {middle[0] - 3:.1f} {middle[1]:.1f})">{text}</text>')
+    return parts
 
 
-def _lateral_parts(top: Point2, bottom: Point2, reach: float, value: float) -> list[str]:
-    """El empuje triangular sobre la cara del relleno de la pantalla, con flechas hacia el muro."""
-    (bx, z_top), (_, z_bottom) = top, bottom
-    parts = [_polygon([(bx, z_top), (bx, z_bottom), (bx + reach, z_bottom)], _LATERAL_FILL, _LATERAL_INK, ' fill-opacity="0.85"')]
-    for fraction in (0.35, 0.65, 0.95):
-        y, length = z_top + (z_bottom - z_top) * fraction, reach * fraction
-        if length > _MIN_ARROW:
-            parts += [f'<line x1="{bx + length:.1f}" y1="{y:.1f}" x2="{bx + 2:.1f}" y2="{y:.1f}" stroke="{_LATERAL_INK}" '
-                      'stroke-width="1"/>', _polygon([(bx + 2, y), (bx + 8, y - 3), (bx + 8, y + 3)], _LATERAL_INK, _LATERAL_INK)]
-    return [*parts, _label(bx + reach + 4, z_bottom - 4, f"{value:.1f}", "start", _LATERAL_INK)]
+def _frame(geometry: dict[str, Any], box: tuple[float, float, float, float]) -> tuple[Frame, float]:
+    """El marco que lleva el corte del muro (mm, x desde la puntera, z desde la cara inferior de la base) al rectángulo
+    box = (izquierda, arriba, ancho, alto) en px, a una escala igual en x y en z; (marco, px por mm)."""
+    points = [*(tuple(p) for p in geometry["outline"]), tuple(geometry["above_heel_end"])]
+    xs, zs = [p[0] for p in points], [p[1] for p in points]
+    left, top, width, height = box
+    scale = min(width / (max(xs) - min(xs)), height / (max(zs) - min(zs)))
+    x0 = left + (width - (max(xs) - min(xs)) * scale) / 2 - min(xs) * scale
+    z0 = top + max(zs) * scale
+
+    def point(x: float, z: float) -> Point2:
+        return x0 + x * scale, z0 - z * scale
+
+    return point, scale
 
 
-def _concrete_parts(point: Frame, per_kpa: float, geometry: dict[str, float], own: dict[str, Any]) -> list[str]:
-    """El peso propio como presión: el de la pantalla sobre su corona y el de la base sobre la puntera y el talón."""
+def _outline_parts(point: Frame, geometry: dict[str, Any], soil: list[list[float]] | None) -> list[str]:
+    """El concreto y, si se da, el suelo que cuenta como peso; la superficie del relleno de C a B, punteada."""
+    parts: list[str] = []
+    if soil:
+        parts.append(_polygon([point(*vertex) for vertex in soil], _SOIL, "#b9a77f"))
+    parts.append(_polygon([point(*vertex) for vertex in geometry["outline"]], _FILL))
+    parts.append(_line(point(*geometry["contact"]), point(*geometry["above_heel_end"]), "#8a7a52", ' stroke-dasharray="5 3"', 1.2))
+    return parts
+
+
+def _plane_parts(point: Frame, own: dict[str, Any], geometry: dict[str, Any], per_kpa: float) -> list[str]:
+    """El plano de empuje (AB o AC, D-173) con sus puntos y la presión sobre él: el triángulo del relleno más el rectángulo
+    de la sobrecarga, del lado del relleno y en la dirección de P_a (flechas hacia el muro)."""
+    plane = own["plane"]
+    foot, top = point(*plane["foot [mm]"]), point(*plane["top [mm]"])
+    a, b, c = point(geometry["base_width"], 0.0), point(*geometry["above_heel_end"]), point(*geometry["contact"])
+    parts = [_line(foot, top, _LATERAL_INK, width=1.6)]
+    other = (a, c) if plane["name"] == "AB" else (a, b)  # el otro plano de referencia, punteado
+    if plane["name"] in ("AB", "AC"):
+        parts.append(_line(*other, "#9aa4b2", ' stroke-dasharray="3 3"'))
+        for name, at in (("A", a), ("B", b), ("C", c)):
+            parts.append(_label(at[0] + 7, at[1] - 4, name, "start", _LATERAL_INK, size=11))
+    angle = math.radians(plane["angle [deg]"])
+    away = (math.cos(angle), -math.sin(angle))  # del muro hacia afuera en el papel (contra la flecha de P_a)
+    top_p, foot_p = plane["p surcharge [kPa]"], plane["p soil [kPa]"] + plane["p surcharge [kPa]"]
+    ends = [(top, top_p), (foot, foot_p)]
+    shape = [top, foot, *((at[0] + away[0] * p * per_kpa, at[1] + away[1] * p * per_kpa) for at, p in reversed(ends))]
+    parts.append(_polygon(shape, _LATERAL_FILL, _LATERAL_INK, ' fill-opacity="0.8"'))
+    for fraction in (0.3, 0.6, 0.9):
+        at = (top[0] + (foot[0] - top[0]) * fraction, top[1] + (foot[1] - top[1]) * fraction)
+        p = top_p + (foot_p - top_p) * fraction
+        if p * per_kpa > _MIN_ARROW:
+            parts += _arrow((at[0] + away[0] * p * per_kpa, at[1] + away[1] * p * per_kpa), at, _LATERAL_INK, 1.0)
+    tip = (foot[0] + away[0] * foot_p * per_kpa, foot[1] + away[1] * foot_p * per_kpa)
+    parts.append(_label(tip[0] + 4, tip[1] + 4, f"{foot_p:.1f}", "start", _LATERAL_INK))
+    if top_p:
+        parts.append(_label(top[0] + away[0] * top_p * per_kpa + 4, top[1], f"{top_p:.1f}", "start", _LATERAL_INK))
+    parts.append(_label((foot[0] + top[0]) / 2 - 6, (foot[1] + top[1]) / 2, plane["name"], "end", _LATERAL_INK, size=12))
+    return parts
+
+
+def _concrete_parts(point: Frame, per_kpa: float, geometry: dict[str, Any], own: dict[str, Any]) -> list[str]:
+    """El peso propio como presión: el de la pantalla sobre su corona y el de la base sobre su cara superior, fuera de la
+    pantalla."""
     stem, base = own["concrete"]["stem [kPa]"], own["concrete"]["base [kPa]"]
     hb, top = geometry["base_thickness"], geometry["base_thickness"] + geometry["stem_height"]
-    front, back, width = geometry["toe"], geometry["toe"] + geometry["stem_thickness"], geometry["base_width"]
+    (front0, back0), (front1, back1) = _faces(geometry)
+    width = geometry["base_width"]
     parts: list[str] = []
-    (fx, fy), (bx, _) = point(front, top), point(back, top)
+    (fx, fy), (bx, _) = point(front1, top), point(back1, top)
     parts += [_polygon([(fx, fy), (bx, fy), (bx, fy - stem * per_kpa), (fx, fy - stem * per_kpa)], _WEIGHT_FILL, _WEIGHT_INK),
               _label(bx + 4, fy - stem * per_kpa / 2 + 4, f"{stem:.1f}", "start", _WEIGHT_INK)]
-    for low, high in ((0.0, front), (back, width)):
+    for low, high in ((0.0, front0), (back0, width)):
         if high > low:
             (ax, ay), (cx, _) = point(low, hb), point(high, hb)
             parts.append(_polygon([(ax, ay), (cx, ay), (cx, ay - base * per_kpa), (ax, ay - base * per_kpa)], _WEIGHT_FILL, _WEIGHT_INK))
-    if front > 0:
-        ax, ay = point(front / 2, hb)
-        parts.append(_label(ax, ay - base * per_kpa - 4, f"{base:.1f}", "middle", _WEIGHT_INK))
+    ax, ay = point(0.0, hb)
+    parts.append(_label(ax - 4, ay - base * per_kpa / 2 + 4, f"{base:.1f}", "end", _WEIGHT_INK))
     return parts
 
 
-def _heel_parts(point: Frame, per_kpa: float, given: tuple[float, float], own: dict[str, Any]) -> list[str]:
-    """Las cargas del relleno (y Pv) sobre el talón, hacia abajo, apiladas sobre el peso de la base (given = cara
-    superior de la base y presión del peso de la base)."""
-    hb, below = given
-    parts: list[str] = []
-    lift = below * per_kpa
-    if own["heel"]:
-        line = [(x, y - lift) for x, y in (point(item["x [mm]"], hb) for item in own["heel"])]
-        tops = [(x, y - item["w [kPa]"] * per_kpa) for (x, y), item in zip(line, own["heel"], strict=True)]
-        parts.append(_polygon([line[0], *tops, line[-1]], _HEEL_FILL, _HEEL_INK, ' fill-opacity="0.85"'))
-        # Los valores junto a la cara y junto al extremo (el perfil empieza y termina en cero en los bordes del talón).
-        inner = tops[1:-1] or tops
-        first, last = own["heel"][1]["w [kPa]"], own["heel"][-2]["w [kPa]"]
-        if abs(first - last) < _SAME_KPA:  # uniforme: un rótulo en el centro
-            parts.append(_label((inner[0][0] + inner[-1][0]) / 2, min(y for _, y in inner) - 4, f"{first:.1f}", "middle", _HEEL_INK))
-        else:
-            parts += [_label(inner[0][0] + 3, inner[0][1] - 4, f"{first:.1f}", "start", _HEEL_INK),
-                      _label(inner[-1][0] - 3, inner[-1][1] - 4, f"{last:.1f}", "end", _HEEL_INK)]
-    for item in own["heel_points"]:
-        px, py = point(item["x [mm]"], hb)
-        parts += [*_arrow((px, py - lift - 40), (px, py - lift), _HEEL_INK),
-                  _label(px + 4, py - lift - 44, f"{item['P [kN]']:.1f} kN/m", "start", _HEEL_INK)]
+def _faces(geometry: dict[str, Any]) -> tuple[tuple[float, float], tuple[float, float]]:
+    """Las caras de la pantalla: ((x exterior, x del relleno) en la base, (las mismas) en la corona), D-176."""
+    toe, base_thickness = geometry["toe"], geometry["stem_thickness"]
+    crown = geometry.get("stem_thickness_top") or base_thickness
+    batter = geometry.get("stem_front_batter") or 0.0
+    return (toe, toe + base_thickness), (toe + batter, toe + batter + crown)
+
+
+def _surcharge_parts(point: Frame, geometry: dict[str, Any], surcharge: float | None) -> list[str]:
+    """La sobrecarga uniforme sobre la superficie del relleno, de C a B, con su valor."""
+    if not surcharge:
+        return []
+    c, b = geometry["contact"], geometry["above_heel_end"]
+    parts = []
+    for fraction in (0.15, 0.4, 0.65, 0.9):
+        x, z = c[0] + (b[0] - c[0]) * fraction, c[1] + (b[1] - c[1]) * fraction
+        head = point(x, z)
+        parts += _arrow((head[0], head[1] - 22), head, _SURCHARGE_INK, 1.2)
+    middle = point((c[0] + b[0]) / 2, (c[1] + b[1]) / 2)
+    parts.append(_label(middle[0], middle[1] - 26, f"q = {surcharge:.1f}", "middle", _SURCHARGE_INK))
     return parts
 
 
-def _soil_parts(point: Frame, per_kpa: float, width: float, own: dict[str, Any]) -> list[str]:
+def _reaction_parts(point: Frame, per_kpa: float, width: float, own: dict[str, Any]) -> list[str]:
     """La presión del suelo bajo la base, lineal en el largo en contacto."""
     soil = own["soil"]
     if soil is None:
@@ -220,81 +280,74 @@ def _soil_parts(point: Frame, per_kpa: float, width: float, own: dict[str, Any])
             _label(cx + 4, ay + q_high * per_kpa / 2 + 4, f"{q_high:.1f}", "start", _MAX_INK)]
 
 
-def _force_parts(point: Frame, own: dict[str, Any], list_at: Point2) -> list[str]:
-    """Cada resultante como flecha con la punta en su punto de aplicación, su rótulo corto en la cola, y la lista de
-    valores y puntos debajo del esquema (list_at = esquina superior izquierda de la lista)."""
+def _force_parts(point: Frame, own: dict[str, Any], given: tuple[float, float, float]) -> list[str]:
+    """Cada resultante como flecha con la punta en su punto de aplicación y su rótulo corto en la cola; cotas que la
+    ubican (x desde el borde de la puntera, abajo; z desde la cara inferior de la base, a la derecha, para las que tienen
+    componente horizontal); y la lista de valores. given = (y de la primera cota, x de las cotas verticales, y de la
+    lista)."""
+    first_y, right_x, list_y = given
     parts: list[str] = []
-    for index, force in enumerate(own["forces"]):
+    right = 0
+    for below, force in enumerate(own["forces"]):
         short, color = _FORCES.get(force["name"], (force["name"], _INK))
         fx, fz = force["Fx [kN]"], force["Fz [kN]"]
         size = math.hypot(fx, fz) or 1.0
         head = point(force["x [mm]"], force["z [mm]"])
-        tail = (head[0] - fx / size * _ARROW_PX, head[1] + fz / size * _ARROW_PX)  # z hacia arriba en el papel
-        parts += [*_arrow(tail, head, color), f'<circle cx="{head[0]:.1f}" cy="{head[1]:.1f}" r="2.5" fill="{color}"/>']
-        anchor = "end" if fx < 0 else "middle"
-        parts.append(_label(tail[0] + (4 if fx < 0 else 0), tail[1] + (-5 if fz <= 0 else 14), short, anchor, color))
+        tail = (head[0] - fx / size * _ARROW_PX, head[1] + fz / size * _ARROW_PX)
+        parts += [*_arrow(tail, head, color), f'<circle cx="{head[0]:.1f}" cy="{head[1]:.1f}" r="2.5" fill="{color}"/>',
+                  _label(tail[0] + (4 if fx < 0 else 0), tail[1] + (-5 if fz <= 0 else 14), short, "end" if fx < 0 else "middle", color)]
+        origin = point(0.0, 0.0)
+        y = first_y + below * _DIMENSION_STEP
+        parts += _dimension((origin[0], y), (head[0], y), (0.0, 0.0), f"{force['x [mm]']:.0f}", color)
+        if fx:
+            x = right_x + right * _DIMENSION_STEP
+            parts += _dimension((x, origin[1]), (x, head[1]), (0.0, 0.0), f"{force['z [mm]']:.0f}", color)
+            parts.append(_line((head[0], head[1]), (x, head[1]), "#c8ced8", ' stroke-dasharray="2 3"', 0.6))
+            right += 1
         angle = math.degrees(math.atan2(abs(fz), abs(fx)))
         direction = "horizontal" if fz == 0 else ("vertical" if fx == 0 else f"{angle:.1f}° con la horizontal")
         sense = ("hacia abajo" if fz < 0 else "hacia arriba") if fx == 0 else ("hacia la puntera" if fx < 0 else "hacia el talón")
         text = (f"{short} = {size:.1f} kN/m, {force['name']}: {direction}, {sense}; en x = {force['x [mm]']:.0f} mm, "
                 f"z = {force['z [mm]']:.0f} mm")
-        parts.append(f'<text x="{list_at[0]:.1f}" y="{list_at[1] + index * _FORCE_LINES:.1f}" font-size="10.5" '
+        parts.append(f'<text x="{40:.1f}" y="{list_y + below * _FORCE_LINES:.1f}" font-size="10" '
                      f'font-family="{_FONT}" fill="{color}">{text}</text>')
     return parts
 
 
-def wall_loads_svg(geometry: dict[str, float], own: dict[str, Any]) -> str:
-    """Las presiones de un caso sobre el muro (mm), con sus factores (D-175), en dos esquemas lado a lado: a la izquierda
-    las presiones (el empuje lateral sobre la pantalla, el peso propio del concreto, las cargas del relleno sobre el talón
-    y la presión del suelo bajo la base, lineal en el largo en contacto), en kPa; a la derecha la resultante de cada una
-    como flecha en su punto de aplicación, con su dirección y su sentido, en kN por metro."""
+def wall_loads_svg(geometry: dict[str, Any], own: dict[str, Any], surcharge: float | None = None) -> str:
+    """Las presiones de un caso sobre el muro, con sus factores (D-175, D-176), en dos esquemas lado a lado: a la izquierda
+    las presiones en kPa (el empuje sobre el plano de la estabilidad, AB o AC según el talón, con el suelo que cuenta como
+    peso, el peso propio del concreto, la sobrecarga y la presión del suelo bajo la base); a la derecha la resultante de
+    cada una como flecha en su punto de aplicación, con sus cotas y su valor en kN por metro."""
     width = geometry["base_width"]
-    hb, top = geometry["base_thickness"], geometry["base_thickness"] + geometry["stem_height"]
-    fill = hb + geometry["backfill_height"]
-    lateral, soil, concrete = own["lateral"], own["soil"], own["concrete"]
-    heel_peak = max((abs(item["w [kPa]"]) for item in own["heel"]), default=0.0)
-    values = [lateral["p [kPa]"], concrete["stem [kPa]"], concrete["base [kPa]"] + heel_peak,
-              *((soil["q puntera [kPa]"], soil["q talon [kPa]"]) if soil else ())]
-    per_kpa = _PRESSURE_PX / (max(values) or 1.0)
+    soil, plane = own["soil"], own["plane"]
+    peak = max([plane["p soil [kPa]"] + plane["p surcharge [kPa]"], own["concrete"]["stem [kPa]"], own["concrete"]["base [kPa]"],
+                *((soil["q puntera [kPa]"], soil["q talon [kPa]"]) if soil else ())])
+    per_kpa = _PRESSURE_PX / (peak or 1.0)
     panel = _LOADS_WIDTH / 2
-    list_height = _FORCE_LINES * len(own["forces"]) + 10
-    room = (_LOADS_HEIGHT - 50 - _PRESSURE_PX * 2 - list_height - _LEGEND - 20, panel - 2 * _PRESSURE_PX - 40)
-    scale = min(room[1] / width, room[0] / max(top, fill))
-    base_y = 50 + _PRESSURE_PX + max(top, fill) * scale
-
-    def frame(left: float) -> Frame:
-        x0 = left + (panel - width * scale) / 2 - _PRESSURE_PX / 3
-
-        def point(x: float, z: float) -> Point2:
-            return x0 + x * scale, base_y - z * scale
-
-        return point
-
-    pressures, forces = frame(0.0), frame(panel)
+    left_point, _ = _frame(geometry, (40.0, 70.0 + _PRESSURE_PX, panel - 80.0 - _PRESSURE_PX, 400.0))
+    right_point, _ = _frame(geometry, (panel + 40.0, 70.0 + _PRESSURE_PX, panel - 140.0, 400.0))
     kind = "servicio" if own["kind"] == "service" else "mayorado"
+    heel = f"talón {plane['heel']}, plano {plane['name']}"
     parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{_LOADS_WIDTH}" height="{_LOADS_HEIGHT}" '
              f'viewBox="0 0 {_LOADS_WIDTH} {_LOADS_HEIGHT}">',
              f'<rect x="0" y="0" width="{_LOADS_WIDTH}" height="{_LOADS_HEIGHT}" fill="#ffffff"/>',
              f'<text x="{_LOADS_WIDTH / 2}" y="22" font-size="14" font-family="{_FONT}" text-anchor="middle" fill="{_ACCENT}" '
-             f'font-weight="bold">Caso {own["case"]} ({kind}), por metro de muro</text>',
-             f'<text x="{panel / 2}" y="42" font-size="12" font-family="{_FONT}" text-anchor="middle" fill="{_INK}">Presiones (kPa)</text>',
-             f'<text x="{panel * 1.5}" y="42" font-size="12" font-family="{_FONT}" text-anchor="middle" fill="{_INK}">'
-             'Resultantes (kN/m)</text>',
-             f'<line x1="{panel}" y1="34" x2="{panel}" y2="{_LOADS_HEIGHT - _LEGEND - 10}" stroke="#d0d5dd" stroke-width="1"/>']
-    parts += _wall_outline(pressures, geometry)
-    parts += _concrete_parts(pressures, per_kpa, geometry, own)
-    parts += _heel_parts(pressures, per_kpa, (hb, concrete["base [kPa]"]), own)
-    back = geometry["toe"] + geometry["stem_thickness"]
-    parts += _lateral_parts(pressures(back, lateral["z top [mm]"]), pressures(back, lateral["z bottom [mm]"]),
-                            lateral["p [kPa]"] * per_kpa, lateral["p [kPa]"])
-    parts += _soil_parts(pressures, per_kpa, width, own)
-    parts += _wall_outline(forces, geometry)
-    parts += _force_parts(forces, own, (16.0, base_y + _PRESSURE_PX + 22))
-    thrust = own["thrust"]
-    note = (f"Empuje para la estabilidad (sobre su plano): Ph = {thrust['Ph [kN]']:.1f} kN/m, Pv = {thrust['Pv [kN]']:.1f} kN/m. "
-            "x desde el borde de la puntera, z desde la cara inferior de la base.")
-    parts.append(f'<text x="{_LOADS_WIDTH / 2}" y="{_LOADS_HEIGHT - _LEGEND - 2:.0f}" font-size="10.5" font-family="{_FONT}" '
-                 f'text-anchor="middle" fill="{_INK}">{note}</text>')
+             f'font-weight="bold">Caso {own["case"]} ({kind}), por metro de muro; {heel}</text>',
+             f'<text x="{panel / 2}" y="44" font-size="12" font-family="{_FONT}" text-anchor="middle" fill="{_INK}">Presiones (kPa)</text>',
+             f'<text x="{panel * 1.5}" y="44" font-size="12" font-family="{_FONT}" text-anchor="middle" fill="{_INK}">'
+             'Resultantes (kN/m) y su ubicación (mm)</text>',
+             _line((panel, 34), (panel, _LOADS_HEIGHT - _LEGEND - 10), "#d0d5dd")]
+    parts += _outline_parts(left_point, geometry, own["soil_polygon [mm]"])
+    parts += _concrete_parts(left_point, per_kpa, geometry, own)
+    parts += _surcharge_parts(left_point, geometry, surcharge)
+    parts += _plane_parts(left_point, own, geometry, per_kpa)
+    parts += _reaction_parts(left_point, per_kpa, width, own)
+    parts += _outline_parts(right_point, geometry, own["soil_polygon [mm]"])
+    lowest = min(z for _, z in geometry["outline"])
+    base_y = right_point(0.0, lowest)[1] + 30
+    list_y = base_y + len(own["forces"]) * _DIMENSION_STEP + 22  # la lista, debajo de las cotas apiladas
+    parts += _force_parts(right_point, own, (base_y, right_point(width, 0.0)[0] + 24, list_y))
     parts += _loads_legend(_LOADS_HEIGHT - _LEGEND + 14)
     parts.append("</svg>")
     return "\n".join(parts) + "\n"
@@ -304,14 +357,60 @@ def _loads_legend(y: float) -> list[str]:
     """La leyenda de la figura de un caso, centrada en su ancho."""
     shift = (_LOADS_WIDTH - _WIDTH) / 2
     items = [(f'<rect x="0" y="0" width="22" height="12" fill="{_LATERAL_FILL}" stroke="{_LATERAL_INK}" stroke-width="1"/>',
-              "Empuje en la pantalla"),
+              "Empuje en su plano"),
+             (f'<rect x="0" y="0" width="22" height="12" fill="{_SOIL}" stroke="#b9a77f" stroke-width="1"/>', "Suelo que cuenta como peso"),
              (f'<rect x="0" y="0" width="22" height="12" fill="{_WEIGHT_FILL}" stroke="{_WEIGHT_INK}" stroke-width="1"/>',
-              "Peso propio del concreto"),
-             (f'<rect x="0" y="0" width="22" height="12" fill="{_HEEL_FILL}" stroke="{_HEEL_INK}" stroke-width="1"/>',
-              "Suelo y Pv sobre el talón"),
+              "Peso propio"),
              (f'<rect x="0" y="0" width="22" height="12" fill="{_PRESSURE_FILL}" stroke="{_MAX_INK}" stroke-width="1"/>',
               "Presión del suelo")]
     return [f'<g transform="translate({shift:.1f},0)">', *_legend(y, items), "</g>"]
+
+
+def wall_geometry_svg(geometry: dict[str, Any], backfill: dict[str, Any] | None) -> str:
+    """El corte del muro acotado para la memoria (D-176), en mm: la puntera, la pantalla en la base y en la corona y el
+    talón; el ancho y el espesor de la base; la altura de la pantalla y la del relleno en su cara; el talud y la
+    sobrecarga; y la llave de cortante."""
+    point, _ = _frame(geometry, (110.0, 70.0, _GEOMETRY_WIDTH - 220.0, _GEOMETRY_HEIGHT - 200.0))
+    outline = geometry["outline"]
+    hb, top = geometry["base_thickness"], geometry["base_thickness"] + geometry["stem_height"]
+    width = geometry["base_width"]
+    (front0, back0), crown = _faces(geometry)
+    contact = geometry["contact"]
+    parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{_GEOMETRY_WIDTH}" height="{_GEOMETRY_HEIGHT}" '
+             f'viewBox="0 0 {_GEOMETRY_WIDTH} {_GEOMETRY_HEIGHT}">',
+             f'<rect x="0" y="0" width="{_GEOMETRY_WIDTH}" height="{_GEOMETRY_HEIGHT}" fill="#ffffff"/>',
+             f'<text x="{_GEOMETRY_WIDTH / 2}" y="24" font-size="14" font-family="{_FONT}" text-anchor="middle" fill="{_ACCENT}" '
+             'font-weight="bold">Geometría del muro (mm)</text>']
+    soil = [(back0, hb), (width, hb), tuple(geometry["above_heel_end"]), tuple(contact)]
+    parts.append(_polygon([point(*vertex) for vertex in dict.fromkeys(soil)], _SOIL, "#b9a77f", ' stroke-dasharray="4 3"'))
+    parts.append(_polygon([point(*vertex) for vertex in outline], _FILL))
+    bottom = point(0.0, min(z for _, z in outline))[1]
+    drop = bottom - point(0.0, 0.0)[1]  # las cotas de la base, debajo de la llave si la hay
+    chain = sorted({0.0, front0, back0, width})
+    for a, b in zip(chain, chain[1:], strict=False):  # puntera, pantalla y talón en la base
+        parts += _dimension(point(a, 0.0), point(b, 0.0), (0.0, drop + 40.0), f"{b - a:.0f}")
+    parts += _dimension(point(0.0, 0.0), point(width, 0.0), (0.0, drop + 62.0), f"{width:.0f}")
+    parts += _dimension(point(crown[0], top), point(crown[-1], top), (0.0, -16.0), f"{crown[-1] - crown[0]:.0f}")
+    parts += _dimension(point(0.0, 0.0), point(0.0, hb), (-30.0, 0.0), f"{hb:.0f}")
+    parts += _dimension(point(0.0, hb), point(0.0, top), (-30.0, 0.0), f"{geometry['stem_height']:.0f}")
+    parts += _dimension(point(width, hb), point(width, contact[1]), (30.0, 0.0), f"{geometry['backfill_height']:.0f}")
+    key = geometry.get("shear_key")
+    if key:
+        parts += _dimension(point(0.0, -key["depth"]), point(key["position"], -key["depth"]), (0.0, 16.0), f"{key['position']:.0f}")
+        parts += _dimension(point(key["position"] + key["width"], 0.0), point(key["position"] + key["width"], -key["depth"]),
+                            (18.0, 0.0), f"{key['depth']:.0f}")
+        parts.append(_label(*point(key["position"] + key["width"] / 2, -key["depth"] / 2), f"{key['width']:.0f}", "middle", _INK, size=10))
+    notes = []
+    if backfill:
+        if backfill.get("slope [deg]"):
+            notes.append(f"talud del relleno alfa = {backfill['slope [deg]']:.1f}°")
+        if backfill.get("surcharge [kPa]"):
+            notes.append(f"sobrecarga q = {backfill['surcharge [kPa]']:.1f} kPa")
+    notes.append(f"H' = {geometry['retained_height']:.0f} mm en el extremo del talón")
+    parts.append(f'<text x="{_GEOMETRY_WIDTH / 2}" y="{bottom + 100:.0f}" font-size="11" font-family="{_FONT}" text-anchor="middle" '
+                 f'fill="{_INK}">{"; ".join(notes)}</text>')
+    parts.append("</svg>")
+    return "\n".join(parts) + "\n"
 
 
 def plan_pressure_svg(outline: list[list[float]], columns: list[dict[str, float]], check: dict[str, Any]) -> str:
@@ -416,6 +515,7 @@ _MAX_INK, _MIN_INK, _MARK = "#1f4e9c", "#c62828", "#8a94a3"
 _SOIL, _PRESSURE_FILL = "#f3ecdc", "#cfdcf0"
 _LATERAL_FILL, _LATERAL_INK, _HEEL_FILL, _HEEL_INK = "#f6d5c8", "#b5482a", "#d9ead3", "#3d7a3a"
 _WEIGHT_FILL, _WEIGHT_INK = "#dfe3ea", "#4a5563"
+_SURCHARGE_INK = "#7a8f2a"
 
 
 _LEGEND_BAND = 80  # alto debajo del panel para la leyenda y la nota

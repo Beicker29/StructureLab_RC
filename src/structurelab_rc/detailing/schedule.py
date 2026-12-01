@@ -50,14 +50,15 @@ class Placement:
     Muro de contención (D-175), con x a través del muro (de la puntera al talón), y a lo largo y z desde la cara inferior
     de la base: "vertical", las verticales de la pantalla (positions, sus y; level, la x de su eje; span, la z exterior del
     pie y de la corona; cross, el sentido en x, ±1, de la pata del pie y de la de la corona); "y" con vertical, las
-    horizontales de la pantalla (positions, sus z; level, la x de su eje)."""
+    horizontales de la pantalla (positions, sus z; level, la x de su eje). Con la pantalla de espesor variable (D-176),
+    slope es dx/dz de la cara que siguen y la x de la barra a la altura z es level + slope·z."""
 
     along: str
     positions: tuple[float, ...]
     level: float
     span: tuple[float, float]
     cross: tuple[float, float] = (0.0, 0.0)
-    slope: float = 0.0  # barras x inclinadas en planta (la piel por un lado oblicuo, D-167): dy/dx desde el centro de span
+    slope: float = 0.0  # barras x inclinadas en planta (D-167): dy/dx desde el centro de span; en la pantalla, dx/dz (D-176)
     vertical: bool = False  # barras a lo largo de y en una cara vertical (la pantalla del muro, D-175): positions son z
 
 

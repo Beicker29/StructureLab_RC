@@ -160,7 +160,7 @@ conservan sus nombres (`allowable_pressure_kPa`).
 | `unit_weight_backfill` | kN/m³ | Peso unitario del relleno. |
 | `friction_angle` | ° | Ángulo de fricción interna efectivo del relleno φ'. |
 | `cohesion` | kPa | Cohesión c' del relleno. Obligatoria con Coulomb, que solo la admite nula (con c' > 0 la verificación queda BLOCKED); con las demás teorías, c' > 0 queda «relleno cohesivo no implementado». Sin ella, relleno granular. |
-| `passive_coefficient` | - | Opcional: Kp de la pasiva frente a la puntera, sobre el espesor de la base; sin él la pasiva no cuenta. |
+| `passive_coefficient` | - | Opcional: Kp de la pasiva frente a la puntera, sobre el espesor de la base (con llave de cortante, hasta su fondo, D-176); sin él la pasiva no cuenta. Obligatorio con `shear_key`. |
 | `unit_weight_front` | kN/m³ | Peso unitario del suelo del frente; solo con `passive_coefficient`. |
 | `friction_coefficient` | - | Coeficiente de fricción μ entre la base y el suelo. |
 | `allowable_pressure_kPa` | kPa | Presión admisible del suelo. |
@@ -177,10 +177,15 @@ conservan sus nombres (`allowable_pressure_kPa`).
 | `typology` | - | Opcional: el tipo de la cartilla y del despiece (D-159), como en las zapatas. |
 | `length` | mm | Largo del muro: las cantidades de la cartilla (D-175). Obligatorio con `detailing`. |
 | `stem_height` | mm | Altura de la pantalla sobre la cara superior de la base. |
-| `stem_thickness` | mm | Espesor constante de la pantalla. |
-| `toe`, `heel` | mm | Puntera y talón: salientes de la base desde las caras exterior y del relleno de la pantalla (mayores que 0 en la fase A). |
+| `stem_thickness` | mm | Espesor de la pantalla en la base (constante si no se declara `stem_thickness_top`). |
+| `stem_thickness_top` | mm | Opcional (D-176): espesor de la pantalla en la corona (≤ `stem_thickness`); el espesor varía linealmente. Con `stem_front_batter`. |
+| `stem_front_batter` | mm | Con `stem_thickness_top` (D-176): cuánto se retira la cara exterior en la corona. 0: solo se inclina la cara del relleno; `stem_thickness − stem_thickness_top`: solo la exterior; intermedio: las dos. |
+| `toe`, `heel` | mm | Puntera y talón: salientes de la base desde las caras exterior y del relleno de la pantalla. Uno de los dos puede ser 0 (D-176: el muro en el lindero sin puntera, o sin talón), no los dos. |
 | `base_thickness` | mm | Espesor de la base. |
-| `backfill_height` | mm | Altura del relleno sobre la cara superior de la base (≤ `stem_height`). |
+| `backfill_height` | mm | Altura del relleno sobre la cara superior de la base, en la cara de la pantalla (≤ `stem_height`). |
+| `backfill_slope` | ° | Opcional (D-176): talud α del relleno, desde la corona de la cara del relleno (talud infinito); sin él, horizontal. Ko con talud queda BLOCKED. |
+| `surcharge` | kPa | Opcional (D-176): sobrecarga uniforme sobre el relleno, por área horizontal. Empuja como altura equivalente de relleno (Das 2016, ec. 12.27 y 12.28) y su peso cuenta sobre la superficie del lado del muro; cada caso declara entonces `surcharge_factor` y `surcharge_weight_factor`. |
+| `shear_key` | objeto | Opcional (D-176, manual ejemplo 5): la llave de cortante bajo la base: `position` (mm, del borde de la puntera a la cara de la llave del lado de la puntera), `width` y `depth` (mm), `soil_friction_coefficient` (μ' suelo–suelo delante de la llave, declarado), `bars` (verticales de la cara del lado de la puntera, ancladas en la base con su `end`) y `cover` (mm). |
 | `stem_cover`, `base_cover` | mm | Recubrimientos libres de la pantalla y de la base. |
 | `earth_pressure.state` | texto | `active` (Ka) o `at_rest` (Ko). |
 | `earth_pressure.method` | texto | Para Ka: `rankine` o `coulomb` (ec. 12.26); para Ko: `jaky` (ec. 13.5) o `mayne_kulhawy` (ec. 13.7, con `ocr`); `declared` para los dos, con `coefficient`. Ver los casos de arriba. |
@@ -194,9 +199,34 @@ conservan sus nombres (`allowable_pressure_kPa`).
 | `base.top` | barras | Transversales superiores (flexión del talón). |
 | `base.bottom` | barras | Transversales inferiores (flexión de la puntera). |
 | `base.longitudinal` | barras | Paralelas al muro en cada cara. |
-| `cases[]` | lista | Casos de carga: `case`, `kind` (`service` o `factored`) y los factores de su combinación (D-173): `dead_factor` (peso del concreto), `fill_factor` (peso del relleno sobre el talón) y `earth_factor` (empuje). |
+| `cases[]` | lista | Casos de carga: `case`, `kind` (`service` o `factored`) y los factores de su combinación (D-173): `dead_factor` (peso del concreto), `fill_factor` (peso del relleno sobre el talón) y `earth_factor` (empuje); con sobrecarga, `surcharge_factor` (su empuje) y `surcharge_weight_factor` (su peso sobre el talón), D-176. |
 
 Cada grupo de barras es `{"designation", "spacing" (mm), "end"}`, como en las zapatas.
+
+### Fase A2 (D-176)
+
+- **Geometría:** el corte se describe con polígonos (`domain/retaining_wall/section.py`): la base con la llave, la pantalla
+  con sus caras, el suelo detrás del muro hasta AB con el talud. Las áreas y los centroides salen de la fórmula de Gauss.
+  La pantalla constante, la variable, el relleno horizontal o con talud y el muro sin puntera o sin talón son casos de la
+  misma geometría.
+- **Plano de empuje:** la misma regla de D-173 con la cara del relleno inclinada y con talud. C es la corona de la cara en
+  contacto con el relleno; H' es la altura de AB en el extremo del talón; θ_v = atan((A − C)/z_C). El suelo del lado del
+  muro incluye la cuña sobre la cara inclinada.
+- **Coeficiente:** Rankine sobre un plano vertical es Chu con θ = 0 (no tiene función aparte).
+- **Pantalla:** el empuje de hoy, en el plano vertical por el pie de su cara del relleno con la altura del relleno en la
+  cara, más la sobrecarga (K·q·H a H/2). El suelo sobre una cara inclinada se desprecia en la pantalla, del lado de la
+  seguridad. Con espesor variable, la flexión y el cortante se revisan en cada décimo de la altura del relleno con el
+  espesor de esa altura y queda la sección de mayor razón. Los mínimos y las separaciones usan el espesor de la base; el
+  gancho de la corona, el de la corona.
+- **Sin puntera o sin talón:** se omiten las verificaciones y el desarrollo de la parte que falta. Sin puntera, el gancho
+  del pie de las verticales del relleno va hacia el talón.
+- **Llave de cortante:** el deslizamiento como el manual (ejemplo 5): fricción μ' sobre la presión del suelo entre el
+  borde de la puntera y la llave, μ sobre el resto, la pasiva hasta el fondo de la llave sin el suelo sobre la puntera y
+  el empuje (con el de la sobrecarga) prolongado hasta el fondo de la llave con el mismo coeficiente. La llave se verifica
+  como voladizo bajo la pasiva por el factor del empuje: flexión, cortante, mínimos, separaciones, agrietamiento y el
+  desarrollo de sus barras en la base. Su peso cuenta con la base. Despiece y dibujo: sus verticales y su contorno.
+- **Talud con talón corto:** Chu sobre AC equivale a Rankine sobre AB más el suelo sobre el talón en N, H, la línea de la
+  resultante y las presiones; Mr y Mo por separado (y el FS al volcamiento) dependen de la ruta. Se usa la de D-173.
 
 La validación revisa que las barras estén en el catálogo, que su separación deje espacio libre y que el refuerzo de las
 dos caras y los recubrimientos quepan en el espesor de la pantalla y en el de la base.
@@ -209,13 +239,14 @@ dos caras y los recubrimientos quepan en el espesor de la pantalla y en el de la
 | Campo | Contenido |
 | --- | --- |
 | `id`, `quantity`, `status` | El muro, las veces que se construye y su estado agregado. |
-| `geometry [mm]` | Las dimensiones declaradas y las calculadas: `base_width` (puntera + pantalla + talón) y `retained_height` (base + relleno). |
+| `geometry [mm]` | Las dimensiones declaradas y las calculadas: `base_width` (puntera + pantalla + talón), `retained_height` (H', la altura de AB en el extremo del talón), el contorno del concreto `outline` (con la llave), `contact` (C) y `above_heel_end` (B), y, si se declaran, `stem_thickness_top`, `stem_front_batter` y `shear_key` (D-176). |
+| `backfill` | Solo si se declaran (D-176): `slope [deg]` y `surcharge [kPa]`. |
 | `earth_pressure` | La teoría declarada: `state`, `method`, `coefficient`, `ocr` y `wall_friction_angle [deg]`. |
 | `thrust.estabilidad`, `thrust.pantalla` | El empuje sin factores: `plano` (cara, AC o AB), `talon` (sin talón, corto o largo), `K [-]`, `Pa [kN]`, `Ph [kN]`, `Pv [kN]`, su punto `x [mm]` e `y [mm]` (desde el borde de la puntera y la cara inferior de la base), `altura del plano [mm]`, `delta [deg]`, `eta [deg]`, `theta_v [deg]`, `W suelo [kN]` y `invalida` (el motivo si la fórmula no vale). |
 | `reinforcement` | El refuerzo declarado de la pantalla y de la base. |
 | `cases` | Los casos con sus factores. |
 | `checks` | Las verificaciones, cada una con su `case` (None si vale para todo el muro). |
-| `case_pressures` | Las presiones de cada caso, de servicio y mayorado, con sus factores (D-175): `lateral` (el empuje sobre la cara del relleno de la pantalla: `z top [mm]` y `z bottom [mm]` del triángulo y `p [kPa]` en su base), `heel` (la carga hacia abajo sobre el talón sin su concreto, `x [mm]` y `w [kPa]` en sus quiebres), `heel_points` (las puntuales, `x [mm]` y `P [kN]`), `soil` (`q puntera [kPa]`, `q talon [kPa]` y el tramo en contacto `contact [mm]`; null sin equilibrio), `resultant` (`x [mm]` y `N [kN]`), `thrust` (`Ph [kN]` y `Pv [kN]` del empuje para la estabilidad), `concrete` (el peso propio como presión: `stem [kPa]` y `base [kPa]`) y `forces` (la resultante de cada presión: `name`, `Fx [kN]` y `Fz [kN]`, con x hacia el talón y z hacia arriba, y su punto `x [mm]`, `z [mm]`): el empuje sobre la pantalla, los pesos de la pantalla y de la base, el peso del suelo, Pv del empuje y la reacción del suelo N. |
+| `case_pressures` | Las presiones de cada caso, de servicio y mayorado, con sus factores (D-175, D-176): `plane` (el plano de la estabilidad, AB o AC según el talón: `name`, `heel`, `foot [mm]` y `top [mm]`, la intensidad del empuje del relleno al pie `p soil [kPa]` y la de la sobrecarga `p surcharge [kPa]`, por altura vertical, y su ángulo con la horizontal `angle [deg]`), `soil_polygon [mm]` (el suelo que cuenta como peso), `sliver_polygon [mm]` (la cuña de concreto del talón que se descuenta como suelo), `weights` (las cargas de peso del suelo y de la sobrecarga sobre la base, `x [mm]` y `w [kPa]` en sus quiebres), `concrete` (el peso propio como presión: `stem [kPa]` y `base [kPa]`), `soil` (`q puntera [kPa]`, `q talon [kPa]` y el tramo en contacto `contact [mm]`; null sin equilibrio), `resultant` (`x [mm]` y `N [kN]`) y `forces` (la resultante de cada presión: `name`, `Fx [kN]` y `Fz [kN]`, con x hacia el talón y z hacia arriba, y su punto `x [mm]`, `z [mm]`): el empuje del relleno y el de la sobrecarga en su plano, los pesos de la pantalla, de la base (con la llave), del suelo y de la sobrecarga, y la reacción del suelo N; las verticales suman cero. |
 | `diagrams` | Los diagramas envolventes de los casos mayorados (D-175), como los de las zapatas combinadas ([zapatas.md](zapatas.md)): la pantalla, la puntera y el talón, cada uno con `title`, `positions [mm]`, `M max [kN-m]`, `M min [kN-m]`, `V max [kN]`, `V min [kN]`, `marks`, `extremes` y `sections` (las secciones críticas con su máximo, su mínimo y su caso). Solo si todos los casos mayorados tienen equilibrio con el suelo. |
 
 **Diagramas (D-175).** Se calculan con las mismas funciones que las verificaciones:
@@ -239,15 +270,21 @@ geotécnica (con la tabla de la resultante, las presiones y los factores de segu
 requisitos técnicos; flexión; cortante en una
 dirección; desarrollo; índices DCR; despiece y cantidades (si se pide despiece), y notas y limitaciones.
 
-Figuras (D-175):
+Figuras (D-175, D-176):
+- `geometria_<id>.svg`: el corte del muro acotado (puntera, pantalla en la base y en la corona, talón, ancho y espesor
+  de la base, alturas de la pantalla y del relleno, llave), con el talud, la sobrecarga y H' en la nota; va en el
+  capítulo de la geometría.
 - `cargas_<id>_<n>_<caso>.svg`: una por caso, de servicio y mayorado, en su orden, con los factores del caso. Lleva dos
   esquemas del corte del muro lado a lado:
   - **Presiones, en kPa:**
-    - el empuje lateral triangular sobre la cara del relleno de la pantalla;
+    - el empuje sobre el plano de la estabilidad (AB o AC según el talón, con A, B y C rotulados y el otro plano
+      punteado): el triángulo del relleno más el rectángulo de la sobrecarga, en la dirección de P_a;
+    - el suelo que cuenta como peso, sombreado (solo ese);
     - el peso propio del concreto (el de la pantalla sobre su corona y el de la base sobre la puntera y el talón);
-    - las cargas del suelo y de Pv sobre el talón;
+    - la sobrecarga sobre la superficie;
     - la presión del suelo bajo la base, lineal en el largo en contacto.
-  - **Resultantes, en kN/m:** cada una como flecha con la punta en su punto de aplicación (E, Wp, Wb, Ws, Pv y N), y
+  - **Resultantes, en kN/m:** cada una como flecha con la punta en su punto de aplicación (Pa, Pq, Wp, Wb, Ws, Wq y N),
+    con cotas que la ubican (x desde el borde de la puntera, abajo; z desde la cara inferior de la base, a la derecha) y
     debajo la lista con su valor, dirección, sentido y punto.
 - `diagrama_<id>_<pantalla|puntera|talon>_<cortante|momento>.svg`.
 

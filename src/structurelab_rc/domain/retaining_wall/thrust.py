@@ -1,38 +1,47 @@
-"""Empuje del relleno sobre el muro (D-173, decisión 9): el plano donde actúa, el coeficiente, el empuje y sus
-componentes, por unidad de ancho.
+"""Empuje del relleno sobre el muro (D-173, decisión 9; D-176): el plano donde actúa, el coeficiente, el empuje y sus
+componentes, y el suelo que cuenta como peso, por unidad de ancho.
 
-El plano lo define el talón, no el tipo de muro (thrust_plane, una sola función para gravedad, semigravedad y voladizo).
-A es el extremo del talón en la cara inferior de la base; B, el punto de la superficie del relleno sobre A (AB, el
-trasdós virtual vertical, de altura H'); C, la corona de la cara del muro en contacto con el relleno. Talón largo:
-θ_v ≥ η (ec. 13.1); corto: θ_v < η; sin talón: proyección nula.
+El plano lo define el talón, no el tipo de muro (thrust_plane, una sola función). Sobre la geometría del corte
+(section.py): A es el extremo del talón en la cara inferior de la base; B, el punto de la superficie del relleno sobre A
+(AB, el trasdós virtual vertical, de altura H'); C, la corona de la cara del muro en contacto con el relleno. θ_v es la
+inclinación de AC respecto a la vertical; talón largo: θ_v ≥ η (ec. 13.1); corto: θ_v < η; sin talón: proyección nula.
+La misma regla vale con la cara del relleno inclinada y con talud (D-176): solo cambian C, H' y el suelo.
 
-- Rankine: talón largo, AB con Ka de Rankine, inclinado α (Das fig. 13.4a y b); talón corto, AC con el Rankine
-  generalizado de Chu (§12.4, ec. 12.13 a 12.17) con θ = +θ_v, inclinado β'_a respecto a la normal a AC. Chu en AC más la
-  cuña equivale exactamente a Rankine en AB más el suelo sobre el talón.
-- Coulomb (ec. 12.26): sin talón, la cara real con el δ' declarado (Das fig. 13.4c); talón corto, AC con β = 90° − θ_v y
-  δ = φ' (rotura suelo contra suelo), con la cuña; talón largo, AB con β = 90° y δ = α, que da lo mismo que Rankine.
+- Rankine: talón largo, AB con el Ka de Chu con θ = 0 (el de Rankine), inclinado α (Das fig. 13.4a y b); talón corto, AC
+  con el Rankine generalizado de Chu (§12.4) con θ = +θ_v, inclinado β'_a respecto a la normal a AC. Chu en AC más la cuña
+  equivale exactamente a Rankine en AB más el suelo sobre el talón.
+- Coulomb (ec. 12.26): sin talón, la cara del relleno (prolongada hasta la cara inferior de la base) con el δ' declarado
+  (Das fig. 13.4c); talón corto, AC con β = 90° − θ_v y δ = φ' (rotura suelo contra suelo), con la cuña; talón largo, AB
+  con β = 90° y δ = α, que da lo mismo que Rankine.
 - El coeficiente declarado y Ko actúan siempre sobre AB (Ko horizontal).
-- Pesos: el suelo del lado del muro respecto al plano se suma (con AB, todo el que está entre la cara y AB; con AC, la
-  cuña entre la cara, la cara superior del talón y AC; con la cara, ninguno); el del lado del relleno ya está en P_a.
+- Pesos (polígonos): el suelo del lado del muro respecto al plano se suma (con AB, todo el que está entre la cara y AB;
+  con AC, la cuña entre la cara, la cara superior del talón y AC, menos la cuña de concreto del talón entre AC y AB, que
+  P_a ya cuenta como suelo; con la cara, ninguno); el del lado del relleno ya está en P_a. Con Chu, el triángulo ABC que
+  P_a contiene se corrige al factor del relleno (opción b).
+- Sobrecarga uniforme q por área horizontal (D-176): el segundo término de la ec. 12.27–12.28, a la mitad del plano y en
+  la dirección de P_a; su peso sobre la superficie del lado del muro se suma (con AB, de C a B) y, con Chu, la de CB que
+  P_a contiene se corrige al factor del peso.
 
 Las verificaciones no válidas por la fórmula (α > φ', c' > 0, Ko con talud) anulan el empuje y lo marcan en blocked.
-Sobre la cara de la pantalla actúa la misma teoría: Coulomb con β = 90° y el δ' declarado; Rankine o el declarado
+Sobre la pantalla actúa la misma teoría, en el plano vertical por el pie de su cara del relleno con la altura del relleno
+en la cara (decisión del usuario, D-176): Coulomb con β = 90° y el δ' declarado; Rankine (Chu con θ = 0) o el declarado
 inclinados α; el reposo, horizontal.
 """
 
 import math
 from dataclasses import dataclass
 
+from structurelab_rc.domain.retaining_wall.section import Polygon, WallSection, side, wall_section, weight
 from structurelab_rc.mechanics.earth_pressure import (
     chu_active_coefficient,
     chu_inclination,
     coulomb_active_coefficient,
     jaky_at_rest_coefficient,
     mayne_kulhawy_at_rest_coefficient,
-    rankine_active_coefficient,
     rankine_wedge_angle,
     thrust,
 )
+from structurelab_rc.mechanics.polygon import Point
 from structurelab_rc.model.retaining_wall import EarthPressure, RetainingSoil, RetainingWall
 
 VERTICAL = math.pi / 2
@@ -44,89 +53,78 @@ NO_HEEL, SHORT, LONG = "sin talón", "corto", "largo"
 
 
 @dataclass(frozen=True)
-class Backfill:
-    """La geometría del relleno detrás del muro, sea cual sea su tipo: la proyección del talón, H' (de A a la superficie
-    del relleno), la profundidad del relleno sobre la cara superior del talón y β de la cara del muro en contacto con el
-    relleno (90°, vertical). Longitudes en mm, ángulos en radianes."""
-
-    projection: float
-    height: float
-    depth: float
-    face_beta: float = VERTICAL
-
-
-@dataclass(frozen=True)
 class Plane:
     """El plano de empuje (decisión 9): heel (sin talón, corto o largo), name (la cara, AC o AB), β y δ (rad; P_a forma
-    con la horizontal el ángulo 90° − β + δ; en AC con Chu, δ = β'_a), su altura vertical (mm), el punto de aplicación de
-    P_a (dx desde el pie de la cara hacia A, y desde A, en mm), el suelo del lado del muro (área en mm², con su dx), η,
-    θ_v (rad) y el suelo sobre el talón que P_a contiene (área en mm², con su dx): en AC con Chu, el triángulo ABC, que
-    lleva el factor del relleno y no el del empuje (opción b de la decisión 9)."""
+    con la horizontal el ángulo 90° − β + δ; en AC con Chu, δ = β'_a), su altura vertical (mm), η y θ_v (rad), line (el
+    pie y la cabeza del plano), soil (el suelo del lado del muro que cuenta como peso), sliver (la cuña de concreto del
+    talón del lado del relleno, que se descuenta como suelo) e inside (el triángulo ABC que P_a contiene con Chu)."""
 
     heel: str
     name: str
     beta: float
     delta: float
     height: float
-    point: tuple[float, float]
-    soil_area: float
-    soil_dx: float
     eta: float
     theta_v: float
-    inside_area: float = 0.0
-    inside_dx: float = 0.0
+    line: tuple[Point, Point]
+    soil: Polygon = ()
+    sliver: Polygon = ()
+    inside: Polygon = ()
 
-
-def thrust_plane(backfill: Backfill, pressure: EarthPressure, phi: float, alpha: float) -> Plane:
-    """El plano de empuje que corresponde al talón y a la teoría declarada; la misma función para todo tipo de muro."""
-    projection, height, depth = backfill.projection, backfill.height, backfill.depth
-    eta = rankine_wedge_angle(phi, alpha)
-    theta_v = math.atan(projection / height)
-    heel = NO_HEEL if projection <= 0 else (SHORT if theta_v < eta else LONG)
-    coulomb = pressure.method == "coulomb"
-    if coulomb and heel == NO_HEEL:  # la cara real, con el δ' declarado (Das fig. 13.4c)
-        assert pressure.wall_friction_angle is not None
-        return Plane(heel, "cara", backfill.face_beta, pressure.wall_friction_angle, height,
-                     (height / 3 / math.tan(backfill.face_beta), height / 3), 0.0, 0.0, eta, theta_v)
-    if heel == SHORT and pressure.method in ("rankine", "coulomb"):
-        # AC, de A (dx = proyección, y = 0) a C (0, H'): con Rankine, Chu (δ = β'_a); con Coulomb, δ = φ' (rotura suelo
-        # contra suelo). Del lado del muro: la cuña de suelo entre la cara, la cara superior del talón y AC, menos la cuña
-        # de concreto del talón entre AC y AB (por debajo de la cara superior del talón), que P_a ya cuenta como suelo y
-        # W_c como concreto (opción 2 de la decisión 9).
-        edge = projection * depth / height  # donde AC corta la cara superior del talón
-        base = height - depth
-        wedge, wedge_dx = 0.5 * edge * depth, edge / 3
-        sliver, sliver_dx = 0.5 * base * (projection - edge), (2 * projection + edge) / 3
-        area = wedge - sliver
-        # Con Chu, P_a contiene el triángulo ABC, que se corrige al factor del relleno (opción b de la decisión 9).
-        inside, delta = (0.0, phi) if coulomb else (0.5 * projection * height, chu_inclination(phi, alpha, theta_v))
-        return Plane(heel, "AC", VERTICAL - theta_v, delta, height, (2 * projection / 3, height / 3), area,
-                     (wedge * wedge_dx - sliver * sliver_dx) / area, eta, theta_v, inside, 2 * projection / 3)
-    # AB: Rankine, Coulomb con talón largo, el coeficiente declarado o Ko; el suelo entre la cara y AB (relleno horizontal
-    # en la fase A).
-    delta = 0.0 if pressure.state == "at_rest" else alpha
-    return Plane(heel, "AB", VERTICAL, delta, height, (projection, height / 3), projection * depth, projection / 2, eta,
-                 theta_v)
+    def at(self, fraction: float) -> Point:
+        """El punto del plano a esa fracción de su altura desde el pie."""
+        (x0, z0), (x1, z1) = self.line
+        return x0 + (x1 - x0) * fraction, z0 + (z1 - z0) * fraction
 
 
 @dataclass(frozen=True)
 class Thrust:
-    """El empuje sobre el plano, por unidad de ancho: el plano (Plane), el coeficiente, el empuje y sus componentes
-    horizontal y vertical (N/mm), su punto (x, y) en mm en la sección del muro, el peso del suelo del lado del muro (N/mm,
-    con su x), el del suelo sobre el talón que P_a contiene (N/mm, con su x; la estabilidad lo corrige al factor del
-    relleno) y blocked, el motivo si la fórmula no vale (empuje nulo; "" si vale)."""
+    """El empuje sobre el plano, por unidad de ancho y sin factores: el plano, el coeficiente, el empuje del relleno y
+    sus componentes horizontal y vertical (N/mm) con su punto (x, z), el de la sobrecarga (sus componentes y su punto),
+    el peso del suelo del lado del muro (N/mm, con su x), el del triángulo ABC que P_a contiene (con su x), el peso de la
+    sobrecarga del lado del muro y la de CB que P_a contiene (cada una (N/mm, x)) y blocked, el motivo si la fórmula no
+    vale (empuje nulo; "" si vale)."""
 
     plane: Plane
     coefficient: float
     force: float
     horizontal: float
     vertical: float
-    point: tuple[float, float]
+    point: Point
     soil_weight: float
     soil_x: float
     inside_weight: float
     inside_x: float
+    surcharge: tuple[float, float, Point] = (0.0, 0.0, (0.0, 0.0))
+    surcharge_weight: tuple[float, float] = (0.0, 0.0)
+    surcharge_inside: tuple[float, float] = (0.0, 0.0)
     blocked: str = ""
+
+
+def thrust_plane(section: WallSection, pressure: EarthPressure, phi: float, alpha: float) -> Plane:
+    """El plano de empuje que corresponde al talón y a la teoría declarada; la misma función para todo tipo de muro."""
+    a, b, c = section.heel_end, section.above_heel_end, section.contact
+    eta = rankine_wedge_angle(phi, alpha)
+    theta_v = math.atan((a[0] - c[0]) / c[1])
+    heel = NO_HEEL if section.width <= section.back[0] else (SHORT if theta_v < eta else LONG)
+    coulomb = pressure.method == "coulomb"
+    if coulomb and heel == NO_HEEL:  # la cara del relleno, prolongada hasta la cara inferior de la base (Das fig. 13.4c)
+        assert pressure.wall_friction_angle is not None
+        foot = (section.back_x(0.0), 0.0)
+        face = math.atan((foot[0] - c[0]) / c[1])
+        return Plane(heel, "cara", VERTICAL - face, pressure.wall_friction_angle, c[1], eta, face, (foot, c))
+    if heel == SHORT and pressure.method in ("rankine", "coulomb"):
+        # AC, de A a C: con Rankine, Chu (δ = β'_a) y el triángulo ABC que P_a contiene; con Coulomb, δ = φ'. Del lado del
+        # muro, el suelo entre la cara, la cara superior del talón y AC, menos la cuña de concreto del talón del lado del
+        # relleno (opción 2 de la decisión 9).
+        delta = phi if coulomb else chu_inclination(phi, alpha, theta_v)
+        soil = side(section.backfill(), (a, c), (0.0, section.hb))  # del lado del muro: la cara superior de la puntera
+        sliver = side(section.base(), (a, c), (section.width, section.hb))
+        inside = () if coulomb else (a, b, c)
+        return Plane(heel, "AC", VERTICAL - theta_v, delta, c[1], eta, theta_v, (a, c), soil, sliver, inside)
+    # AB: Rankine, Coulomb con talón largo, el coeficiente declarado o Ko; todo el suelo entre la cara y AB.
+    delta = 0.0 if pressure.state == "at_rest" else alpha
+    return Plane(heel, "AB", VERTICAL, delta, b[1], eta, theta_v, (a, b), section.backfill())
 
 
 def _blocked(pressure: EarthPressure, soil: RetainingSoil, alpha: float) -> str:
@@ -141,7 +139,8 @@ def _blocked(pressure: EarthPressure, soil: RetainingSoil, alpha: float) -> str:
 
 
 def _coefficient(pressure: EarthPressure, phi: float, plane: Plane, alpha: float) -> float:
-    """El coeficiente de la teoría declarada sobre el plano."""
+    """El coeficiente de la teoría declarada sobre el plano: Chu con el θ del plano (0 en un plano vertical, el Rankine
+    de siempre), Coulomb con su β y δ, Ko o el declarado."""
     if pressure.method == "declared":
         assert pressure.coefficient is not None
         return pressure.coefficient
@@ -152,49 +151,64 @@ def _coefficient(pressure: EarthPressure, phi: float, plane: Plane, alpha: float
         return mayne_kulhawy_at_rest_coefficient(phi, pressure.ocr)
     if pressure.method == "coulomb":
         return coulomb_active_coefficient(plane.beta, phi, plane.delta, alpha)
-    if plane.name == "AC":
-        return chu_active_coefficient(phi, alpha, plane.theta_v)
-    return rankine_active_coefficient(phi, alpha)
+    return chu_active_coefficient(phi, alpha, plane.theta_v if plane.name == "AC" else 0.0)
 
 
-def _thrust(pressure: EarthPressure, soil: RetainingSoil, plane: Plane, given: tuple[float, float, str]) -> Thrust:
-    """El empuje ½·K·γ·H² sobre el plano, con sus componentes (forma con la horizontal el ángulo 90° − β + δ), en la
-    sección del muro. given = (x del pie de la cara, α, motivo de BLOCKED)."""
-    face, alpha, blocked = given
-    gamma = soil.unit_weight_backfill
-    coefficient = force = 0.0
+def _combined(parts: list[tuple[float, float]]) -> tuple[float, float]:
+    """Peso y x de varias partes (las negativas se descuentan); (0, 0) si suman cero."""
+    total = sum(force for force, _ in parts)
+    return (total, sum(force * x for force, x in parts) / total) if total else (0.0, 0.0)
+
+
+def _thrust(wall: RetainingWall, soil: RetainingSoil, plane: Plane, given: tuple[float, str]) -> Thrust:
+    """El empuje del relleno y el de la sobrecarga sobre el plano, con sus componentes (forman con la horizontal el ángulo
+    90° − β + δ), y los pesos del lado del muro. given = (α, motivo de BLOCKED)."""
+    alpha, blocked = given
+    gamma, q = soil.unit_weight_backfill, wall.surcharge or 0.0
+    coefficient = force = pushed = 0.0
     if not blocked:
-        coefficient = _coefficient(pressure, soil.friction_angle, plane, alpha)
-        force = thrust(coefficient, gamma, plane.height)
+        coefficient = _coefficient(wall.earth_pressure, soil.friction_angle, plane, alpha)
+        force, pushed = thrust(coefficient, gamma, plane.height, (q, plane.beta, alpha))
     angle = VERTICAL - plane.beta + plane.delta
-    return Thrust(plane, coefficient, force, force * math.cos(angle), force * math.sin(angle),
-                  (face + plane.point[0], plane.point[1]), gamma * plane.soil_area, face + plane.soil_dx,
-                  gamma * plane.inside_area, face + plane.inside_dx, blocked)
+    cos, sin = math.cos(angle), math.sin(angle)
+    soil_part = _combined([weight(plane.soil, gamma), (-weight(plane.sliver, gamma)[0], weight(plane.sliver, gamma)[1])])
+    inside = weight(plane.inside, gamma)
+    # La sobrecarga sobre la superficie de C a B: del lado del muro con AB; con Chu, P_a la contiene (se corrige).
+    section = wall_section(wall)
+    cx, width = section.contact[0], section.width
+    over = (q * (width - cx), (cx + width) / 2) if q and width > cx else (0.0, 0.0)
+    surcharge_weight = over if plane.name == "AB" else (0.0, 0.0)
+    surcharge_inside = over if plane.inside else (0.0, 0.0)
+    return Thrust(plane, coefficient, force, force * cos, force * sin, plane.at(1 / 3), *soil_part, *inside,
+                  (pushed * cos, pushed * sin, plane.at(1 / 2)), surcharge_weight, surcharge_inside, blocked)
 
 
-def stability_thrust(wall: RetainingWall, soil: RetainingSoil, alpha: float = 0.0) -> Thrust:
-    """El empuje para la estabilidad del voladizo: el plano de thrust_plane con la proyección del talón, H' y el relleno
-    sobre el talón. alpha es la inclinación del relleno: 0 en la fase A (la fase A2 la declara)."""
-    pressure = wall.earth_pressure
+def stability_thrust(wall: RetainingWall, soil: RetainingSoil) -> Thrust:
+    """El empuje para la estabilidad: el plano de thrust_plane sobre la geometría del muro, con su talud."""
+    pressure, alpha = wall.earth_pressure, wall.backfill_slope
     blocked = _blocked(pressure, soil, alpha)
-    plane = thrust_plane(Backfill(wall.heel, wall.retained_height, wall.backfill_height), pressure, soil.friction_angle,
-                         0.0 if blocked == STEEP else alpha)
-    return _thrust(pressure, soil, plane, (wall.toe + wall.stem_thickness, alpha, blocked))
+    used = 0.0 if blocked == STEEP else alpha
+    plane = thrust_plane(wall_section(wall), pressure, soil.friction_angle, used)
+    return _thrust(wall, soil, plane, (used, blocked))
 
 
-def stem_thrust(wall: RetainingWall, soil: RetainingSoil, alpha: float = 0.0) -> Thrust:
-    """El empuje sobre la cara de la pantalla (para su diseño), con la misma teoría: Coulomb con β = 90° y el δ' declarado
-    (suelo–concreto); Rankine o el declarado inclinados α; el reposo, horizontal. Su altura es la del relleno sobre la
-    base."""
-    pressure = wall.earth_pressure
+def stem_thrust(wall: RetainingWall, soil: RetainingSoil) -> Thrust:
+    """El empuje sobre la pantalla (para su diseño), con la misma teoría, en el plano vertical por el pie de su cara del
+    relleno y con la altura del relleno en la cara (D-176): Coulomb con β = 90° y el δ' declarado; Rankine (Chu con θ = 0)
+    o el declarado inclinados α; el reposo, horizontal. Sin suelo que cuente como peso (el que queda sobre una cara
+    inclinada se desprecia en la pantalla, del lado de la seguridad)."""
+    pressure, alpha = wall.earth_pressure, wall.backfill_slope
     blocked = _blocked(pressure, soil, alpha)
+    used = 0.0 if blocked == STEEP else alpha
     if pressure.method == "coulomb":
         assert pressure.wall_friction_angle is not None
         delta = pressure.wall_friction_angle
     else:
-        delta = 0.0 if pressure.state == "at_rest" else alpha
-    height = wall.backfill_height
-    eta = rankine_wedge_angle(soil.friction_angle, 0.0 if blocked == STEEP else alpha)
-    plane = Plane(NO_HEEL, "cara de la pantalla", VERTICAL, delta, height, (0.0, wall.base_thickness + height / 3), 0.0, 0.0,
-                  eta, 0.0)
-    return _thrust(pressure, soil, plane, (wall.toe + wall.stem_thickness, alpha, blocked))
+        delta = 0.0 if pressure.state == "at_rest" else used
+    section = wall_section(wall)
+    foot = (section.back[0], section.hb)
+    plane = Plane(NO_HEEL, "cara de la pantalla", VERTICAL, delta, wall.backfill_height,
+                  rankine_wedge_angle(soil.friction_angle, used), 0.0, (foot, (foot[0], foot[1] + wall.backfill_height)))
+    own = _thrust(wall, soil, plane, (used, blocked))
+    return Thrust(own.plane, own.coefficient, own.force, own.horizontal, own.vertical, own.point, 0.0, 0.0, 0.0, 0.0,
+                  own.surcharge, blocked=blocked)

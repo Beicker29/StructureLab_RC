@@ -8,14 +8,16 @@ top + height:
 Coeficientes de empuje de un relleno granular (c' = 0), de B. M. Das, *Principles of Foundation Engineering*, 8.ª ed.,
 2016 (capítulo 12 y §13.3), y *Principles of Geotechnical Engineering* SI, 8.ª ed., 2014 (§13.3):
 
-- Rankine activo con relleno inclinado α sobre un plano vertical (θ = 0): Ka = cos α·(cos α − √(cos²α − cos²φ'))/
-  (cos α + √(cos²α − cos²φ')); con α = 0, tan²(45° − φ'/2). El empuje es paralelo al talud.
 - Rankine generalizado de Chu (§12.4, ec. 12.14, 12.15 y 12.17): Ka y la inclinación β'_a del empuje respecto a la
-  normal a un plano inclinado θ respecto a la vertical.
+  normal a un plano inclinado θ respecto a la vertical. Rankine sobre un plano vertical con relleno inclinado α es su
+  caso θ = 0 (Ka = cos α·(cos α − √(cos²α − cos²φ'))/(cos α + √(cos²α − cos²φ')), con β'_a = α; con α = 0,
+  tan²(45° − φ'/2)): no tiene función aparte (D-176).
 - Coulomb activo (ec. 12.26): β es el ángulo del plano respecto a la horizontal, medido abajo, del lado del muro, y δ'
   la inclinación del empuje respecto a la normal al plano.
 - En reposo: Jaky, Ko = 1 − sen φ' (ec. 13.5), y Mayne y Kulhawy, Ko = (1 − sen φ')·OCR^(sen φ') (ec. 13.7).
 - η (ec. 13.1): el ángulo con la vertical de la línea AC que limita la zona de corte de Rankine detrás del talón.
+- El empuje con sobrecarga uniforme (ec. 12.27 y 12.28): Pa = ½·K·γ_eq·H² con γ_eq = γ + [sen β/sen(β + α)]·2q'/H, donde
+  q' es la sobrecarga por área del talud; con q por área horizontal, q' = q·cos α (D-176). Sin sobrecarga, ½·K·γ·H².
 
 Las funciones no revisan su rango de validez (α ≤ φ', c' = 0): eso lo decide quien las llama.
 """
@@ -26,12 +28,6 @@ import math
 def passive_force(kp: float, unit_weight: float, top: float, height: float, cohesion: float) -> float:
     """Empuje pasivo por unidad de ancho (N/mm) sobre la altura height que empieza a la profundidad top."""
     return 0.5 * kp * unit_weight * ((top + height) ** 2 - top**2) + 2 * cohesion * math.sqrt(kp) * height
-
-
-def rankine_active_coefficient(phi: float, alpha: float) -> float:
-    """Ka de Rankine sobre un plano vertical con relleno granular inclinado α (Das 2016, §12.4 con θ = 0)."""
-    root = math.sqrt(math.cos(alpha) ** 2 - math.cos(phi) ** 2)
-    return math.cos(alpha) * (math.cos(alpha) - root) / (math.cos(alpha) + root)
 
 
 def _chu_psi(phi: float, alpha: float, theta: float) -> float:
@@ -76,6 +72,12 @@ def rankine_wedge_angle(phi: float, alpha: float) -> float:
     return math.pi / 4 + alpha / 2 - phi / 2 - 0.5 * math.asin(math.sin(alpha) / math.sin(phi))
 
 
-def thrust(coefficient: float, unit_weight: float, height: float) -> float:
-    """El empuje ½·K·γ·H² por unidad de ancho (N/mm) sobre un plano de altura vertical H."""
-    return 0.5 * coefficient * unit_weight * height**2
+def thrust(coefficient: float, unit_weight: float, height: float, surcharge: tuple[float, float, float] = (0.0, 0.0, 0.0),
+           ) -> tuple[float, float]:
+    """El empuje por unidad de ancho (N/mm) sobre un plano de altura vertical H (Das 2016, ec. 12.27 y 12.28), en sus dos
+    términos, que llevan factores distintos: (½·K·γ·H², el de la sobrecarga K·q·cos α·[sen β/sen(β + α)]·H); surcharge =
+    (q por área horizontal, β del plano respecto a la horizontal, α del talud). El primero actúa a H/3 y el segundo a
+    H/2, los dos en la misma dirección."""
+    q, beta, alpha = surcharge
+    soil = 0.5 * coefficient * unit_weight * height**2
+    return soil, (coefficient * q * math.cos(alpha) * math.sin(beta) / math.sin(beta + alpha) * height if q else 0.0)
