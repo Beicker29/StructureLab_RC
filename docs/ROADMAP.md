@@ -203,6 +203,25 @@ N unidades (D-159); sus estribos, la convención de D-160.
 2. Losas y muros, sobre el mismo `ReinforcementLayout`.
 3. Interfaz web y API.
 
+## Calidad (auditoría del 2026-12-02)
+
+La auditoría de solo lectura (`results/auditoria.md`, local) dejó cinco problemas. El 1 (el CI no corría las pruebas
+del DXF) y el 2 (el índice de decisiones) están resueltos. El 3 (el oráculo parcial del sismo del muro) está en
+[Pendientes del voladizo](#pendientes-del-voladizo-después-de-las-fases-a-a-d). Quedan:
+
+1. **Dibujos y figuras verificados sobre todo por la huella** (problema 4). La huella detecta un cambio pero no dice si
+   el dibujo está bien. Agregar aserciones de geometría clave:
+   - en las vistas del muro (`domain/retaining_wall/drawing.py`): cotas, posición de las barras y sombreado del relleno;
+   - en las figuras SVG (`reporting/figures.py`): flechas y cotas de las presiones por caso y diagramas;
+   - en el contenido de la memoria (`reporting/document.py`): las tablas clave de cada elemento.
+2. **Módulos grandes y funciones cerca del límite de complejidad** (problema 5):
+   - `reporting/document.py` (unas 1500 líneas) junta la memoria de todos los elementos;
+   - `design/footing/combined.py` (unas 1450) junta el diseño de las combinadas;
+   - en `engine.py`, `_detailing` y `run_plan` tienen complejidad 14 y 13 (el límite de ruff es 15).
+
+   Separar por elemento (p. ej. `reporting/document/<elemento>.py`) y repartir `_detailing` por elemento antes de que el
+   próximo elemento (sótano o gravedad) pase el límite. Sin cambiar resultados: las huellas deben quedar iguales.
+
 ## Diferido
 
 - Algoritmo genético: para la geometría de la zapata combinada y la T (con el refuerzo determinista actual y la cota de
