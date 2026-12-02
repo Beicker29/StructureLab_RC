@@ -206,5 +206,5 @@ buscar, no una clasificación oficial. La línea es la del encabezado en decisio
 
 | Consulta | Título | Elemento o tema | Línea |
 | --- | --- | --- | --- |
-| [C-017](decisions.md#c-017-presión-del-suelo-bajo-una-combinada-trapezoidal-o-en-planta-t-fase-b-de-d-163) | presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163) | Zapata combinada y T invertida | 4696 |
-| [C-016](decisions.md#c-016-páginas-restantes-de-la-fe-de-erratas-del-aci-318-25-si) | páginas restantes de la fe de erratas del ACI 318-25 (SI) | General y arquitectura | 4717 |
+| [C-017](decisions.md#c-017-presión-del-suelo-bajo-una-combinada-trapezoidal-o-en-planta-t-fase-b-de-d-163) | presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163) | Zapata combinada y T invertida | 4697 |
+| [C-016](decisions.md#c-016-páginas-restantes-de-la-fe-de-erratas-del-aci-318-25-si) | páginas restantes de la fe de erratas del ACI 318-25 (SI) | General y arquitectura | 4718 |

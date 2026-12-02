@@ -20,8 +20,9 @@ memoria de cálculo en texto y PDF, la cartilla de despiece, el `.dli` de DL-NET
   se mezclan.
 - Fuente normativa: los PDF locales en `references/` (ignorada por Git; no versionar PDF). Ecuaciones en unidades SI.
   Si un PDF trae solo unidades inglesas, consultar antes de convertir constantes.
-- Referencias de apoyo: ACI MNL-17(21) (ejemplos), B. M. Das para empujes y cimentaciones, y la guía CRSI para
-  cabezales.
+- Referencias de apoyo: ACI MNL-17(21) (ejemplos), J. K. Wight (Wight y MacGregor, *Reinforced Concrete: Mechanics and
+  Design*) para flexión, cortante, torsión y zapatas (oráculos `tests/oracles/<perfil>/wight_*.json`), B. M. Das para
+  empujes y cimentaciones, y la guía CRSI para cabezales.
 - El nivel sísmico es un hecho declarado por el usuario en el vocabulario de su perfil (`DMI`/`DMO`/`DES`;
   `none`/`ordinary`/`intermediate`/`special`), con una justificación textual que sale en la memoria. La app no lo
   deriva; solo valida que exista en el perfil.

@@ -4688,7 +4688,8 @@
   - `test_limit_counts_per_designation`: cada designación con a lo sumo `limit`, ninguna designación fuera, las más
     livianas de cada una, ordenadas por costo, iguales a la lista sin límite cuando `limit` alcanza, y las 12 más
     baratas sin cambio con `limit` = 12.
-  - `test_caracterizacion_bar_options_without_moment`: con `limit` = 4 salen 4 opciones (antes 5).
+  - `test_bar_options_without_moment` (antes `test_caracterizacion_bar_options_without_moment`, de caracterización):
+    con `limit` = 4 salen 4 opciones (antes 5); ahora valida esta decisión.
   - Huellas: las 86 pasan sin regenerar (`pytest tests/test_fingerprints.py`, 2026-12-02); ningún resultado cambia.
 
 ## Consultas abiertas

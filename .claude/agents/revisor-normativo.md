@@ -28,7 +28,7 @@ La misma de CLAUDE.md («Jerarquía de autoridad»):
 
 1. Las decisiones del usuario en `docs/decisions.md` (D-xxx): prevalecen sobre las referencias de apoyo.
 2. El texto de la norma del perfil (ACI 318-25 o NSR-10).
-3. Las referencias de apoyo (manual ACI, Das, CRSI).
+3. Las referencias de apoyo (manual ACI, Wight, Das, CRSI).
 
 Antes de reportar algo, busca en `docs/decisions.md` si una D-xxx lo respalda (por número, por el nombre de la función
 o del campo, o por el tema).

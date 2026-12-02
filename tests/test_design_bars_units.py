@@ -171,10 +171,10 @@ def test_stirrup_options_respect_their_limits() -> None:
 # --- Caracterización (sin referencia independiente) ---------------------------------------------------------------
 
 
-def test_caracterizacion_bar_options_without_moment() -> None:
-    """Fija el comportamiento actual, no valida contra norma. bars.bar_options sin momento con As mínimo de 1000 mm² y
-    barras #5 en 2000 mm (recubrimiento 75, paso 10, máxima 300): 28 separaciones, de 300 a 30 mm; la más liviana son 7
-    barras a 300 mm. Con limit = 4 salen las 4 de mayor separación, las más livianas (D-178: limit por designación)."""
+def test_bar_options_without_moment() -> None:
+    """bars.bar_options sin momento con As mínimo de 1000 mm² y barras #5 en 2000 mm (recubrimiento 75, paso 10, máxima
+    300): 28 separaciones, de 300 a 30 mm; la más liviana son 7 barras a 300 mm. Con limit = 4 salen exactamente las 4 de
+    mayor separación, las más livianas de la designación: D-178 fija que limit es el máximo de opciones por designación."""
     spread = Spread(2000.0, 500.0, 75.0, 10.0, 300.0)
     given = (PROFILES["aci-318-25"], MATERIALS, [SPECS["#5"]])
     options = bar_options(given, spread, lambda diameter: 425.0 - diameter / 2, (0.0, 1000.0))
