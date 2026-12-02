@@ -42,9 +42,9 @@ el hook de protección no pide confirmación. Nunca edites `tests/fingerprints.j
 python .claude/skills/huellas/clasificar.py --base <ref>
 ```
 
-Dice, por ejemplo, si cambian los números (`resultado.json`), la memoria, la cartilla o el dibujo, y qué ejemplos
-entraron o salieron. Lo importante es el resumen: cuántos cambian solo en la memoria y cuántos tienen números
-distintos.
+Dice, por ejemplo, si cambian `resultado.json`, la memoria, la cartilla o el dibujo, y qué ejemplos entraron o
+salieron. Lo importante es el resumen: cuántos cambian solo en la memoria y cuántos tienen `resultado.json` distinto.
+Ese archivo lleva números, estados y numerales, así que un cambio en él no siempre es numérico: compruébalo en el paso 4.
 
 ## 4. Explicar
 
@@ -57,8 +57,8 @@ referencia:
 
 - **Solo memoria:** confirma que el diff es solo texto (convenciones, notas, tablas nuevas) y no números. Si aparecen
   números distintos en la memoria sin que cambie `resultado.json`, investígalo antes de seguir.
-- **Números:** usa `--resultado` y resume las magnitudes que cambian (qué verificación, valor antes y después, y si
-  cambia algún estado PASS/FAIL).
+- **`resultado.json`:** usa `--resultado` y separa lo que cambia: numerales o textos (`clause`, `note`), estados
+  (PASS/FAIL) o magnitudes (qué verificación, valor antes y después).
 - El script crea y borra un worktree temporal de la referencia; no toca el árbol de trabajo.
 
 ## 5. Redactar

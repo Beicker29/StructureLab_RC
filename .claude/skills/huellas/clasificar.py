@@ -1,6 +1,6 @@
 """Clasifica los cambios de tests/fingerprints.json entre una referencia de git y el árbol de trabajo (o otra referencia).
 
-Para cada ejemplo dice qué artefacto cambió: resultado.json (números), memoria.txt (texto o números de la memoria), la
+Para cada ejemplo dice qué artefacto cambió: resultado.json (números, estados o numerales), memoria.txt, la
 cartilla o el dibujo (<nombre>_drawing.json); y qué ejemplos entraron o salieron.
 
 Uso, desde la raíz del repo:
@@ -51,7 +51,7 @@ def load(ref: str | None) -> dict[str, dict[str, str]]:
 def kind(artifact: str) -> str:
     """El tipo de artefacto de una huella."""
     if artifact == "resultado.json":
-        return "números (resultado.json)"
+        return "resultado.json"
     if artifact == "memoria.txt":
         return "memoria"
     if artifact.endswith("_drawing.json"):
@@ -92,9 +92,9 @@ def main() -> None:
     for name, kinds in changed.items():
         print(f"- cambia {', '.join(kinds)}: {name}")
     if changed:
-        numbers = [name for name, kinds in changed.items() if "números (resultado.json)" in kinds]
-        print(f"Resumen: {len(changed)} cambiados; {len(only_memory)} solo en la memoria; {len(numbers)} con números "
-              "distintos.")
+        results = [name for name, kinds in changed.items() if "resultado.json" in kinds]
+        print(f"Resumen: {len(changed)} cambiados; {len(only_memory)} solo en la memoria; {len(results)} con resultado.json "
+              "distinto (números, estados o numerales: verifícalo con comparar.py --resultado).")
 
 
 if __name__ == "__main__":
