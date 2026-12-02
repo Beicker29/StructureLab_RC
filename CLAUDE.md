@@ -106,6 +106,9 @@ lint-imports
   de commit descriptivos.
 - Durante el trabajo, correr solo el subconjunto de pruebas afectado. La suite completa, con ruff, mypy, lint-imports y
   las huellas, se corre al cerrar (`/cierre`).
+- Avisar al usuario antes de cualquier corrida que tome más de 2 minutos (la suite completa, las huellas, los diseños
+  por tipologías, los worktrees de comparación), con lo que se corre y cuánto tarda, y no encadenar corridas largas sin
+  su visto bueno.
 - Cerrar cada tarea con: cambios, pruebas reales (comando y resultado), diferencias numéricas, riesgos y pendientes.
 - Automatizaciones de Claude Code (`.claude/`):
   - Hook de protección: pide confirmación antes de editar lo congelado (`examples/**/pruebas/**`,
