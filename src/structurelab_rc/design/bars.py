@@ -17,6 +17,8 @@ from structurelab_rc.domain.flexure_strength import RectangularSection, required
 from structurelab_rc.model.catalog import RebarSpec
 from structurelab_rc.model.project import Materials
 
+_BAND_TRIES = 4  # separaciones que se prueban por designación en la base con franja central (D-059, D-178)
+
 
 @dataclass(frozen=True)
 class Spread:
@@ -42,8 +44,9 @@ def bar_options(
     """Opciones de barras (designación y separación) con su peso por metro de barra en todo el ancho (kg/m), ordenadas
     por peso: para cada designación de given, la separación que da max(As requerido, As mínimo) y las menores, hasta que
     la luz libre no pase de un paso. demand es (Mu en N·mm, As mínimo en mm²); depth_of da la altura efectiva con el
-    diámetro de la barra. Una designación cuya altura no alcanza el momento con ninguna cuantía se omite. limit corta la
-    lista, como en el diseño por tipologías."""
+    diámetro de la barra. Una designación cuya altura no alcanza el momento con ninguna cuantía se omite. limit es el
+    máximo de opciones por designación (D-178): las de mayor separación, que son las más livianas de esa designación, así
+    que ninguna designación queda fuera y las más baratas del total no cambian."""
     profile, materials, specs = given
     moment, min_area = demand
     options: list[tuple[float, dict[str, Any]]] = []
@@ -54,12 +57,12 @@ def bar_options(
         count = max(math.ceil(max(needed, min_area) / spec.area_mm2), 2)
         usable = spread.width - 2 * spread.cover - spec.diameter_mm
         spacing = min(math.floor(usable / (count - 1) / spread.step) * spread.step, spread.max_spacing)
-        while spacing > spec.diameter_mm + spread.step / 2:
+        taken = 0
+        while spacing > spec.diameter_mm + spread.step / 2 and (limit is None or taken < limit):
             options.append((bar_count(spread, spec.diameter_mm, spacing) * spec.mass_kg_m,
                             {"designation": spec.designation, "spacing": spacing}))
             spacing -= spread.step
-            if limit is not None and len(options) > limit:
-                break
+            taken += 1
     return sorted(options, key=lambda option: option[0])
 
 
@@ -71,7 +74,8 @@ def band_options(
     franja, fracción γs que va en ella). Para cada designación, el As total (como en bar_options) se reparte γs·As en la
     franja (band_spacing) y el resto fuera (spacing), con la separación mayor que cabe y las menores de la franja hasta
     cuatro pasos; ordenadas por peso por metro de barra. Si fuera de la franja no cabe ninguna barra, las barras van
-    uniformes (D-142); si cabe alguna pero no a una separación útil, la designación se omite."""
+    uniformes (D-142), con las mismas cuatro opciones por designación (D-178); si cabe alguna pero no a una separación
+    útil, la designación se omite."""
     profile, materials, specs = given
     moment, min_area = demand
     width, gamma = band
@@ -83,7 +87,7 @@ def band_options(
         total = max(needed, min_area)
         zone = (spread.width - width) / 2 - spread.cover - spec.diameter_mm / 2  # ancho útil a cada lado de la franja
         if zone <= 0:  # no cabe ninguna barra fuera de la franja: reparto uniforme (D-142)
-            options += bar_options((profile, materials, [spec]), spread, depth_of, demand, limit=4)
+            options += bar_options((profile, materials, [spec]), spread, depth_of, demand, limit=_BAND_TRIES)
             continue
         side = max(math.ceil((1 - gamma) * total / spec.area_mm2 / 2), 1)
         outside = min(math.floor(zone / side / spread.step) * spread.step, spread.max_spacing)
@@ -91,7 +95,7 @@ def band_options(
             continue
         inner = max(math.ceil(gamma * total / spec.area_mm2), 2)
         spacing = min(math.floor(width / inner / spread.step) * spread.step, spread.max_spacing)
-        for _ in range(4):
+        for _ in range(_BAND_TRIES):
             if spacing <= spec.diameter_mm + spread.step / 2:
                 break
             count = math.floor(width / spacing + 1e-6) + 1 + 2 * math.floor(zone / outside + 1e-6)

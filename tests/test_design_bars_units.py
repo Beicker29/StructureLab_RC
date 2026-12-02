@@ -31,6 +31,34 @@ def _count(spread: Spread, option: dict[str, Any]) -> int:
     return bar_count(spread, SPECS[option["designation"]].diameter_mm, option["spacing"])
 
 
+@pytest.mark.parametrize("limit", [1, 3, 5, 12])
+def test_limit_counts_per_designation(limit: int) -> None:
+    """D-178: limit es el máximo de opciones por designación. Cada designación aporta a lo sumo limit, ninguna queda fuera,
+    las que aporta son sus más livianas (las de mayor separación) y, con limit ≥ las separaciones de cada designación, la
+    lista es la misma que sin límite. Las 12 más baratas del total no cambian con limit = 12 (las búsquedas toman [:12])."""
+    spread = Spread(2500.0, 600.0, 75.0, 25.0, 300.0)
+    names = ["#4", "#5", "#6", "#7", "#8"]
+    given = (PROFILES["nsr-10"], MATERIALS, [SPECS[name] for name in names])
+
+    def depth_of(diameter: float) -> float:
+        return 600.0 - 75.0 - diameter / 2
+
+    demand = (450e6, 0.0018 * 2500.0 * 600.0)
+    full = bar_options(given, spread, depth_of, demand)
+    limited = bar_options(given, spread, depth_of, demand, limit)
+    for name in names:
+        own = [option for option in full if option[1]["designation"] == name]
+        kept = [option for option in limited if option[1]["designation"] == name]
+        assert len(kept) == min(limit, len(own)) and kept, name  # a lo sumo limit y ninguna designación fuera
+        lightest = sorted(own, key=lambda option: -option[1]["spacing"])[:limit]
+        assert sorted(o[1]["spacing"] for o in kept) == sorted(o[1]["spacing"] for o in lightest)
+    assert [o[1] for o in limited] == [o[1] for o in sorted(limited, key=lambda option: option[0])]  # ordenadas por costo
+    if limit >= max(sum(1 for o in full if o[1]["designation"] == name) for name in names):
+        assert limited == full
+    if limit == 12:
+        assert [o[1] for o in limited[:12]] == [o[1] for o in full[:12]]
+
+
 # --- Validadas contra referencias independientes ------------------------------------------------------------------
 
 
@@ -146,7 +174,7 @@ def test_stirrup_options_respect_their_limits() -> None:
 def test_caracterizacion_bar_options_without_moment() -> None:
     """Fija el comportamiento actual, no valida contra norma. bars.bar_options sin momento con As mínimo de 1000 mm² y
     barras #5 en 2000 mm (recubrimiento 75, paso 10, máxima 300): 28 separaciones, de 300 a 30 mm; la más liviana son 7
-    barras a 300 mm. Con limit = 4 salen 5 opciones (corta cuando pasa del límite)."""
+    barras a 300 mm. Con limit = 4 salen las 4 de mayor separación, las más livianas (D-178: limit por designación)."""
     spread = Spread(2000.0, 500.0, 75.0, 10.0, 300.0)
     given = (PROFILES["aci-318-25"], MATERIALS, [SPECS["#5"]])
     options = bar_options(given, spread, lambda diameter: 425.0 - diameter / 2, (0.0, 1000.0))
@@ -154,7 +182,7 @@ def test_caracterizacion_bar_options_without_moment() -> None:
     assert options[0] == (pytest.approx(7 * 1.552), {"designation": "#5", "spacing": 300.0})
     assert sorted(option["spacing"] for _, option in options) == [30.0 + 10.0 * index for index in range(28)]
     limited = bar_options(given, spread, lambda diameter: 425.0 - diameter / 2, (0.0, 1000.0), limit=4)
-    assert sorted(option["spacing"] for _, option in limited) == [260.0, 270.0, 280.0, 290.0, 300.0]
+    assert sorted(option["spacing"] for _, option in limited) == [270.0, 280.0, 290.0, 300.0]
 
 
 def test_caracterizacion_band_options() -> None:

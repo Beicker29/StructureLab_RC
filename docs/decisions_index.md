@@ -4,7 +4,7 @@ Generado por `tools/make_decisions_index.py` a partir de [decisions.md](decision
 actualizarlo: `python tools/make_decisions_index.py`. El tema sale de palabras clave del título: es una guía para
 buscar, no una clasificación oficial. La línea es la del encabezado en decisions.md.
 
-177 decisiones y 2 consultas abiertas.
+178 decisiones y 2 consultas abiertas.
 
 ## Decisiones por número
 
@@ -187,6 +187,7 @@ buscar, no una clasificación oficial. La línea es la del encabezado en decisio
 | [D-175](decisions.md#d-175-despiece-y-dibujo-del-muro-en-voladizo) | despiece y dibujo del muro en voladizo | Muro de contención | 4532 |
 | [D-176](decisions.md#d-176-muro-en-voladizo-fase-a2-talud-sobrecarga-pantalla-variable-sin-puntera-o-sin-talón-y-llave-de-cortante) | muro en voladizo, fase A2: talud, sobrecarga, pantalla variable, sin puntera o sin talón y llave de cortante | Muro de contención | 4443 |
 | [D-177](decisions.md#d-177-sismo-pseudoestático-en-el-muro-en-voladizo) | sismo pseudoestático en el muro en voladizo | Muro de contención | 4314 |
+| [D-178](decisions.md#d-178-limit-de-bar_options-por-designación) | `limit` de `bar_options` por designación | General y arquitectura | 4661 |
 
 ## Decisiones por tema
 
@@ -199,11 +200,11 @@ buscar, no una clasificación oficial. La línea es la del encabezado en decisio
 - **Memoria y resultados** (7): D-050, D-058, D-068, D-100, D-102, D-105, D-128
 - **Vigas** (25): D-005, D-009, D-015, D-019, D-020, D-021, D-022, D-024, D-025, D-026, D-027, D-032, D-033, D-034, D-038, D-046, D-047, D-060, D-062, D-064, D-087, D-089, D-090, D-123, D-124
 - **Entrada, ETABS y ejemplos** (14): D-003, D-013, D-018, D-023, D-042, D-044, D-051, D-073, D-096, D-098, D-135, D-137, D-139, D-144
-- **General y arquitectura** (26): D-001, D-002, D-004, D-006, D-007, D-008, D-010, D-011, D-012, D-014, D-016, D-017, D-028, D-029, D-030, D-031, D-039, D-041, D-043, D-049, D-057, D-067, D-071, D-076, D-121, D-174
+- **General y arquitectura** (27): D-001, D-002, D-004, D-006, D-007, D-008, D-010, D-011, D-012, D-014, D-016, D-017, D-028, D-029, D-030, D-031, D-039, D-041, D-043, D-049, D-057, D-067, D-071, D-076, D-121, D-174, D-178
 
 ## Consultas abiertas
 
 | Consulta | Título | Elemento o tema | Línea |
 | --- | --- | --- | --- |
-| [C-017](decisions.md#c-017-presión-del-suelo-bajo-una-combinada-trapezoidal-o-en-planta-t-fase-b-de-d-163) | presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163) | Zapata combinada y T invertida | 4663 |
-| [C-016](decisions.md#c-016-páginas-restantes-de-la-fe-de-erratas-del-aci-318-25-si) | páginas restantes de la fe de erratas del ACI 318-25 (SI) | General y arquitectura | 4684 |
+| [C-017](decisions.md#c-017-presión-del-suelo-bajo-una-combinada-trapezoidal-o-en-planta-t-fase-b-de-d-163) | presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163) | Zapata combinada y T invertida | 4696 |
+| [C-016](decisions.md#c-016-páginas-restantes-de-la-fe-de-erratas-del-aci-318-25-si) | páginas restantes de la fe de erratas del ACI 318-25 (SI) | General y arquitectura | 4717 |

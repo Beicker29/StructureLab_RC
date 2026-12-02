@@ -4658,6 +4658,39 @@
   descripción en la memoria. Cambian otra vez las huellas de las combinadas, las T invertidas y las tipologías; el
   cálculo no cambia.
 
+### D-178: `limit` de `bar_options` por designación
+
+- **Fecha:** 2026-12-02
+- **Problema** (auditoría del 2026-12-02, encontrado por el agente test-engineer):
+  - `design/bars.py` cortaba con `len(options) > limit` después de agregar la opción, y el `break` solo salía del ciclo
+    de las separaciones. `limit` se contaba sobre todas las designaciones.
+  - En la práctica, la primera designación aportaba `limit + 1` opciones y cada una de las demás solo una (la más
+    barata).
+  - El docstring decía «limit corta la lista».
+  - Con los valores de entonces no cortaba nunca: los llamadores pasaban 12 × designaciones y una designación da como
+    mucho unas 11 separaciones. El respaldo uniforme de `band_options` (`limit=4`, una designación) devolvía 5.
+- **Alternativas evaluadas:**
+  - V1: las `limit` más baratas en total. Puede dejar designaciones enteras fuera de la búsqueda.
+  - V2: corte estricto en el orden de generación. Deja fuera las designaciones del final del catálogo.
+  - V3: hasta `limit` opciones por designación, ordenadas por costo.
+  - V1 y V2 se probaron en un worktree: las 86 huellas no cambiaron.
+- **Decisión del usuario:** V3.
+  - `limit` es el máximo de opciones por designación: las de mayor separación, que son las más livianas de esa
+    designación.
+  - Las búsquedas pasan `_MAT_TRIES` (12) en lugar de `_MAT_TRIES × n.º de designaciones` (`design/footing/typology.py`,
+    `design/pile_cap/search.py`).
+  - El respaldo uniforme de `band_options` pasa 4 (`_BAND_TRIES`), como las 4 separaciones de la franja.
+- **Por qué no cambia resultados:** dentro de cada designación el peso crece con el orden de generación, así que con 12
+  por designación las 12 más baratas del total son las mismas que sin límite. Las búsquedas toman `[:12]` de la lista ya
+  ordenada por costo (comprobado en `typology.py` y `search.py`). El único cambio posible es el respaldo de
+  `band_options`, de 5 a 4 opciones; con V1 (el mismo cambio en ese punto) las huellas no cambiaron.
+- **Control:**
+  - `test_limit_counts_per_designation`: cada designación con a lo sumo `limit`, ninguna designación fuera, las más
+    livianas de cada una, ordenadas por costo, iguales a la lista sin límite cuando `limit` alcanza, y las 12 más
+    baratas sin cambio con `limit` = 12.
+  - `test_caracterizacion_bar_options_without_moment`: con `limit` = 4 salen 4 opciones (antes 5).
+  - Huellas: las 86 pasan sin regenerar (`pytest tests/test_fingerprints.py`, 2026-12-02); ningún resultado cambia.
+
 ## Consultas abiertas
 
 ### C-017: presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163)

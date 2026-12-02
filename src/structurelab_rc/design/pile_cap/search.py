@@ -200,7 +200,7 @@ def _mat_candidates(ctx: Context, given: tuple[PileCap, Basis], needs: dict[str,
             short = min(cap.lx, cap.ly)
             gamma = ctx.profile.footing.band_fraction(max(cap.lx, cap.ly) / short)
             return band_options(given, spread, depth_of, needs[direction], (short, gamma))[:_MAT_TRIES]
-        return bar_options(given, spread, depth_of, needs[direction], _MAT_TRIES * len(specs))[:_MAT_TRIES]
+        return bar_options(given, spread, depth_of, needs[direction], _MAT_TRIES)[:_MAT_TRIES]  # por designación (D-178)
 
     def depth(below: float) -> Callable[[float], float]:
         return lambda db: cap.h - face - below - db / 2

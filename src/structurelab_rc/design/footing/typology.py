@@ -160,7 +160,7 @@ def _bar_options(ctx: Context, fc: float, section: tuple[float, float], depth_of
     spread = Spread(width, h, design.cover, design.spacing_step, max_spacing)
     specs = [ctx.spec(designation) for designation in design.bars]
     minimum = profile.footing.min_reinforcement_ratio(materials.fy) * width * h
-    return bar_options((profile, materials, specs), spread, depth_of, (demand, minimum), _MAT_TRIES * len(design.bars))
+    return bar_options((profile, materials, specs), spread, depth_of, (demand, minimum), _MAT_TRIES)  # por designación (D-178)
 
 
 def _mat_candidates(ctx: Context, typology: Typology, demands: dict[str, float], end: str) -> Iterator[dict[str, Any]]:
