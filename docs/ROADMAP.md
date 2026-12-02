@@ -230,6 +230,20 @@ del DXF) y el 2 (el índice de decisiones) están resueltos. Quedan los problema
   Separar por elemento (p. ej. `reporting/document/<elemento>.py`) y repartir `_detailing` por elemento antes de que el
   próximo elemento (sótano o gravedad) pase el límite. Sin cambiar resultados: las huellas deben quedar iguales.
 
+Pendientes menores de la revisión del PR de `mejora/auditoria` (2026-12-02):
+
+- **Tema del índice de decisiones** (`tools/make_decisions_index.py`): compara subcadenas, así que «en t» coincide con
+  «en torsión» y «en tracción», y «ala» con «paralelo»; D-036, D-124 y D-131 quedan en un tema equivocado. Comparar por
+  palabra completa (`\b…\b`), dejando como prefijo las claves que lo son (`tipolog`), y regenerar el índice.
+- **Hook de protección** (`.claude/hooks/proteger.py`):
+  - falsos positivos: niega un comando que solo menciona «Set-Content x.md» dentro de un texto, p. ej. un mensaje de
+    commit en un here-string o un script de Python en una cadena (salida: escribir el texto con la herramienta Write);
+  - evasión: una ruta guardada en una variable (`Set-Content $f`) o archivos `.toml` y `.csv` no se detectan.
+
+  Analizar el comando con el tokenizador de PowerShell en lugar de una expresión regular, si los casos lo justifican.
+- **`clasificar.py`, orden de versiones de GitHub Desktop:** mezcla números y texto en la clave de orden; una versión con
+  sufijo no numérico lanzaría `TypeError`.
+
 ## Diferido
 
 - Algoritmo genético: para la geometría de la zapata combinada y la T (con el refuerzo determinista actual y la cota de
