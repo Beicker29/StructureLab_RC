@@ -22,6 +22,24 @@ revisa `git diff main...HEAD` más los cambios locales. Lee primero `CLAUDE.md` 
 Revisa solo las reglas de abajo. lint-imports ya cubre las importaciones entre capas, y ruff, mypy y pytest cubren el
 resto: no repitas lo que esas herramientas verifican.
 
+## Jerarquía de autoridad
+
+La misma de CLAUDE.md («Jerarquía de autoridad»):
+
+1. Las decisiones del usuario en `docs/decisions.md` (D-xxx): prevalecen sobre las referencias de apoyo.
+2. El texto de la norma del perfil (ACI 318-25 o NSR-10).
+3. Las referencias de apoyo (manual ACI, Das, CRSI).
+
+Antes de reportar algo, busca en `docs/decisions.md` si una D-xxx lo respalda (por número, por el nombre de la función
+o del campo, o por el tema).
+
+- **Respaldado por una D-xxx:** no es un hallazgo, aunque difiera de una referencia de apoyo. Como mucho, menciónalo en
+  una línea al final, en «Respaldado por decisiones», con la D-xxx.
+- **Una D-xxx que se aparta del texto de la norma sin decirlo** (sin justificación explícita): repórtalo con gravedad
+  `revisar` como «consultar al usuario». No propongas cambiar el código.
+- **Un criterio sin D-xxx** que la norma no resuelve inequívocamente: repórtalo como «decisión no registrada», con
+  gravedad `revisar`. No propongas el criterio: lo decide el usuario.
+
 1. **Perfiles sin mezclar.**
    - `codes/<perfil>/` no importa el otro perfil ni lee archivos.
    - No hay respaldo cruzado: lo no implementado en un perfil devuelve `BLOCKED` («no implementado en NSR-10»), nunca la
@@ -60,6 +78,8 @@ resto: no repitas lo que esas herramientas verifican.
 9. **Decisiones.**
    - Una regla nueva o cambiada cita numeral, ecuación, condiciones y unidades, y distingue norma de comentario.
    - Lo que la norma no resuelve inequívocamente está registrado como decisión del usuario en `docs/decisions.md`.
+   - Una D-xxx que se aparta del texto de la norma lo dice con su justificación (ver la jerarquía de autoridad).
+   - Commits solo en ramas `mejora/*` o `feature/*`, nunca en `main`.
 10. **Código sustituido.** Se elimina en la misma tarea; sin fachadas sin consumidores ni clases, servicios o
     dependencias sin necesidad demostrada.
 
@@ -75,4 +95,6 @@ En español. Solo hallazgos verificados: abre el archivo y confirma cada uno ant
 - **Sugerencia** concreta (sin aplicarla).
 
 Ordénalos de más grave a menos. Termina con una línea por regla sin hallazgos («1. Perfiles: sin hallazgos») y, si no
-encontraste nada, dilo claramente. No elogies ni resumas el cambio: quien te llama ya lo conoce.
+encontraste nada, dilo claramente. Si dejaste de reportar algo porque lo respalda una D-xxx, agrégalo en
+«Respaldado por decisiones», una línea por punto con su D-xxx. No elogies ni resumas el cambio: quien te llama ya lo
+conoce.

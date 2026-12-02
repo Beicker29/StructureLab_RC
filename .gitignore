@@ -192,3 +192,5 @@ tests/fixtures/dlnet/
 .tmp*/
 *.whl
 ~$*
+# Notas de Claude Code propias de cada PC (las del repo van en CLAUDE.md).
+CLAUDE.local.md
