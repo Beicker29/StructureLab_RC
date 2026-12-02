@@ -206,15 +206,21 @@ N unidades (D-159); sus estribos, la convención de D-160.
 ## Calidad (auditoría del 2026-12-02)
 
 La auditoría de solo lectura (`results/auditoria.md`, local) dejó cinco problemas. El 1 (el CI no corría las pruebas
-del DXF) y el 2 (el índice de decisiones) están resueltos. El 3 (el oráculo parcial del sismo del muro) está en
-[Pendientes del voladizo](#pendientes-del-voladizo-después-de-las-fases-a-a-d). Quedan:
+del DXF) y el 2 (el índice de decisiones) están resueltos. Quedan:
 
-1. **Dibujos y figuras verificados sobre todo por la huella** (problema 4). La huella detecta un cambio pero no dice si
+1. **Huecos de los oráculos** (problema 3):
+   - El sismo del muro: los casos que faltan están en
+     [Pendientes del voladizo](#pendientes-del-voladizo-después-de-las-fases-a-a-d).
+   - Cabezales, tracción de servicio: en el caso E de `derived_pile_cap.json` (cabezal de tres pilotes), combinación
+     0.6D + 0.7EX, el pilote P2 queda con R − ΔR < 0 y el programa lo reporta («Presion admisible del pilote: traccion»).
+     El oráculo no lo lista y hoy solo lo fija una prueba de caracterización (`tests/test_pile_cap_units.py`). Agregarlo a
+     `derive_pile_cap.py`: es estática de cabezal rígido, R = P/n ± M·x/Σx², fácil de calcular de forma independiente.
+2. **Dibujos y figuras verificados sobre todo por la huella** (problema 4). La huella detecta un cambio pero no dice si
    el dibujo está bien. Agregar aserciones de geometría clave:
    - en las vistas del muro (`domain/retaining_wall/drawing.py`): cotas, posición de las barras y sombreado del relleno;
    - en las figuras SVG (`reporting/figures.py`): flechas y cotas de las presiones por caso y diagramas;
    - en el contenido de la memoria (`reporting/document.py`): las tablas clave de cada elemento.
-2. **Módulos grandes y funciones cerca del límite de complejidad** (problema 5):
+3. **Módulos grandes y funciones cerca del límite de complejidad** (problema 5):
    - `reporting/document.py` (unas 1500 líneas) junta la memoria de todos los elementos;
    - `design/footing/combined.py` (unas 1450) junta el diseño de las combinadas;
    - en `engine.py`, `_detailing` y `run_plan` tienen complejidad 14 y 13 (el límite de ruff es 15).
