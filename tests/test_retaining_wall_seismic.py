@@ -187,6 +187,33 @@ def test_each_situation_uses_its_declared_minimums() -> None:
     assert required[(CONTACT, "D+E construccion")] == 0.75
 
 
+@pytest.mark.parametrize("profile", ["aci-318-25", "nsr-10"])
+def test_each_situation_cites_its_clauses(profile: str) -> None:
+    """D-177: los casos estáticos citan la estabilidad de las zapatas; los de construcción y con sismo, los del muro (en la
+    NSR-10, la tabla H.6.9-1). La presión admisible cita siempre la de las zapatas."""
+    soil = RetainingSoil.model_validate(internal_soil(sliding_safety_factor_seismic=1.05, overturning_safety_factor_seismic=2.0,
+                                                      min_contact_fraction_seismic=0.75, sliding_safety_factor_construction=1.6,
+                                                      overturning_safety_factor_construction=3.0))
+    building = {"case": "D construccion", "kind": "service", "dead_factor": 1.0, "fill_factor": 1.0, "earth_factor": 1.0,
+                "backfill": False}
+    own = RetainingWall.model_validate(wall(seismic={"kh": 0.2, "kv": 0.1}, cases=[
+        wall()["cases"][0], building, {**wall()["cases"][0], "case": "D+H+E", "seismic": {"horizontal": "out", "vertical": "up"},
+                                       "seismic_factor": 1.0}]))
+    rules = PROFILES[profile]
+    footing, situations = rules.footing.clauses(), rules.retaining_wall.clauses()
+    clauses = {(check.name, check.case): check.clause for check in stability_checks(rules, own, soil, stability_thrust(own, soil))}
+    expected = {"D+H": (footing["stability"], footing["stability"]),
+                "D construccion": (situations["construction_stability"], situations["construction_contact"]),
+                "D+H+E": (situations["seismic_stability"], situations["seismic_contact"])}
+    for case, (stability, contact) in expected.items():
+        assert clauses[(SLIDING, case)] == clauses[(OVERTURNING, case)] == stability
+        assert clauses[(BEARING, case)] == footing["bearing"]
+        if case != "D+H":
+            assert clauses[(CONTACT, case)] == contact
+    if profile == "nsr-10":
+        assert "H.6.9-1" in situations["seismic_stability"] and "H.6.9-1" in situations["construction_contact"]
+
+
 def test_the_seismic_input_is_validated() -> None:
     seismic_case = _case({"horizontal": "out", "vertical": "up"})
     with pytest.raises(ValidationError, match="declare seismic"):

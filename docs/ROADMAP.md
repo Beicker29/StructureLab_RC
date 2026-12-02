@@ -119,6 +119,21 @@ Geotechnical Engineering* SI, 8.ª ed., 2014, capítulo 13, sin simplificaciones
      en D-177).
    - El talón con el momento invertido (tracción abajo) en la construcción sin relleno: hoy BLOCKED. Lo mismo cualquier
      momento invertido de la base (fase A).
+   - **Casos de oráculo que faltan** (revisión del subagente revisor-normativo, 2026-12-02; CLAUDE.md pide casos en el
+     oráculo para cada cambio de cálculo). `derive_wall_seismic.py` cubre un muro Rankine sin talud ni sobrecarga. Faltan:
+     - sobrecarga (empuje con Kae y 1 − kv, e inercia de su peso);
+     - talud (α ≠ 0);
+     - la base con el plano AC (talón corto): la repartición de ΔPv a lo largo de AC;
+     - la llave de cortante con sismo y el deslizamiento hacia el relleno;
+     - la estabilidad completa con Coulomb;
+     - la pantalla de espesor variable con su inercia.
+   - **Por definir: el FS al volcamiento con fuerzas de signo contrario** (revisión del subagente, 2026-12-02). Hoy cada
+     fuerza horizontal se clasifica por su sentido: alrededor del extremo del talón, un ΔPae horizontal negativo (Coulomb
+     en el escenario 2) suma al momento volcador mientras Pa suma al resistente, en vez de restarse del empuje. Las
+     verticales hacia arriba (kv hacia arriba) restan del resistente en lugar de sumar al volcador. El momento neto, la
+     excentricidad y las presiones no cambian, pero el FS sí. Decidir entre:
+     - clasificar por fuerza, como hoy;
+     - netear primero el empuje (Pa + ΔPae) y las verticales de cada cuerpo.
    - Relleno parcial durante la construcción (1/3 y 2/3 de la altura).
    - Sismo con Ko o K declarado (Wood, 1973); hoy BLOCKED.
    - Relleno cohesivo y sobrecarga con sismo (referencia candidata: Ayman et al., 2025, J. Eng. Appl. Sci. 72:160, en
@@ -192,6 +207,9 @@ N unidades (D-159); sus estribos, la convención de D-160.
 
 - Algoritmo genético: para la geometría de la zapata combinada y la T (con el refuerzo determinista actual y la cota de
   costo del concreto) y como mejora de la calidad del óptimo del diseño por tipologías, no del tiempo.
+- Refactor del muro (revisión del subagente revisor-normativo, 2026-12-02): `heel_loads`, `wall_resultant` y
+  `case_pressures` reciben el empuje estático y recalculan el del caso con `case_thrust` por dentro. Es idempotente y no
+  cambia los resultados, pero repite el cálculo: pasar el empuje del caso ya calculado.
 - Rendimiento (D-124): vectorizar el cálculo de las barras con NumPy si hace falta otro salto; flexión uniaxial en
   zapatas con M2 = 0 (cambia resultados en secciones asimétricas, requiere decisión).
 

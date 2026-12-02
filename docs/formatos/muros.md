@@ -108,6 +108,8 @@ Cada situación usa sus mínimos declarados (D-177): los casos con sismo, `slidi
 `overturning_safety_factor_seismic`, `min_contact_fraction_seismic` y qa·`seismic_bearing_factor`; los de construcción
 sin sismo, `sliding_safety_factor_construction` y `overturning_safety_factor_construction`. Con la NSR-10, la pasiva no
 debe declararse (H.6.7(b)) y kh y kv deben cumplir H.5.2.5: los garantiza el analista; la aplicación no los verifica.
+En esos casos, el deslizamiento, el volcamiento y el contacto citan la tabla H.6.9-1 (NSR-10) o 13.2.6.1 con los mínimos
+declarados (ACI); la presión admisible, la de las zapatas.
 
 ### Pantalla (casos mayorados, por franja de 1 m)
 

@@ -28,6 +28,12 @@ def clauses() -> dict[str, str]:
         "base_net_tensile_strain": "C.10.3.5",
         "base_crack_spacing": "C.10.6.4",
         "heel_shear": "C.15.5.1 y C.11.2; en la cara de la pantalla (D-173)",
+        # Estabilidad y excentricidad de los casos con sismo y de construcción: los mínimos de la tabla H.6.9-1, que el
+        # usuario declara (D-177).
+        "seismic_stability": "H.6.9, tabla H.6.9-1 (seudoestatico); minimos declarados (D-177)",
+        "seismic_contact": "H.6.9, tabla H.6.9-1 (e/B, seudoestatico); minimo declarado (D-177)",
+        "construction_stability": "H.6.9, tabla H.6.9-1 (construccion); minimos declarados (D-177)",
+        "construction_contact": "H.6.9, tabla H.6.9-1 (e/B, construccion); minimo declarado (D-177)",
     }
 
 

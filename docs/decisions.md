@@ -4379,8 +4379,20 @@
     - `seismic`: `{"horizontal": "out" | "in", "vertical": "up" | "down"}`;
     - `seismic_factor`;
     - `backfill` (`true` por omisión).
-  - `RetainingSoil`: `sliding_safety_factor_seismic`, `overturning_safety_factor_seismic` y `seismic_bearing_factor`,
-    obligatorios si algún caso tiene sismo.
+  - `RetainingSoil`: `sliding_safety_factor_seismic`, `overturning_safety_factor_seismic` y
+    `min_contact_fraction_seismic`, obligatorios si algún caso tiene sismo; `sliding_safety_factor_construction` y
+    `overturning_safety_factor_construction`, obligatorios si algún caso de construcción no tiene sismo (consulta 2, abajo).
+  - `seismic_bearing_factor` (en `BearingSoil`): opcional, 1.0 por omisión (sin aumento) y no menor que 1.0, como en las
+    zapatas (D-079). Corregido el 2026-12-02 por la revisión del subagente revisor-normativo: este texto lo daba como
+    obligatorio, mientras el código y muros.md lo tratan como opcional.
+- **Numerales de los casos con sismo y de construcción** (decisión del usuario, 2026-12-02, revisión del subagente):
+  - La estabilidad (deslizamiento y volcamiento) y el contacto citan los del muro, aunque los mínimos sean declarados:
+    `seismic_stability`, `seismic_contact`, `construction_stability` y `construction_contact` en
+    `codes/<perfil>/retaining_wall.py`.
+  - En la NSR-10, la tabla H.6.9-1 (seudoestático o construcción). En el ACI, que no fija mínimos geotécnicos, 13.2.6.1 con
+    la nota de los mínimos declarados.
+  - Los casos estáticos y la presión admisible no cambian: los numerales de las zapatas.
+  - Cambia la huella de `muro_sismo.json` en los dos perfiles (solo los textos `clause` del resultado y de la memoria).
 - **Implementación:**
   - `mechanics/earth_pressure.py`: `seismic_inclination`, `seed_whitman_factor` y `mononobe_okabe_coefficient` (Coulomb en
     el marco rotado por el factor; igual a la ec. 12.43).

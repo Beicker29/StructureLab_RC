@@ -15,7 +15,8 @@ sobre la puntera no cuenta (puede erosionarse o retirarse).
   con la mínima declarada. Sin equilibrio (N ≤ 0 o la resultante fuera de la base), las cuatro revisiones fallan.
 
 Los nombres de las revisiones y sus numerales son los de las zapatas (13.3.1.1 y 13.2.6.1 del ACI; C.15.2.2 y el
-Título H de la NSR-10).
+Título H de la NSR-10); en los casos con sismo y de construcción, la estabilidad y el contacto citan los del muro (D-177:
+en la NSR-10, la tabla H.6.9-1), con los mínimos declarados.
 
 Sismo (D-177): el empuje del caso (case_thrust) con su incremento ΔPae por seismic_factor, y las inercias de lo que entra
 como peso (el concreto, el suelo y la sobrecarga del lado del muro): kh·W horizontal y −kv·W vertical en su centroide, por
@@ -150,8 +151,22 @@ def stability_checks(profile: Profile, wall: RetainingWall, soil: RetainingSoil,
     if not cases:
         error = incomplete("El muro no tiene casos de servicio", member=wall.id)
         return [Check(BEARING, Status.INCOMPLETE, (error,), clauses["bearing"], member=wall.id)]
+    situations = profile.retaining_wall.clauses()
     return [check for case in cases
-            for check in _case_checks(clauses, wall, soil, (case, wall_resultant(wall, soil, case, thrust), thrust))]
+            for check in _case_checks(_situation_clauses(case, clauses, situations), wall, soil,
+                                      (case, wall_resultant(wall, soil, case, thrust), thrust))]
+
+
+def _situation_clauses(case: WallCase, footing: dict[str, str], wall: dict[str, str]) -> dict[str, str]:
+    """Los numerales de la presión, la estabilidad y el contacto del caso: los de las zapatas en los casos estáticos y,
+    en los casos con sismo y de construcción, los del muro (D-177; en la NSR-10, la tabla H.6.9-1)."""
+    if case.seismic is not None:
+        situation = "seismic"
+    elif not case.backfill:
+        situation = "construction"
+    else:
+        return {"bearing": footing["bearing"], "stability": footing["stability"], "contact": CONTACT_CLAUSE}
+    return {"bearing": footing["bearing"], "stability": wall[f"{situation}_stability"], "contact": wall[f"{situation}_contact"]}
 
 
 def _case_checks(clauses: dict[str, str], wall: RetainingWall, soil: RetainingSoil,
@@ -173,7 +188,7 @@ def _case_checks(clauses: dict[str, str], wall: RetainingWall, soil: RetainingSo
     except NoEquilibrium as error:
         failure = invalid_input(f"Sin equilibrio con el suelo: {error}", **where)
         return [Check(name, Status.FAIL, (failure,), clause, values=values, member=member, case=name)
-                for name, clause in ((BEARING, clauses["bearing"]), (CONTACT, CONTACT_CLAUSE), (SLIDING, clauses["stability"]),
+                for name, clause in ((BEARING, clauses["bearing"]), (CONTACT, clauses["contact"]), (SLIDING, clauses["stability"]),
                                      (OVERTURNING, clauses["stability"]))]
     values += (("e", eccentricity), ("x resultante", resultant.x))
     fraction = pressure.contact_fraction()
@@ -196,7 +211,7 @@ def _case_checks(clauses: dict[str, str], wall: RetainingWall, soil: RetainingSo
         Check(BEARING, Status.PASS if pressure.pmax <= allowable else Status.FAIL, clause=clauses["bearing"],
               demand=pressure.pmax, capacity=allowable, unit="N/mm2",
               values=(*values, ("q puntera", p_toe), ("q talon", p_heel)), member=member, case=name),
-        Check(CONTACT, Status.PASS if fraction >= min_contact else Status.FAIL, clause=CONTACT_CLAUSE,
+        Check(CONTACT, Status.PASS if fraction >= min_contact else Status.FAIL, clause=clauses["contact"],
               demand=min_contact, capacity=fraction, values=(*values, ("contacto", fraction)), member=member, case=name),
         Check(SLIDING, Status.INCOMPLETE if key_errors else (Status.PASS if sliding_ok else Status.FAIL), key_errors,
               clause=clauses["stability"], demand=sliding_factor * driving, capacity=resistance, unit="N",
