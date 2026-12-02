@@ -45,8 +45,9 @@ def bar_options(
     por peso: para cada designación de given, la separación que da max(As requerido, As mínimo) y las menores, hasta que
     la luz libre no pase de un paso. demand es (Mu en N·mm, As mínimo en mm²); depth_of da la altura efectiva con el
     diámetro de la barra. Una designación cuya altura no alcanza el momento con ninguna cuantía se omite. limit es el
-    máximo de opciones por designación (D-178): las de mayor separación, que son las más livianas de esa designación, así
-    que ninguna designación queda fuera y las más baratas del total no cambian."""
+    máximo de opciones por designación (D-178): las de mayor separación, que son las más livianas de esa designación. Así
+    ninguna designación queda fuera de esta lista y las limit más baratas del total son las mismas que sin límite (quien
+    llama puede recortar después la lista total, como las búsquedas con [:_MAT_TRIES])."""
     profile, materials, specs = given
     moment, min_area = demand
     options: list[tuple[float, dict[str, Any]]] = []
@@ -74,8 +75,8 @@ def band_options(
     franja, fracción γs que va en ella). Para cada designación, el As total (como en bar_options) se reparte γs·As en la
     franja (band_spacing) y el resto fuera (spacing), con la separación mayor que cabe y las menores de la franja hasta
     cuatro pasos; ordenadas por peso por metro de barra. Si fuera de la franja no cabe ninguna barra, las barras van
-    uniformes (D-142), con las mismas cuatro opciones por designación (D-178); si cabe alguna pero no a una separación
-    útil, la designación se omite."""
+    uniformes (D-142), con hasta cuatro opciones por designación (D-178); si cabe alguna pero no a una separación útil,
+    la designación se omite."""
     profile, materials, specs = given
     moment, min_area = demand
     width, gamma = band

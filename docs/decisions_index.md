@@ -183,11 +183,11 @@ buscar, no una clasificación oficial. La línea es la del encabezado en decisio
 | [D-171](decisions.md#d-171-medición-por-etapas-y-rapidez-del-diseño-por-tipologías-sin-cambiar-resultados) | medición por etapas y rapidez del diseño por tipologías sin cambiar resultados | Diseño por tipologías | 3961 |
 | [D-172](decisions.md#d-172-alertas-de-tipologías-atípicas-en-el-diseño-por-tipologías) | alertas de tipologías atípicas en el diseño por tipologías | Diseño por tipologías | 4042 |
 | [D-173](decisions.md#d-173-muro-de-contención-en-voladizo-una-categoría-nueva) | muro de contención en voladizo, una categoría nueva | Muro de contención | 4097 |
-| [D-174](decisions.md#d-174-control-de-agrietamiento-con-fs-calculado) | control de agrietamiento con fs calculado | General y arquitectura | 4621 |
-| [D-175](decisions.md#d-175-despiece-y-dibujo-del-muro-en-voladizo) | despiece y dibujo del muro en voladizo | Muro de contención | 4532 |
-| [D-176](decisions.md#d-176-muro-en-voladizo-fase-a2-talud-sobrecarga-pantalla-variable-sin-puntera-o-sin-talón-y-llave-de-cortante) | muro en voladizo, fase A2: talud, sobrecarga, pantalla variable, sin puntera o sin talón y llave de cortante | Muro de contención | 4443 |
+| [D-174](decisions.md#d-174-control-de-agrietamiento-con-fs-calculado) | control de agrietamiento con fs calculado | General y arquitectura | 4623 |
+| [D-175](decisions.md#d-175-despiece-y-dibujo-del-muro-en-voladizo) | despiece y dibujo del muro en voladizo | Muro de contención | 4534 |
+| [D-176](decisions.md#d-176-muro-en-voladizo-fase-a2-talud-sobrecarga-pantalla-variable-sin-puntera-o-sin-talón-y-llave-de-cortante) | muro en voladizo, fase A2: talud, sobrecarga, pantalla variable, sin puntera o sin talón y llave de cortante | Muro de contención | 4445 |
 | [D-177](decisions.md#d-177-sismo-pseudoestático-en-el-muro-en-voladizo) | sismo pseudoestático en el muro en voladizo | Muro de contención | 4314 |
-| [D-178](decisions.md#d-178-limit-de-bar_options-por-designación) | `limit` de `bar_options` por designación | General y arquitectura | 4661 |
+| [D-178](decisions.md#d-178-limit-de-bar_options-por-designación) | `limit` de `bar_options` por designación | General y arquitectura | 4663 |
 
 ## Decisiones por tema
 
@@ -206,5 +206,5 @@ buscar, no una clasificación oficial. La línea es la del encabezado en decisio
 
 | Consulta | Título | Elemento o tema | Línea |
 | --- | --- | --- | --- |
-| [C-017](decisions.md#c-017-presión-del-suelo-bajo-una-combinada-trapezoidal-o-en-planta-t-fase-b-de-d-163) | presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163) | Zapata combinada y T invertida | 4697 |
-| [C-016](decisions.md#c-016-páginas-restantes-de-la-fe-de-erratas-del-aci-318-25-si) | páginas restantes de la fe de erratas del ACI 318-25 (SI) | General y arquitectura | 4718 |
+| [C-017](decisions.md#c-017-presión-del-suelo-bajo-una-combinada-trapezoidal-o-en-planta-t-fase-b-de-d-163) | presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163) | Zapata combinada y T invertida | 4702 |
+| [C-016](decisions.md#c-016-páginas-restantes-de-la-fe-de-erratas-del-aci-318-25-si) | páginas restantes de la fe de erratas del ACI 318-25 (SI) | General y arquitectura | 4723 |

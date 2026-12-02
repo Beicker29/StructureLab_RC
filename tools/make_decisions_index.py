@@ -6,7 +6,8 @@ una guía para buscar, no una clasificación oficial. El índice es generado: no
 
 Uso, desde la raíz del repo:
     python tools/make_decisions_index.py           # reescribe el índice
-    python tools/make_decisions_index.py --check   # sale con 1 si el índice está desactualizado (lo usa la prueba)
+    python tools/make_decisions_index.py --check   # sale con 1 si el índice está desactualizado (a mano o en un CI;
+                                                   # tests/test_decisions_index.py compara render() directamente)
 """
 
 import argparse

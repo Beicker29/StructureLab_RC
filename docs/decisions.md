@@ -4320,7 +4320,9 @@
   - Das 2016 §12.8: ec. 12.42 a 12.49 y tabla 12.8. Incluye Seed y Whitman (1970), ec. 12.45.
   - η_s: Kloukinas y Mylonakis (2024). No está en `references/`; la deducción se verificó aquí.
   - Factores de carga: ACI 5.3.8 y NSR-10 C.9.2.7 (factor de H) y NSR-10 C.9.2.1 (C.9-5 y C.9-7).
-  - kh, kv y los FS sísmicos son datos. NSR-10 Título H se revisará cuando esté en `references/`.
+  - kh, kv y los FS sísmicos son datos. NSR-10 Título H: los numerales H.5.2.5, H.6.7, H.6.8 y H.6.9 (tabla H.6.9-1)
+    salen de las capturas del usuario del 2026-12-02 (consultas, abajo). El PDF está en `references/`
+    (`TITULO G-H-I-J-K_TOMO 4-166-377.pdf`), pero sus 212 páginas no se pudieron leer completas en este PC.
 - **Verificaciones del pedido (hechas):**
   - Tabla 12.8 (β = 90°, kv = 0, δ' = 0, α = 0, φ' = 30°): Kae = 0.397, 0.473 y 0.569 con kh = 0.1, 0.2 y 0.3.
   - Escenario 2 (kh = −0.2): Kae = 0.235.
@@ -4667,8 +4669,9 @@
   - En la práctica, la primera designación aportaba `limit + 1` opciones y cada una de las demás solo una (la más
     barata).
   - El docstring decía «limit corta la lista».
-  - Con los valores de entonces no cortaba nunca: los llamadores pasaban 12 × designaciones y una designación da como
-    mucho unas 11 separaciones. El respaldo uniforme de `band_options` (`limit=4`, una designación) devolvía 5.
+  - En los ejemplos congelados no cortaba nunca: los llamadores pasaban 12 × designaciones y, con sus pasos y anchos, una
+    designación da como mucho unas 11 separaciones (con un paso de 10 mm pueden ser más de 12). El respaldo uniforme de
+    `band_options` (`limit=4`, una designación) devolvía 5.
 - **Alternativas evaluadas:**
   - V1: las `limit` más baratas en total. Puede dejar designaciones enteras fuera de la búsqueda.
   - V2: corte estricto en el orden de generación. Deja fuera las designaciones del final del catálogo.
@@ -4686,8 +4689,10 @@
   `band_options`, de 5 a 4 opciones; con V1 (el mismo cambio en ese punto) las huellas no cambiaron.
 - **Control:**
   - `test_limit_counts_per_designation`: cada designación con a lo sumo `limit`, ninguna designación fuera, las más
-    livianas de cada una, ordenadas por costo, iguales a la lista sin límite cuando `limit` alcanza, y las 12 más
-    baratas sin cambio con `limit` = 12.
+    livianas de cada una, ordenadas por costo e iguales a la lista sin límite cuando `limit` alcanza.
+  - `test_limit_twelve_cuts_without_changing_the_twelve_cheapest` (agregada tras la revisión del PR): con paso de 10 mm,
+    `limit` = 12 sí corta y las 12 más baratas del total no cambian. La versión anterior del control usaba datos en los
+    que el límite no cortaba, así que no probaba la equivalencia.
   - `test_bar_options_without_moment` (antes `test_caracterizacion_bar_options_without_moment`, de caracterización):
     con `limit` = 4 salen 4 opciones (antes 5); ahora valida esta decisión.
   - Huellas: las 86 pasan sin regenerar (`pytest tests/test_fingerprints.py`, 2026-12-02); ningún resultado cambia.

@@ -120,9 +120,11 @@ Geotechnical Engineering* SI, 8.ª ed., 2014, capítulo 13, sin simplificaciones
    - El talón con el momento invertido (tracción abajo) en la construcción sin relleno: hoy BLOCKED. Lo mismo cualquier
      momento invertido de la base (fase A).
    - **Casos de oráculo que faltan** (revisión del subagente revisor-normativo, 2026-12-02; CLAUDE.md pide casos en el
-     oráculo para cada cambio de cálculo). `derive_wall_seismic.py` cubre un muro Rankine sin talud ni sobrecarga. Faltan:
+     oráculo para cada cambio de cálculo). En `derive_wall_seismic.py`, los coeficientes y la matriz de 24 empujes ya
+     incluyen talud (en la comprobación de Chu rotado), Coulomb y talón corto; el muro completo (estabilidad, pantalla y
+     base) es Rankine con relleno horizontal, sin sobrecarga. Faltan, en el muro completo:
      - sobrecarga (empuje con Kae y 1 − kv, e inercia de su peso);
-     - talud (α ≠ 0);
+     - talud (α ≠ 0) en la estabilidad;
      - la base con el plano AC (talón corto): la repartición de ΔPv a lo largo de AC;
      - la llave de cortante con sismo y el deslizamiento hacia el relleno;
      - la estabilidad completa con Coulomb;
@@ -206,35 +208,35 @@ N unidades (D-159); sus estribos, la convención de D-160.
 ## Calidad (auditoría del 2026-12-02)
 
 La auditoría de solo lectura (`results/auditoria.md`, local) dejó cinco problemas. El 1 (el CI no corría las pruebas
-del DXF) y el 2 (el índice de decisiones) están resueltos. Quedan:
+del DXF) y el 2 (el índice de decisiones) están resueltos. Quedan los problemas 3, 4 y 5:
 
-1. **Huecos de los oráculos** (problema 3):
-   - El sismo del muro: los casos que faltan están en
-     [Pendientes del voladizo](#pendientes-del-voladizo-después-de-las-fases-a-a-d).
-   - Cabezales, tracción de servicio: en el caso E de `derived_pile_cap.json` (cabezal de tres pilotes), combinación
-     0.6D + 0.7EX, el pilote P2 queda con R − ΔR < 0 y el programa lo reporta («Presion admisible del pilote: traccion»).
-     El oráculo no lo lista y hoy solo lo fija una prueba de caracterización (`tests/test_pile_cap_units.py`). Agregarlo a
-     `derive_pile_cap.py`: es estática de cabezal rígido, R = P/n ± M·x/Σx², fácil de calcular de forma independiente.
-2. **Dibujos y figuras verificados sobre todo por la huella** (problema 4). La huella detecta un cambio pero no dice si
-   el dibujo está bien. Agregar aserciones de geometría clave:
-   - en las vistas del muro (`domain/retaining_wall/drawing.py`): cotas, posición de las barras y sombreado del relleno;
-   - en las figuras SVG (`reporting/figures.py`): flechas y cotas de las presiones por caso y diagramas;
-   - en el contenido de la memoria (`reporting/document.py`): las tablas clave de cada elemento.
-3. **Módulos grandes y funciones cerca del límite de complejidad** (problema 5):
-   - `reporting/document.py` (unas 1500 líneas) junta la memoria de todos los elementos;
-   - `design/footing/combined.py` (unas 1450) junta el diseño de las combinadas;
-   - en `engine.py`, `_detailing` y `run_plan` tienen complejidad 14 y 13 (el límite de ruff es 15).
+- **Problema 3, huecos de los oráculos:**
+  - El sismo del muro: los casos que faltan están en
+    [Pendientes del voladizo](#pendientes-del-voladizo-después-de-las-fases-a-a-d).
+  - Cabezales, tracción de servicio: en el caso E de `derived_pile_cap.json` (cabezal de tres pilotes), combinación
+    0.6D + 0.7EX, el pilote P2 queda con R − ΔR < 0 y el programa lo reporta («Presion admisible del pilote: traccion»).
+    El oráculo no lo lista y hoy solo lo fija una prueba de caracterización (`tests/test_pile_cap_units.py`). Agregarlo a
+    `derive_pile_cap.py`: es estática de cabezal rígido, R = P/n ± M·x/Σx², fácil de calcular de forma independiente.
+- **Problema 4, dibujos y figuras verificados sobre todo por la huella.** La huella detecta un cambio pero no dice si
+  el dibujo está bien. Agregar aserciones de geometría clave:
+  - en las vistas del muro (`domain/retaining_wall/drawing.py`): cotas, posición de las barras y sombreado del relleno;
+  - en las figuras SVG (`reporting/figures.py`): flechas y cotas de las presiones por caso y diagramas;
+  - en el contenido de la memoria (`reporting/document.py`): las tablas clave de cada elemento.
+- **Problema 5, módulos grandes y funciones cerca del límite de complejidad:**
+  - `reporting/document.py` (más de 1700 líneas) junta la memoria de todos los elementos;
+  - `design/footing/combined.py` (unas 1700) junta el diseño de las combinadas;
+  - en `engine.py`, `_detailing` y `run_plan` tienen complejidad 14 y 13 (el límite de ruff es 15).
 
-   Separar por elemento (p. ej. `reporting/document/<elemento>.py`) y repartir `_detailing` por elemento antes de que el
-   próximo elemento (sótano o gravedad) pase el límite. Sin cambiar resultados: las huellas deben quedar iguales.
+  Separar por elemento (p. ej. `reporting/document/<elemento>.py`) y repartir `_detailing` por elemento antes de que el
+  próximo elemento (sótano o gravedad) pase el límite. Sin cambiar resultados: las huellas deben quedar iguales.
 
 ## Diferido
 
 - Algoritmo genético: para la geometría de la zapata combinada y la T (con el refuerzo determinista actual y la cota de
   costo del concreto) y como mejora de la calidad del óptimo del diseño por tipologías, no del tiempo.
-- Refactor del muro (revisión del subagente revisor-normativo, 2026-12-02): `heel_loads`, `wall_resultant` y
-  `case_pressures` reciben el empuje estático y recalculan el del caso con `case_thrust` por dentro. Es idempotente y no
-  cambia los resultados, pero repite el cálculo: pasar el empuje del caso ya calculado.
+- Refactor del muro (revisión del subagente revisor-normativo, 2026-12-02): `heel_loads` y `wall_resultant` reciben el
+  empuje estático y recalculan el del caso con `case_thrust` por dentro; `case_pressures` calcula el estático y lo pasa
+  a las dos. Es idempotente y no cambia los resultados, pero repite el cálculo: pasar el empuje del caso ya calculado.
 - Rendimiento (D-124): vectorizar el cálculo de las barras con NumPy si hace falta otro salto; flexión uniaxial en
   zapatas con M2 = 0 (cambia resultados en secciones asimétricas, requiere decisión).
 
