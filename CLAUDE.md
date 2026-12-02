@@ -8,7 +8,10 @@ memoria de cálculo en texto y PDF, la cartilla de despiece, el `.dli` de DL-NET
 
 - Lo implementado está en el [README](README.md#estado); los demás elementos se incorporan en el orden de la
   [hoja de ruta](docs/ROADMAP.md), uno por vez.
-- Decisiones y consultas abiertas: [docs/decisions.md](docs/decisions.md).
+- Decisiones y consultas abiertas: [docs/decisions.md](docs/decisions.md). Para consultarlas, empezar por el índice
+  [docs/decisions_index.md](docs/decisions_index.md) (número, título, elemento o tema y línea) y leer solo la sección
+  que haga falta: decisions.md es demasiado grande para leerlo entero. El índice es generado: después de cambiar
+  decisions.md, correr `python tools/make_decisions_index.py` (una prueba falla si queda desactualizado).
 
 ## Normas
 
@@ -64,11 +67,12 @@ src/structurelab_rc/
   reporting/             resultado.json, memoria (texto y PDF), figuras y glosario
   io/                    importación de ETABS y exportación a DL-NET
   data/                  tablas (rebar.csv) y la plantilla DXF, cargadas por setup.py
-docs/                    architecture.md, decisions.md, ROADMAP.md y formatos/<elemento>.md
+docs/                    architecture.md, decisions.md (con su índice generado decisions_index.md), ROADMAP.md y
+                         formatos/<elemento>.md
 examples/<perfil>/<elemento>[/<tipología>]/   ejemplos para iterar, LEEME.md y la copia congelada pruebas/
 examples/etabs/<elemento>/                    Excel de ETABS compartidos, con su pruebas/
 tests/                   pruebas; oracles/<perfil>/ y oracles/mechanics/ con los oráculos independientes
-tools/                   utilidades (make_dxf_template.py, dxf_inspect.py)
+tools/                   utilidades (make_dxf_template.py, make_decisions_index.py, dxf_inspect.py)
 references/              PDF y DXF de referencia (ignorada por Git)
 results/                 salida generada (ignorada), con la misma estructura de examples/
 .claude/                 hooks, skills y subagentes de Claude Code del proyecto
