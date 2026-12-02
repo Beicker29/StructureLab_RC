@@ -1,15 +1,16 @@
 ---
 name: huellas
-description: Regenera las huellas de los ejemplos de StructureLab_RC, clasifica qué cambió en cada uno (números, memoria, cartilla o dibujo), muestra el diff de la memoria contra una referencia de git y redacta el párrafo de huellas para docs/decisions.md.
+description: Regenera las huellas de los ejemplos de StructureLab_RC, clasifica qué cambió en cada uno (diseño, resultado, memoria con la cartilla o dibujo), muestra el diff contra una referencia de git por el mismo camino que la huella y redacta el párrafo de huellas para docs/decisions.md.
 disable-model-invocation: true
 argument-hint: "[patrón -k de los ejemplos] [--base <ref>]"
 ---
 
 # Huellas de los ejemplos
 
-Las huellas (`tests/fingerprints.json`) son el hash del `resultado.json`, la memoria en texto, la cartilla y
-`<nombre>_drawing.json` de cada copia congelada (`examples/**/pruebas/`), sin fecha y nunca sobre el DXF ni el PDF
-(CLAUDE.md). Cambian solo con un cambio registrado en `docs/decisions.md`. Esta skill hace el ciclo completo:
+Las huellas (`tests/fingerprints.json`, calculadas por `tests/test_fingerprints.py`) son el hash del `resultado.json`,
+la memoria en texto (`memoria.txt`, que incluye la cartilla, D-125) y `<nombre>_drawing.json` de cada copia congelada
+(`examples/**/pruebas/`), y en los ejemplos de diseño (`diseno_*`), también del proyecto diseñado (`proyecto.json`); sin
+fecha y nunca sobre el DXF ni el PDF (CLAUDE.md). Cambian solo con un cambio registrado en `docs/decisions.md`. Esta skill hace el ciclo completo:
 regenerar, clasificar, explicar y redactar.
 
 Argumentos: `$ARGUMENTS`. Puede traer un patrón `-k` de pytest para regenerar solo algunos ejemplos (p. ej. `muro`) y
@@ -42,9 +43,10 @@ el hook de protección no pide confirmación. Nunca edites `tests/fingerprints.j
 python .claude/skills/huellas/clasificar.py --base <ref>
 ```
 
-Dice, por ejemplo, si cambian `resultado.json`, la memoria, la cartilla o el dibujo, y qué ejemplos entraron o
-salieron. Lo importante es el resumen: cuántos cambian solo en la memoria y cuántos tienen `resultado.json` distinto.
-Ese archivo lleva números, estados y numerales, así que un cambio en él no siempre es numérico: compruébalo en el paso 4.
+Dice, por ejemplo, si cambian el diseño (`proyecto.json`), `resultado.json`, la memoria (con la cartilla) o el dibujo,
+y qué ejemplos entraron o salieron. Lo importante es el resumen: cuántos tienen el diseño distinto, cuántos
+`resultado.json` distinto y cuántos solo la memoria. `resultado.json` lleva números, estados y numerales, así que un
+cambio en él no siempre es numérico; y un cambio «solo en la memoria» puede ser del despiece: compruébalo en el paso 4.
 
 ## 4. Explicar
 
@@ -55,11 +57,18 @@ referencia:
 .\.venv\Scripts\python.exe .claude/skills/huellas/comparar.py <ejemplo de pruebas/> --base <ref> [--resultado]
 ```
 
-- **Solo memoria:** confirma que el diff es solo texto (convenciones, notas, tablas nuevas) y no números. Si aparecen
-  números distintos en la memoria sin que cambie `resultado.json`, investígalo antes de seguir.
+El script corre la huella de cada lado por el mismo camino que `tests/test_fingerprints.py` (`_fingerprint`): los
+ejemplos de diseño y de ETABS pasan por su diseño o importación, así que se compara el `proyecto.json` intermedio.
+
+- **Solo memoria:** el script dice qué capítulos cambian. Confirma que el diff es solo texto (convenciones, notas,
+  tablas nuevas) y no números. Si avisa que cambia el despiece («Despiece y cantidades»), es un cambio de la cartilla
+  (cantidades, longitudes o marcas): trátalo como un cambio de cálculo. Si aparecen números distintos en la memoria sin
+  que cambie `resultado.json`, investígalo antes de seguir.
+- **Diseño (`proyecto.json`):** el diseño eligió otra solución; resume qué cambió (geometría, barras, separaciones).
 - **`resultado.json`:** usa `--resultado` y separa lo que cambia: numerales o textos (`clause`, `note`), estados
   (PASS/FAIL) o magnitudes (qué verificación, valor antes y después).
-- El script crea y borra un worktree temporal de la referencia; no toca el árbol de trabajo.
+- El script crea y borra un worktree temporal de la referencia y no toca el árbol de trabajo; si no puede borrarlo, lo
+  avisa.
 
 ## 5. Redactar
 

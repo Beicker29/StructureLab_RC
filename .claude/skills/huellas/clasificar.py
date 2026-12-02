@@ -1,7 +1,8 @@
 """Clasifica los cambios de tests/fingerprints.json entre una referencia de git y el árbol de trabajo (o otra referencia).
 
-Para cada ejemplo dice qué artefacto cambió: resultado.json (números, estados o numerales), memoria.txt, la
-cartilla o el dibujo (<nombre>_drawing.json); y qué ejemplos entraron o salieron.
+Para cada ejemplo dice qué artefacto cambió: el diseño (proyecto.json, en los ejemplos de diseño), resultado.json
+(números, estados o numerales), memoria.txt (que incluye la cartilla, D-125) o el dibujo (<nombre>_drawing.json); y qué
+ejemplos entraron o salieron.
 
 Uso, desde la raíz del repo:
     python .claude/skills/huellas/clasificar.py              # HEAD contra el árbol de trabajo
@@ -49,16 +50,21 @@ def load(ref: str | None) -> dict[str, dict[str, str]]:
 
 
 def kind(artifact: str) -> str:
-    """El tipo de artefacto de una huella."""
+    """El tipo de artefacto de una huella (tests/test_fingerprints.py): el proyecto diseñado (proyecto.json, solo en los
+    ejemplos de diseño), resultado.json, la memoria (que incluye la cartilla, D-125) y el dibujo."""
+    if artifact == "proyecto.json":
+        return DESIGN
     if artifact == "resultado.json":
         return "resultado.json"
     if artifact == "memoria.txt":
-        return "memoria"
+        return MEMORY
     if artifact.endswith("_drawing.json"):
         return "dibujo"
-    if "cartilla" in artifact:
-        return "cartilla"
     return artifact
+
+
+DESIGN = "diseño (proyecto.json)"
+MEMORY = "memoria (con la cartilla)"
 
 
 def classify(before: dict[str, dict[str, str]], after: dict[str, dict[str, str]]) -> dict[str, list[str]]:
@@ -88,13 +94,15 @@ def main() -> None:
     for label in ("nuevos", "retirados"):
         for name in found[label]:
             print(f"- {label[:-1]}: {name}")
-    only_memory = [name for name, kinds in changed.items() if kinds == ["memoria"]]
+    only_memory = [name for name, kinds in changed.items() if kinds == [MEMORY]]
     for name, kinds in changed.items():
         print(f"- cambia {', '.join(kinds)}: {name}")
     if changed:
         results = [name for name, kinds in changed.items() if "resultado.json" in kinds]
-        print(f"Resumen: {len(changed)} cambiados; {len(only_memory)} solo en la memoria; {len(results)} con resultado.json "
-              "distinto (números, estados o numerales: verifícalo con comparar.py --resultado).")
+        designs = [name for name, kinds in changed.items() if DESIGN in kinds]
+        print(f"Resumen: {len(changed)} cambiados; {len(designs)} con el diseño (proyecto.json) distinto; {len(results)} con "
+              f"resultado.json distinto (números, estados o numerales); {len(only_memory)} solo en la memoria, que incluye "
+              "la cartilla: comparar.py dice si cambia el despiece.")
 
 
 if __name__ == "__main__":
