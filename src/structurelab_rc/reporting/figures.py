@@ -121,7 +121,8 @@ Frame = Callable[[float, float], Point2]
 # Rótulo corto y color de cada resultante (D-175, D-176), por su nombre en el resultado.
 _FORCES = {"empuje del relleno": ("Pa", "#b5482a"), "empuje de la sobrecarga": ("Pq", "#d9822b"),
            "peso de la pantalla": ("Wp", "#4a5563"), "peso de la base": ("Wb", "#4a5563"), "peso del suelo": ("Ws", "#3d7a3a"),
-           "peso de la sobrecarga": ("Wq", "#7a8f2a"), "reaccion del suelo": ("N", "#c62828")}
+           "peso de la sobrecarga": ("Wq", "#7a8f2a"), "reaccion del suelo": ("N", "#c62828"),
+           "incremento sismico del empuje": ("dPae", "#8e2a8e"), "inercia sismica": ("E", "#5b3fa0")}  # D-177
 
 
 def _polygon(points: list[Point2], color: str, stroke: str = _INK, extra: str = "") -> str:

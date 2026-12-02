@@ -39,7 +39,7 @@ from structurelab_rc.domain.retaining_wall.detailing import wall_concrete, wall_
 from structurelab_rc.domain.retaining_wall.diagrams import wall_diagrams
 from structurelab_rc.domain.retaining_wall.drawing import wall_views
 from structurelab_rc.domain.retaining_wall.pressures import case_pressures
-from structurelab_rc.domain.retaining_wall.thrust import stability_thrust, stem_thrust
+from structurelab_rc.domain.retaining_wall.thrust import case_thrust, stability_thrust, stem_thrust
 from structurelab_rc.domain.status import Status
 from structurelab_rc.domain.validation import CHECK_NAME, validate_project
 from structurelab_rc.drawing.dxf import write_dxf
@@ -277,9 +277,14 @@ def _wall_analyses(project: Project | None, checks: tuple[Check, ...]) -> WallAn
         return {}
     soil = project.retaining_soil
     basis = Basis(PROFILES[project.profile], project.materials, load_engine().bars, project.seismic.level)
-    return {wall.id: (stability_thrust(wall, soil), stem_thrust(wall, soil), wall_diagrams(basis, wall, soil),
-                      case_pressures(wall, soil))
-            for wall in project.retaining_walls}
+    out: WallAnalyses = {}
+    for wall in project.retaining_walls:
+        stability, stem = stability_thrust(wall, soil), stem_thrust(wall, soil)
+        # D-177: el empuje de cada caso con sismo y relleno, el de la estabilidad y el de la pantalla.
+        seismic = [(case.case, case_thrust(wall, soil, case, stability), case_thrust(wall, soil, case, stem))
+                   for case in wall.cases if case.seismic is not None and case.backfill]
+        out[wall.id] = (stability, stem, wall_diagrams(basis, wall, soil), case_pressures(wall, soil), seismic)
+    return out
 
 
 Draw = Callable[[Drawing, str, list[ScheduleRow], int], list[View]]

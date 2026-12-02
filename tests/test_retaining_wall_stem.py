@@ -38,7 +38,7 @@ def _checks(folder: str, item: dict[str, Any]) -> list[Check]:
     soil = RetainingSoil.model_validate(internal_soil(**item["soil"]))
     materials = Materials(fc=item["fc"], fy=item["fy"], fyt=item["fy"], concrete="normalweight", coating="uncoated")
     basis = Basis(PROFILES[FOLDERS[folder]], materials, BARS, "none" if folder == "aci_318_25" else "DMI")
-    return stem_checks(basis, own, stem_thrust(own, soil))
+    return stem_checks(basis, own, soil, stem_thrust(own, soil))
 
 
 CASES = [(folder, item["id"]) for folder in FOLDERS for item in _oracle(folder)["cases"]]
@@ -116,7 +116,7 @@ def test_a_tapered_stem_reports_its_governing_section() -> None:
     materials = Materials(fc=28.0, fy=420.0, fyt=420.0, concrete="normalweight", coating="uncoated")
     basis = Basis(PROFILES["aci-318-25"], materials, BARS, "none")
     thrust = stem_thrust(own, soil)
-    flexure = next(check for check in stem_checks(basis, own, thrust) if check.name == "Flexion pantalla")
+    flexure = next(check for check in stem_checks(basis, own, soil, thrust) if check.name == "Flexion pantalla")
     height = float(flexure.note.split()[1]) if flexure.note.startswith("A ") else 0.0
     total = own.backfill_height
     depth = total - height

@@ -41,7 +41,7 @@ def test_sections_match_the_oracle(item: dict[str, Any]) -> None:
     case = wall.cases[0]
     thrust = stability_thrust(wall, soil)
     pressure = case_pressure(wall, soil, case, thrust)
-    functions = {"stem": lambda at: stem_section(stem_thrust(wall, soil), (case.earth_factor, 0.0), at),
+    functions = {"stem": lambda at: stem_section(wall, soil, (case, stem_thrust(wall, soil)), at),
                  "toe": lambda at: toe_section(wall, soil, case, pressure, at),
                  "heel": lambda at: heel_section(wall, soil, (case, thrust, pressure), at)}
     tolerance = ORACLE["tolerance_rel"]

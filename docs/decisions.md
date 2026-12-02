@@ -4127,8 +4127,8 @@
   5. Talón con carga neta: las cargas hacia abajo mayoradas (relleno con su factor declarado, concreto) menos la presión
      del suelo del mismo caso mayorado, con la misma distribución que la puntera. Más económico que el manual, que
      desprecia la presión bajo el talón; el talón no coincidirá con él.
-  6. Pendientes en la hoja de ruta: sismo (Mononobe–Okabe, la inercia de la masa de la pantalla y cómo combinarlas),
-     nivel freático, carga axial en la pantalla (hoy se desprecia, del lado de la seguridad) y relleno cohesivo.
+  6. Pendientes en la hoja de ruta: sismo (Mononobe–Okabe, la inercia de la masa de la pantalla y cómo combinarlas; pasó
+     a D-177), nivel freático, carga axial en la pantalla (hoy se desprecia, del lado de la seguridad) y relleno cohesivo.
   7. Ejemplos y oráculo como en zapatas y vigas: los datos del manual pasados a SI (no las constantes), comparados con
      tolerancia y con cada diferencia anotada (redondeo de la conversión, Vc de 13.3.6.1.1 frente al 318-19).
   8. Datos geotécnicos declarados, sin valores por defecto (qa, μ, factores de seguridad, pesos unitarios, ángulos).
@@ -4310,6 +4310,123 @@
 - **Supuestos de la fase A, como el manual:** pantalla de espesor constante (la variable, después; 13.3.6.3 pide revisarla
   en toda la altura); el peso del suelo sobre la puntera no estabiliza (puede erosionarse o retirarse); la pasiva, si
   cuenta, actúa sobre el espesor de la base, desde su cara superior; cálculo por metro de muro.
+
+### D-177: sismo pseudoestático en el muro en voladizo
+
+- **Fecha:** 2026-12-02 (diseño aprobado e implementado; las consultas del Título H, al final, resueltas).
+- **Pedido del usuario:** incorporar el sismo pseudoestático de forma coherente con la decisión 9 de D-173 (plano según el
+  talón, teoría declarada, regla de pesos): el sismo solo agrega inercias y cambia el coeficiente.
+- **Referencias:**
+  - Das 2016 §12.8: ec. 12.42 a 12.49 y tabla 12.8. Incluye Seed y Whitman (1970), ec. 12.45.
+  - η_s: Kloukinas y Mylonakis (2024). No está en `references/`; la deducción se verificó aquí.
+  - Factores de carga: ACI 5.3.8 y NSR-10 C.9.2.7 (factor de H) y NSR-10 C.9.2.1 (C.9-5 y C.9-7).
+  - kh, kv y los FS sísmicos son datos. NSR-10 Título H se revisará cuando esté en `references/`.
+- **Verificaciones del pedido (hechas):**
+  - Tabla 12.8 (β = 90°, kv = 0, δ' = 0, α = 0, φ' = 30°): Kae = 0.397, 0.473 y 0.569 con kh = 0.1, 0.2 y 0.3.
+  - Escenario 2 (kh = −0.2): Kae = 0.235.
+  - η_s con φ' = 30°, α = 0 y kh = 0.2: θ' = 11.31°, η(11.31°, 30°) = 24.11° (Das, ec. 13.1) y η_s = 12.80°.
+- **Decisiones:**
+  1. **Principio:** es el problema estático rotado θ' = tan⁻¹[kh/(1 − kv)], con β' = β − θ' y α' = α + θ'.
+  2. **Signos:** kh > 0 hacia afuera del relleno y kv > 0 hacia arriba (factor 1 − kv). El mismo par actúa en el relleno
+     (por θ') y en todo lo que se mueve con el muro; muro y relleno van en fase.
+  3. **Inercias:** lo que entra como peso (concreto de la pantalla, la base y la llave; suelo y sobrecarga del lado del
+     muro) recibe kh·W horizontal y W·(1 − kv) vertical en su centroide. El suelo del lado del relleno no las recibe: su
+     inercia está en Pae.
+  4. **Escenarios:**
+     - 1: todo hacia afuera.
+     - 2: todo hacia el relleno, con el activo sísmico reducido (θ' < 0), no el pasivo. Gobierna la inversión de la
+       pantalla y la presión bajo el talón.
+     - Cada uno con ±kv; los desfases quedan dentro de su envolvente.
+     - Construcción sin relleno: solo inercias, en los cuatro sentidos.
+  5. **Casos declarados por el usuario, sin generar combinaciones (duda 1):** cada situación es un caso (por `kind`), con
+     sus factores y el sentido de sus inercias. Los ejemplos traen las nueve situaciones.
+  6. **Empuje según teoría y talón.** El talón se clasifica con η_s = η(α + θ', φ') − θ'; con θ' < 0, η_s > η.
+     - Rankine con talón largo y Coulomb con talón largo: Chu rotado sobre AB, con θ' en lugar de θ.
+     - Rankine con talón corto: Chu sobre AC con θ_v + θ'.
+     - Coulomb con talón corto (duda 2): sobre AC con δ = φ' y la cuña, como la estática de la decisión 9.
+     - Coulomb sin talón: M–O sobre la cara, con el δ' declarado.
+     - El factor de Seed y Whitman, sin²β'/(cos θ'·sin²β), se aplica igual en todas las rutas.
+     - Pae = ½γH²(1 − kv)Kae.
+     - BLOCKED si α + θ' > φ' (sin solución) y con relleno cohesivo.
+     - BLOCKED con Ko o K declarado (duda 3): «sismo con Ko o K declarado no implementado». Wood (1973) queda en la hoja
+       de ruta.
+  7. **Distribución (duda 4):**
+     - Pa, triangular, a H/3.
+     - ΔPae = Pae − Pa, lineal, con la resultante exactamente a 0.6H (la presión arriba es 4 veces la de abajo).
+     - La presión neta negativa sobre la pantalla se toma como cero.
+  8. **Sobrecarga (duda 5):**
+     - Escenario 1: su empuje con Kae (el término de q, también por 1 − kv) y su inercia kh·q sobre la superficie del lado
+       del muro.
+     - Escenario 2: se quita con `surcharge_factor = 0` en el caso.
+  9. **Factores (duda 6):**
+     - Pa estático es H: 1.6 si suma (escenario 1) y 0.9 si es permanente y contrarresta (escenario 2, ACI 5.3.8 y
+       NSR-10 C.9.2.7).
+     - ΔPae y las inercias son E, con el `seismic_factor` del caso: 1.0 en C.9-5 y C.9-7.
+     - Los factores recomendados van en la documentación y en los ejemplos, no en el código.
+  10. **Pantalla:**
+      - M(z) y V(z) en las diez secciones, con Pa, ΔPae y la inercia de la pantalla por encima de z.
+      - Con M < 0, la flexión y el cortante de la cara exterior (las barras de `stem.front` en tracción).
+  11. **Construcción:**
+      - `kh_construction` y `kv_construction` son datos, sin reducción por omisión (duda 7).
+      - El volcamiento se revisa alrededor del borde hacia el que van las inercias (puntera o extremo del talón).
+      - El relleno parcial (1/3, 2/3) queda previsto, sin implementar (duda 8): el empuje recibe la altura del relleno.
+  12. **Estabilidad de los casos de servicio con sismo:**
+      - FS sísmicos y qa·`seismic_bearing_factor` (los nombres de las zapatas, D-079).
+      - Deslizamiento en el sentido de la resultante horizontal.
+- **Entrada:**
+  - `RetainingWall.seismic`: `kh`, `kv` y, opcionales, `kh_construction` y `kv_construction`.
+  - `WallCase`:
+    - `seismic`: `{"horizontal": "out" | "in", "vertical": "up" | "down"}`;
+    - `seismic_factor`;
+    - `backfill` (`true` por omisión).
+  - `RetainingSoil`: `sliding_safety_factor_seismic`, `overturning_safety_factor_seismic` y `seismic_bearing_factor`,
+    obligatorios si algún caso tiene sismo.
+- **Implementación:**
+  - `mechanics/earth_pressure.py`: `seismic_inclination`, `seed_whitman_factor` y `mononobe_okabe_coefficient` (Coulomb en
+    el marco rotado por el factor; igual a la ec. 12.43).
+  - `thrust.py`: `case_thrust` (el empuje de un caso a partir del estático: sin sismo, el mismo; sin relleno, ninguno; con
+    sismo, Pa sobre el plano de η_s y `SeismicThrust`) y `thrust_plane` con θ'.
+  - `stability.py`: `wall_forces` (las fuerzas una por una) y `wall_resultant`, que clasifica cada fuerza por su sentido
+    alrededor de la puntera o del extremo del talón.
+  - `stem.py`: `stem_section` con la presión lineal recortada en cero y la inercia de la pantalla, y la cara exterior.
+  - `base.py`: `heel_loads` y `toe_section` con (factor − kv·E) y ΔPv.
+  - `BearingSoil`: `seismic_bearing_factor` y `bearing_capacity` pasan de `Soil` a la clase común.
+  - Las presiones por caso suman las flechas de ΔPae y de la inercia (una resultante: las de todos los cuerpos son
+    paralelas).
+  - Resultado: `seismic_thrust` y `seismic`. Memoria: la tabla del empuje sísmico, el sentido y el factor E de los casos, y
+    los FS sísmicos del suelo.
+- **Control:**
+  - Oráculo independiente `derive_wall_seismic.py` (`tests/oracles/mechanics/wall_seismic.json`): M–O escrita como la
+    ec. 12.43, Chu rotado y la igualdad Chu rotado = M–O con δ' = β'_a; la matriz de 24 casos; la estabilidad de dos casos
+    sísmicos y de dos de construcción; la pantalla en tres casos (uno Coulomb con la parte alta invertida); y la base.
+  - `tests/test_retaining_wall_seismic.py`: todo a 1e-9, más las validaciones y el BLOCKED con Ko.
+- **Huellas:**
+  - Sin sismo los números no cambian: el resultado, la cartilla y el dibujo conservan su huella.
+  - Cambia la memoria de todos los muros: la convención del sismo y las limitaciones, que estaban desactualizadas desde
+    D-176.
+  - Entran las de `muro_sismo.json`, en los dos perfiles.
+- **Hallazgos al implementar:**
+  1. Con Rankine, el Ka de Chu con el talud rotado α + θ' no depende del signo de θ' (el de Rankine es par en el talud).
+     Sobre AB, el escenario 2 no reduce el componente horizontal: solo invierte el vertical. La reducción aparece con
+     Coulomb (M–O) o cuando el talón pasa a corto. Es consecuencia de la teoría aprobada; queda documentado en muros.md.
+  2. En la construcción mayorada sin relleno, el talón queda con el momento invertido (tracción abajo) y queda BLOCKED,
+     como todo momento invertido de la base en la fase A. Pendiente en la hoja de ruta.
+- **Consultas del Título H (capturas del usuario del 2026-12-02), resueltas por el usuario el mismo día:**
+  1. **Pasiva.** H.6.7(b): «la estabilidad contra deslizamiento deberá ser garantizada sin tomar en cuenta el empuje
+     pasivo que puede movilizarse frente al pie del muro».
+     - Decisión: queda como está (la pasiva declarada cuenta en los dos perfiles).
+     - El analista debe conocer ese numeral de la NSR-10 y garantizarlo: con NSR-10, no declarar la pasiva.
+  2. **Mínimos por situación.** Tabla H.6.9-1: construcción y estática, deslizamiento 1.60, volcamiento ≥ 3.00 y
+     e/B ≤ 1/6; seudoestático, 1.05, ≥ 2.00 y e/B ≤ 1/4.
+     - Decisión: todos como datos declarados en `retaining_soil`.
+     - Se agregan `min_contact_fraction_seismic` (obligatoria con casos sísmicos; e/B ≤ 1/4 equivale a 0.75) y
+       `sliding_safety_factor_construction` y `overturning_safety_factor_construction` (obligatorios con casos de
+       construcción sin sismo, que usan la fracción de contacto estática).
+     - Los casos de construcción con sismo usan los mínimos sísmicos (`RetainingSoil.case_minimums`).
+  3. **Coeficientes sísmicos.** H.6.8 y H.5.2.5: KST ≤ a_max, con KST/a_max mínimo según el material (0.80 en suelos sin
+     análisis de amplificación).
+     - Decisión: kh y kv se declaran, sin verificarlos contra a_max.
+     - El analista garantiza el cumplimiento de la norma.
 
 ### D-176: muro en voladizo, fase A2: talud, sobrecarga, pantalla variable, sin puntera o sin talón y llave de cortante
 

@@ -1455,11 +1455,17 @@ _WALL_CONVENTIONS = (
     "cortante a d. Vc de las zapatas.",
     "Agrietamiento: la mayor separación entre fs calculado con el mayor momento de servicio (sección fisurada elástica) y "
     "fs = 2/3·fy (D-174).",
+    "Sismo pseudoestático, en los casos que lo declaran (D-177): el problema estático rotado θ' = atan[kh/(1 − kv)] (Das "
+    "2016, §12.8), con kh > 0 hacia afuera y kv > 0 hacia arriba; el talón se clasifica con η_s = η(α + θ', φ') − θ'. Kae "
+    "por Mononobe–Okabe con Coulomb y por Chu rotado con Rankine (factor de Seed y Whitman); Pae = ½·γ·H²·(1 − kv)·Kae. "
+    "Pa con el factor de H a H/3 y ΔPae = Pae − Pa con el factor de E a 0.6 de la altura del plano. Inercias kh·W y −kv·W "
+    "de lo que entra como peso, con el factor de E. Volcamiento alrededor del borde hacia el que van las inercias; FS y qa "
+    "sísmicos. En la pantalla, ΔPae lineal con la resultante a 0.6·H, la presión neta negativa en cero y la inercia de la "
+    "pantalla; con el momento invertido, la cara exterior.",
 )
 _WALL_LIMITATIONS = (
-    "Sismo (Mononobe–Okabe y la inercia de la pantalla), nivel freático, carga axial en la pantalla, relleno cohesivo, "
-    "relleno inclinado, sobrecarga, llave de cortante, pantalla de espesor variable y muro sin puntera o sin talón: falta "
-    "implementación (D-173).",
+    "Nivel freático, carga axial en la pantalla, relleno cohesivo, talud con quiebre, cargas en franja o en línea, sismo con "
+    "Ko o K declarado y relleno parcial durante la construcción: falta implementación (D-173, D-176, D-177).",
 )
 _WALL_DIMENSIONS = (("stem_height", "Altura de la pantalla sobre la base"), ("stem_thickness", "Espesor de la pantalla"),
                     ("toe", "Puntera (desde la cara exterior de la pantalla)"),
@@ -1509,7 +1515,15 @@ def _wall_geometry(results: dict[str, Any], wall: dict[str, Any]) -> list[Block]
                  ["Fracción mínima de contacto", number(soil["contacto minimo [-]"], "–"), "–"],
                  ["Coeficiente de fricción suelo–base (μ)", number(soil["mu [-]"], "–"), "–"],
                  ["FS mínimo al deslizamiento", number(soil["FS deslizamiento [-]"], "–"), "–"],
-                 ["FS mínimo al volcamiento", number(soil["FS volcamiento [-]"], "–"), "–"]]
+                 ["FS mínimo al volcamiento", number(soil["FS volcamiento [-]"], "–"), "–"],
+                 *([text, number(soil[key], "–"), "–"] for key, text in  # D-177
+                   (("FS deslizamiento sismo [-]", "FS mínimo al deslizamiento con sismo"),
+                    ("FS volcamiento sismo [-]", "FS mínimo al volcamiento con sismo"),
+                    ("contacto minimo sismo [-]", "Fracción mínima de contacto con sismo"),
+                    ("factor qa sismo [-]", "Factor de qa con sismo"),
+                    ("FS deslizamiento construccion [-]", "FS mínimo al deslizamiento en construcción (sin sismo)"),
+                    ("FS volcamiento construccion [-]", "FS mínimo al volcamiento en construcción (sin sismo)"))
+                   if soil.get(key) is not None)]
     reinforcement = [[text, _bar_text(wall["reinforcement"][group][key])] for group, key, text in _WALL_BARS]
     if key is not None:
         reinforcement.append(["Llave de cortante, verticales de la cara del lado de la puntera", _bar_text(key["bars"])])
@@ -1550,13 +1564,50 @@ def _wall_actions(wall: dict[str, Any]) -> list[Block]:
                                             "δ es el ángulo de Pa con la normal al plano."}]
         invalid = [own["invalida"] for own in thrust.values() if own["invalida"]]
         blocks += [{"kind": "alert", "text": f"La fórmula del empuje no vale para este muro: {text}"} for text in invalid[:1]]
-    rows = [[case["case"], "servicio" if case["kind"] == "service" else "mayorado", f"{case['dead_factor']:.2f}",
-             f"{case['fill_factor']:.2f}", f"{case['earth_factor']:.2f}"] for case in wall["cases"]]
+    blocks += _wall_seismic_thrust(wall)
+    seismic = any(case.get("seismic") for case in wall["cases"])
+    rows = []
+    for case in wall["cases"]:
+        row = [case["case"], "servicio" if case["kind"] == "service" else "mayorado", f"{case['dead_factor']:.2f}",
+               f"{case['fill_factor']:.2f}", f"{case['earth_factor']:.2f}"]
+        if seismic:  # D-177
+            own = case.get("seismic")
+            sense = "–" if own is None else f"{_INERTIA[own['horizontal']]}, {_INERTIA[own['vertical']]}"
+            if case.get("backfill") is False:
+                sense += ", sin relleno"
+            row += [sense, "–" if case.get("seismic_factor") is None else f"{case['seismic_factor']:.2f}"]
+        rows.append(row)
+    headers = ["Caso", "Tipo", "Factor del concreto (D)", "Factor del suelo sobre el talón", "Factor del empuje (H)"]
+    if seismic:
+        headers += ["Sentido de las inercias", "Factor del sismo (E)"]
     return [*blocks, {"kind": "h2", "text": "Casos de carga"},
-            {"kind": "table", "headers": ["Caso", "Tipo", "Factor del concreto (D)", "Factor del suelo sobre el talón",
-                                          "Factor del empuje (H)"], "rows": rows},
+            {"kind": "table", "headers": headers, "rows": rows},
             {"kind": "note", "text": "Servicio: estabilidad, presiones y momento de servicio del agrietamiento. Mayorados: "
                                      "resistencia de la pantalla y de la base."}]
+
+
+_INERTIA = {"out": "hacia afuera", "in": "hacia el relleno", "up": "kv hacia arriba", "down": "kv hacia abajo"}
+
+
+def _wall_seismic_thrust(wall: dict[str, Any]) -> list[Block]:
+    """El empuje sísmico de cada caso con sismo y relleno, sin factores (D-177)."""
+    seismic, given = wall.get("seismic_thrust"), wall.get("seismic")
+    if not seismic or given is None:
+        return []
+    coefficients = f"kh = {number(given['kh'], '–')}, kv = {number(given['kv'], '–')}"
+    if given.get("kh_construction") is not None:
+        coefficients += (f"; construcción: kh = {number(given['kh_construction'], '–')}, "
+                         f"kv = {number(given['kv_construction'], '–')}")
+    rows = [[own["case"], number(own["theta [deg]"], "°"), number(own["eta_s [deg]"], "°"),
+             f"{own['plano']} (talón {own['talon']})", number(own["Kae [-]"], "–"), number(own["Pae [kN]"], "kN"),
+             number(own["dPae H [kN]"], "kN"), number(own["dPae V [kN]"], "kN"), number(own["Kae pantalla [-]"], "–"),
+             number(own["dPae H pantalla [kN]"], "kN")] for own in seismic]
+    return [{"kind": "h2", "text": "Empuje sísmico sin factores, por franja de 1 m (D-177)"},
+            {"kind": "p", "text": f"Coeficientes sísmicos (dato del usuario): {coefficients}."},
+            {"kind": "table", "headers": ["Caso", "θ' (°)", "η_s (°)", "Plano", "Kae", "Pae (kN)", "ΔPae h (kN)",
+                                          "ΔPae v (kN)", "Kae pantalla", "ΔPae h pantalla (kN)"], "rows": rows},
+            {"kind": "note", "text": "θ' = atan[kh/(1 − kv)] con los signos del caso; el talón es largo si θv ≥ η_s. ΔPae = Pae "
+                                     "− Pa sobre el mismo plano, a 0.6 de su altura; positivo hacia afuera y hacia abajo."}]
 
 
 def _wall_geometry_figure(path: Path | None) -> list[Block]:

@@ -64,13 +64,36 @@ class RetainingSoil(BearingSoil):
     """El suelo del muro, todo declarado (D-173): lo común con las zapatas (BearingSoil: concreto, qa, contacto mínimo, μ
     y factores de seguridad) y lo propio del relleno: su peso unitario, su ángulo de fricción interna φ' (en grados), su
     cohesión c' (en kPa; obligatoria con Coulomb, que solo la admite nula) y la pasiva frente a la puntera
-    (passive_coefficient; sin él no cuenta) con el peso unitario del suelo del frente."""
+    (passive_coefficient; sin él no cuenta) con el peso unitario del suelo del frente. Los mínimos de cada situación son
+    datos (D-177; la NSR-10 los da en la tabla H.6.9-1): los de los casos con sismo (los FS con los nombres de las zapatas,
+    D-079, y la fracción de contacto), obligatorios si algún caso tiene sismo, y los FS de los casos de construcción sin
+    sismo, obligatorios si alguno lo es; los casos de construcción con sismo usan los sísmicos."""
 
     unit_weight_backfill: PositiveFloat
     friction_angle: float = Field(gt=0.0, lt=90.0)
     cohesion: NonNegativeFloat | None = None
     passive_coefficient: PositiveFloat | None = None
     unit_weight_front: PositiveFloat | None = None
+    sliding_safety_factor_seismic: PositiveFloat | None = None
+    overturning_safety_factor_seismic: PositiveFloat | None = None
+    min_contact_fraction_seismic: float | None = Field(default=None, gt=0, le=1)
+    sliding_safety_factor_construction: PositiveFloat | None = None
+    overturning_safety_factor_construction: PositiveFloat | None = None
+
+    def case_minimums(self, case: "WallCase") -> tuple[float, float, float]:
+        """(FS al deslizamiento, FS al volcamiento, fracción de contacto) mínimos del caso (D-177): los sísmicos si tiene
+        sismo; los de construcción si no tiene relleno ni sismo (con la fracción de contacto estática); si no, los
+        estáticos."""
+        if case.seismic is not None:
+            given = (self.sliding_safety_factor_seismic, self.overturning_safety_factor_seismic, self.min_contact_fraction_seismic)
+        elif not case.backfill:
+            given = (self.sliding_safety_factor_construction, self.overturning_safety_factor_construction,
+                     self.min_contact_fraction)
+        else:
+            return self.sliding_safety_factor, self.overturning_safety_factor, self.min_contact_fraction
+        sliding, overturning, contact = given
+        assert sliding is not None and overturning is not None and contact is not None
+        return sliding, overturning, contact
 
     @field_validator("unit_weight_backfill", "unit_weight_front")
     @classmethod
@@ -129,12 +152,31 @@ class ShearKey(_Input):
     cover: PositiveFloat
 
 
+class WallSeismic(_Input):
+    """Los coeficientes sísmicos del muro (D-177), magnitudes declaradas: kh y kv con el relleno y, para los casos de
+    construcción sin relleno, kh_construction y kv_construction."""
+
+    kh: NonNegativeFloat
+    kv: float = Field(ge=0.0, lt=1.0)
+    kh_construction: NonNegativeFloat | None = None
+    kv_construction: float | None = Field(default=None, ge=0.0, lt=1.0)
+
+
+class CaseSeismic(_Input):
+    """El sentido de las inercias de un caso con sismo (D-177): horizontal, hacia afuera del relleno (out, escenario 1)
+    o hacia el relleno (in, escenario 2); vertical, hacia arriba (up, factor 1 − kv) o hacia abajo (down, 1 + kv)."""
+
+    horizontal: Literal["out", "in"]
+    vertical: Literal["up", "down"]
+
+
 class WallCase(_Input):
     """Un caso de carga del muro (D-173, como D-057): kind distingue servicio (estabilidad y presiones) de mayorado
     (resistencia); cada caso declara los factores de su combinación: dead_factor multiplica el peso propio del concreto,
     fill_factor el peso del relleno sobre el talón y earth_factor el empuje del relleno. Con sobrecarga (D-176),
     surcharge_factor multiplica su empuje y surcharge_weight_factor su peso sobre el talón (los dos obligatorios con
-    sobrecarga y prohibidos sin ella)."""
+    sobrecarga y prohibidos sin ella). Con sismo (D-177), seismic da el sentido de las inercias y seismic_factor el factor
+    de E (el incremento ΔPae y las inercias); backfill = false es un caso de construcción, sin relleno ni empuje."""
 
     case: str = Field(min_length=1)
     kind: Literal["service", "factored"]
@@ -143,6 +185,15 @@ class WallCase(_Input):
     earth_factor: NonNegativeFloat
     surcharge_factor: NonNegativeFloat | None = None
     surcharge_weight_factor: NonNegativeFloat | None = None
+    seismic: CaseSeismic | None = None
+    seismic_factor: NonNegativeFloat | None = None
+    backfill: bool = True
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        if (self.seismic is None) != (self.seismic_factor is None):
+            raise ValueError(f"el caso '{self.case}' declara seismic y seismic_factor juntos (D-177)")
+        return self
 
 
 class RetainingWall(_Input):
@@ -169,6 +220,7 @@ class RetainingWall(_Input):
     base_cover: PositiveFloat
     earth_pressure: EarthPressure
     shear_key: ShearKey | None = None  # D-176
+    seismic: WallSeismic | None = None  # D-177
     stem: StemReinforcement
     base: BaseReinforcement
     cases: tuple[WallCase, ...] = Field(min_length=1)
@@ -191,6 +243,7 @@ class RetainingWall(_Input):
             raise ValueError(f"el muro '{self.id}' necesita puntera o talón (D-176)")
         self._check_stem()
         self._check_surcharge()
+        self._check_seismic()
         key = self.shear_key
         if key is not None:
             if key.position + key.width > self.base_width:
@@ -233,6 +286,29 @@ class RetainingWall(_Input):
             if self.surcharge is None and any(declared):
                 raise ValueError(f"el caso '{case.case}' del muro '{self.id}' declara factores de sobrecarga sin sobrecarga (D-176)")
 
+    def _check_seismic(self) -> None:
+        """Los casos con sismo necesitan los coeficientes del muro, y los de construcción con sismo, los suyos (D-177)."""
+        for case in self.cases:
+            if case.seismic is None:
+                continue
+            if self.seismic is None:
+                raise ValueError(f"el caso '{case.case}' del muro '{self.id}' tiene sismo: declare seismic (kh, kv) en el "
+                                 "muro (D-177)")
+            if not case.backfill and (self.seismic.kh_construction is None or self.seismic.kv_construction is None):
+                raise ValueError(f"el caso de construcción '{case.case}' del muro '{self.id}' necesita kh_construction y "
+                                 "kv_construction (D-177)")
+
+    def case_seismic(self, case: WallCase) -> tuple[float, float]:
+        """(kh, kv) del caso con su signo (D-177): kh > 0 hacia afuera del relleno y kv > 0 hacia arriba; los de
+        construcción sin relleno; (0, 0) sin sismo."""
+        if case.seismic is None or self.seismic is None:
+            return 0.0, 0.0
+        kh, kv = self.seismic.kh, self.seismic.kv
+        if not case.backfill:
+            assert self.seismic.kh_construction is not None and self.seismic.kv_construction is not None
+            kh, kv = self.seismic.kh_construction, self.seismic.kv_construction
+        return (kh if case.seismic.horizontal == "out" else -kh), (kv if case.seismic.vertical == "up" else -kv)
+
     @property
     def base_width(self) -> float:
         """Ancho de la base: puntera + pantalla + talón, en mm."""
@@ -249,5 +325,8 @@ class RetainingWall(_Input):
         return self.stem_front_batter or 0.0
 
     def case_surcharge(self, case: WallCase) -> tuple[float, float]:
-        """(factor del empuje, factor del peso) de la sobrecarga en el caso; (0, 0) sin sobrecarga (D-176)."""
+        """(factor del empuje, factor del peso) de la sobrecarga en el caso; (0, 0) sin sobrecarga (D-176) o sin relleno
+        (construcción, D-177)."""
+        if not case.backfill:
+            return 0.0, 0.0
         return (case.surcharge_factor or 0.0, case.surcharge_weight_factor or 0.0)

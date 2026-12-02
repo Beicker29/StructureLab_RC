@@ -58,7 +58,9 @@ _VALUE_UNITS = {"s": "mm", "db": "mm", "dagg": "mm", "bslab sin recortar": "mm",
                 "x resultante": "mm", "q puntera": "N/mm2", "q talon": "N/mm2", "Ms": "N*mm", "fs calculado": "MPa",
                 # D-176: la sobrecarga y el deslizamiento con llave de cortante.
                 "W sobrecarga": "N", "Pv sobrecarga": "N", "mu' P delante de la llave": "N", "mu P detras de la llave": "N",
-                "H hasta el fondo de la llave": "N"}
+                "H hasta el fondo de la llave": "N",
+                # D-177: el incremento sísmico del empuje y las inercias.
+                "dPae H": "N", "dPae V": "N", "inercia H": "N", "inercia V": "N"}
 # Valores con número: "esquina 3 v" (esfuerzo de punzonamiento en la esquina 3) y sus coordenadas (D-083).
 _CORNER_UNITS = {"x": "mm", "y": "mm", "v": "MPa"}
 
@@ -390,7 +392,9 @@ def envelope_data(envelope: Envelope) -> dict[str, Any]:
 
 # id del muro → empuje de la estabilidad, empuje sobre la cara de la pantalla, diagramas de la pantalla, la puntera y el
 # talón y presiones de cada caso (D-175)
-WallAnalysis = tuple[Thrust, Thrust, list[Envelope], list[CasePressures]]
+# El empuje de la estabilidad y el de la pantalla, los diagramas, las presiones por caso y, con sismo (D-177), el empuje
+# de cada caso sísmico con relleno: (caso, el de la estabilidad, el de la pantalla).
+WallAnalysis = tuple[Thrust, Thrust, list[Envelope], list[CasePressures], list[tuple[str, Thrust, Thrust]]]
 WallAnalyses = dict[str, WallAnalysis]
 
 
@@ -437,6 +441,21 @@ def _thrust_data(thrust: Thrust) -> dict[str, Any]:
             "W suelo [kN]": significant(kN(thrust.soil_weight * per_m)), "invalida": thrust.blocked}
 
 
+def _seismic_thrust_data(case: str, stability: Thrust, stem: Thrust) -> dict[str, Any]:
+    """El empuje sísmico de un caso sin factores por franja de 1 m (D-177): kh y kv con su signo, θ', η_s, el plano de la
+    estabilidad, Kae, Pae y el incremento ΔPae con su punto; en la pantalla, Kae y el incremento horizontal."""
+    own, face = stability.seismic, stem.seismic
+    assert own is not None and face is not None
+    per_m = _WALL_STRIP
+    h, v, (x, z) = own.increment
+    return {"case": case, "kh [-]": own.kh, "kv [-]": own.kv, "theta [deg]": significant(math.degrees(own.theta)),
+            "eta_s [deg]": significant(math.degrees(own.eta)), "plano": stability.plane.name, "talon": stability.plane.heel,
+            "Kae [-]": significant(own.coefficient), "Pae [kN]": significant(kN(own.force * per_m)),
+            "dPae H [kN]": significant(kN(h * per_m)), "dPae V [kN]": significant(kN(v * per_m)), "x [mm]": significant(x),
+            "y [mm]": significant(z), "Kae pantalla [-]": significant(face.coefficient),
+            "dPae H pantalla [kN]": significant(kN(face.increment[0] * per_m)), "invalida": stability.blocked or stem.blocked}
+
+
 def _outline_data(wall: RetainingWall) -> dict[str, Any]:
     """El corte del muro para las figuras (D-176): el contorno del concreto (la base con la llave, la pantalla), C (la
     corona de la cara en contacto con el relleno), B (la superficie sobre el extremo del talón) y la llave."""
@@ -477,15 +496,18 @@ def retaining_wall_data(wall: RetainingWall, checks: list[Check],
         **({"backfill": {"slope [deg]": significant(math.degrees(wall.backfill_slope)),
                          "surcharge [kPa]": None if wall.surcharge is None else significant(wall.surcharge * 1e3)}}
            if wall.backfill_slope or wall.surcharge is not None else {}),
+        **({"seismic": wall.seismic.model_dump(exclude_none=True)} if wall.seismic is not None else {}),  # D-177
         "reinforcement": {"stem": wall.stem.model_dump(exclude_none=True), "base": wall.base.model_dump(exclude_none=True),
                           **({"shear_key": wall.shear_key.model_dump()} if wall.shear_key is not None else {})},
-        "cases": [case.model_dump(exclude_none=True) for case in wall.cases],
+        "cases": [case.model_dump(exclude_defaults=True) for case in wall.cases],  # sin backfill = true (D-177)
         # Como en las zapatas, cada verificación lleva su caso (None si vale para todo el muro).
         "checks": [{**check_data(check), "case": check.case} for check in checks],
     }
     if analysis is not None:
-        stability, stem, diagrams, pressures = analysis
+        stability, stem, diagrams, pressures, seismic = analysis
         data["thrust"] = {"estabilidad": _thrust_data(stability), "pantalla": _thrust_data(stem)}
+        if seismic:  # D-177
+            data["seismic_thrust"] = [_seismic_thrust_data(*own) for own in seismic]
         if diagrams:
             data["diagrams"] = [envelope_data(envelope) for envelope in diagrams]
         data["case_pressures"] = [_case_pressures_data(own) for own in pressures]
@@ -502,7 +524,16 @@ def _retaining_soil_data(soil: RetainingSoil) -> dict[str, Any]:
             "gamma concreto [kN/m3]": significant(soil.unit_weight_concrete / N_MM3_PER_KN_M3),
             "qa [kPa]": significant(soil.allowable_pressure / MPA_PER_KPA), "contacto minimo [-]": soil.min_contact_fraction,
             "mu [-]": soil.friction_coefficient, "FS deslizamiento [-]": soil.sliding_safety_factor,
-            "FS volcamiento [-]": soil.overturning_safety_factor}
+            "FS volcamiento [-]": soil.overturning_safety_factor,
+            # D-177: los de los casos con sismo y los de construcción, solo si se declaran.
+            **({"FS deslizamiento sismo [-]": soil.sliding_safety_factor_seismic,
+                "FS volcamiento sismo [-]": soil.overturning_safety_factor_seismic,
+                "contacto minimo sismo [-]": soil.min_contact_fraction_seismic,
+                "factor qa sismo [-]": soil.seismic_bearing_factor}
+               if soil.sliding_safety_factor_seismic is not None else {}),
+            **({"FS deslizamiento construccion [-]": soil.sliding_safety_factor_construction,
+                "FS volcamiento construccion [-]": soil.overturning_safety_factor_construction}
+               if soil.sliding_safety_factor_construction is not None else {})}
 
 
 def build_results(project: Project | None, checks: tuple[Check, ...], version: str,

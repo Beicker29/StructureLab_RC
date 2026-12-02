@@ -106,7 +106,7 @@ def wall_runs(basis: Basis, wall: RetainingWall, soil: RetainingSoil) -> list[Ba
     for group, bars, key, x, legs, moment, slope in (
             # Sin puntera (D-176), el gancho del pie de las verticales del relleno va hacia el talón.
             (STEM_BACK, stem.back, "back", back_face - stem_cover - db["back"] / 2, (-1.0 if wall.toe > 0 else 1.0, -1.0),
-             stem_moment(wall, stem_thrust(wall, soil)), back_slope),
+             stem_moment(wall, soil, stem_thrust(wall, soil)), back_slope),
             (STEM_FRONT, stem.front, "front", front_face + stem_cover + db["front"] / 2, (1.0, 1.0), None, front_slope)):
         hooks = (bar_hook(basis, db[key], bars.end), bar_hook(basis, db[key], crown_end))
         place = Placement("vertical", along(bars, db[key], stem_cover), x, (foot, crown), legs, slope=slope)

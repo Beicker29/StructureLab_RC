@@ -19,6 +19,11 @@ Coeficientes de empuje de un relleno granular (c' = 0), de B. M. Das, *Principle
 - El empuje con sobrecarga uniforme (ec. 12.27 y 12.28): Pa = ½·K·γ_eq·H² con γ_eq = γ + [sen β/sen(β + α)]·2q'/H, donde
   q' es la sobrecarga por área del talud; con q por área horizontal, q' = q·cos α (D-176). Sin sobrecarga, ½·K·γ·H².
 
+Sismo pseudoestático (Das 2016, §12.8; D-177): el problema estático rotado θ' = atan[kh/(1 − kv)] (ec. 12.44), con kh > 0
+hacia afuera del relleno y kv > 0 hacia arriba. Seed y Whitman (ec. 12.45): Kae = K(β − θ', α + θ')·sen²β'/(cos θ'·sen²β),
+con K el coeficiente de la teoría en el marco rotado; con Coulomb es Mononobe–Okabe (ec. 12.43), y con Chu, el Rankine
+rotado. Pae = ½·γ·H²·(1 − kv)·Kae.
+
 Las funciones no revisan su rango de validez (α ≤ φ', c' = 0): eso lo decide quien las llama.
 """
 
@@ -55,6 +60,23 @@ def coulomb_active_coefficient(beta: float, phi: float, delta: float, alpha: flo
     normal y el relleno granular inclinado α."""
     root = math.sqrt(math.sin(phi + delta) * math.sin(phi - alpha) / (math.sin(beta - delta) * math.sin(alpha + beta)))
     return math.sin(beta + phi) ** 2 / (math.sin(beta) ** 2 * math.sin(beta - delta) * (1 + root) ** 2)
+
+
+def seismic_inclination(kh: float, kv: float) -> float:
+    """θ' (Das 2016, ec. 12.44): la inclinación de la gravedad efectiva, con kh y kv con su signo."""
+    return math.atan(kh / (1 - kv))
+
+
+def seed_whitman_factor(beta: float, theta: float) -> float:
+    """El factor de Seed y Whitman (Das 2016, ec. 12.45), sen²(β − θ')/(cos θ'·sen²β): pasa el coeficiente del marco
+    rotado θ' al real."""
+    return math.sin(beta - theta) ** 2 / (math.cos(theta) * math.sin(beta) ** 2)
+
+
+def mononobe_okabe_coefficient(beta: float, phi: float, delta: float, alpha: float, theta: float) -> float:
+    """Kae de Mononobe–Okabe (Das 2016, ec. 12.43): el Ka de Coulomb en el marco rotado θ' (β − θ', α + θ') por el factor
+    de Seed y Whitman (ec. 12.45)."""
+    return coulomb_active_coefficient(beta - theta, phi, delta, alpha + theta) * seed_whitman_factor(beta, theta)
 
 
 def jaky_at_rest_coefficient(phi: float) -> float:

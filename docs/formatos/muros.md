@@ -101,8 +101,13 @@ n = Es/Ec con Ec = 4700√f'c) y fs = 2/3·fy, los dos permitidos (D-174); sin c
 | --- | --- |
 | Presión admisible del suelo | q_max (Bellos y Bakas, sin tracción) ≤ qa |
 | Contacto con el suelo | Fracción de la base en contacto ≥ `min_contact_fraction` |
-| Deslizamiento | FS·P_h ≤ μ·N + Pp (la pasiva solo si se declara) |
-| Volcamiento | FS·Mo ≤ Mr, alrededor del borde de la puntera (sin pasiva) |
+| Deslizamiento | FS·P_h ≤ μ·N + Pp (la pasiva solo si se declara); con sismo, en el sentido de la resultante horizontal (hacia el relleno, sin la pasiva ni la llave, D-177) |
+| Volcamiento | FS·Mo ≤ Mr, alrededor del borde de la puntera (sin pasiva); con las inercias hacia el relleno, alrededor del extremo del talón (D-177) |
+
+Cada situación usa sus mínimos declarados (D-177): los casos con sismo, `sliding_safety_factor_seismic`,
+`overturning_safety_factor_seismic`, `min_contact_fraction_seismic` y qa·`seismic_bearing_factor`; los de construcción
+sin sismo, `sliding_safety_factor_construction` y `overturning_safety_factor_construction`. Con la NSR-10, la pasiva no
+debe declararse (H.6.7(b)) y kh y kv deben cumplir H.5.2.5: los garantiza el analista; la aplicación no los verifica.
 
 ### Pantalla (casos mayorados, por franja de 1 m)
 
@@ -120,6 +125,7 @@ pantalla y H la altura del relleno sobre la base; la carga axial se desprecia.
 | Dimensiones de la sección por cortante (Vu ≤ φ(Vc + 0.66√f'c·bw·d)) | 22.5.1.2 | C.11.4.7.9 |
 | Refuerzo horizontal: la mitad de la cuantía en cada cara | 24.4.3.2 (0.0018), separación 24.4.3.3 | C.14.3.3 (0.0020 o 0.0025), separación C.14.3.5 |
 | Verticales de la cara exterior: la mitad de la retracción | 24.4.3.2, separación 24.4.3.3 | C.7.12.2.1, separación C.7.12.2.2 |
+| Flexión y cortante de la cara exterior (M < 0 con sismo, D-177): las verticales de `stem.front` en tracción | las de la flexión y el cortante de la pantalla | las de la flexión y el cortante de la pantalla |
 
 ### Base (casos mayorados, por franja de 1 m)
 
@@ -167,6 +173,9 @@ conservan sus nombres (`allowable_pressure_kPa`).
 | `min_contact_fraction` | - | Fracción mínima de la base en contacto (1: la resultante en el tercio medio). |
 | `sliding_safety_factor` | - | Factor de seguridad mínimo al deslizamiento. |
 | `overturning_safety_factor` | - | Factor de seguridad mínimo al volcamiento. |
+| `sliding_safety_factor_seismic`, `overturning_safety_factor_seismic`, `min_contact_fraction_seismic` | - | Los mínimos de los casos con sismo, también los de construcción con sismo (los FS con los nombres de las zapatas, D-079). Obligatorios si algún caso tiene sismo (D-177). La NSR-10 da 1.05, 2.00 y e/B ≤ 1/4 (0.75) en el seudoestático (tabla H.6.9-1). |
+| `sliding_safety_factor_construction`, `overturning_safety_factor_construction` | - | Los FS de los casos de construcción sin sismo (con la fracción de contacto estática). Obligatorios si alguno existe (D-177). La NSR-10 da 1.60 y 3.00 (tabla H.6.9-1). |
+| `seismic_bearing_factor` | - | Opcional (≥ 1, 1 por omisión): multiplica qa en los casos con sismo (D-079). |
 
 ### Muro (`retaining_walls[]`)
 
@@ -199,7 +208,8 @@ conservan sus nombres (`allowable_pressure_kPa`).
 | `base.top` | barras | Transversales superiores (flexión del talón). |
 | `base.bottom` | barras | Transversales inferiores (flexión de la puntera). |
 | `base.longitudinal` | barras | Paralelas al muro en cada cara. |
-| `cases[]` | lista | Casos de carga: `case`, `kind` (`service` o `factored`) y los factores de su combinación (D-173): `dead_factor` (peso del concreto), `fill_factor` (peso del relleno sobre el talón) y `earth_factor` (empuje); con sobrecarga, `surcharge_factor` (su empuje) y `surcharge_weight_factor` (su peso sobre el talón), D-176. |
+| `seismic` | objeto | Opcional (D-177): `kh` y `kv` (magnitudes, del sismo con el relleno) y, para los casos de construcción, `kh_construction` y `kv_construction`. Datos declarados; la aplicación no los deriva ni los reduce. |
+| `cases[]` | lista | Casos de carga: `case`, `kind` (`service` o `factored`) y los factores de su combinación (D-173): `dead_factor` (peso del concreto), `fill_factor` (peso del relleno sobre el talón) y `earth_factor` (empuje); con sobrecarga, `surcharge_factor` (su empuje) y `surcharge_weight_factor` (su peso sobre el talón), D-176. Con sismo (D-177): `seismic` (`horizontal`: `out` hacia afuera, escenario 1, o `in` hacia el relleno, escenario 2; `vertical`: `up` o `down`), `seismic_factor` (el factor de E: ΔPae y las inercias; los dos juntos) y `backfill` (`false`: caso de construcción, sin relleno ni empuje, con `kh_construction` y `kv_construction`). |
 
 Cada grupo de barras es `{"designation", "spacing" (mm), "end"}`, como en las zapatas.
 
@@ -228,6 +238,40 @@ Cada grupo de barras es `{"designation", "spacing" (mm), "end"}`, como en las za
 - **Talud con talón corto:** Chu sobre AC equivale a Rankine sobre AB más el suelo sobre el talón en N, H, la línea de la
   resultante y las presiones; Mr y Mo por separado (y el FS al volcamiento) dependen de la ruta. Se usa la de D-173.
 
+### Sismo pseudoestático (D-177)
+
+- **Principio:** el problema estático rotado θ' = atan[kh/(1 − kv)] (Das 2016, §12.8, ec. 12.44), con kh > 0 hacia afuera
+  del relleno y kv > 0 hacia arriba; el mismo par actúa en el relleno y en todo lo que se mueve con el muro, en fase.
+- **Plano:** el talón se clasifica con η_s = η(α + θ', φ') − θ' (con θ' < 0, η_s > η: un talón largo puede volverse corto).
+- **Kae**, con el factor de Seed y Whitman sen²β'/(cos θ'·sen²β) (ec. 12.45):
+
+  | Teoría y talón | Plano | Kae |
+  | --- | --- | --- |
+  | Rankine, talón largo o sin talón; Coulomb, talón largo | AB | Chu con talud α + θ' y plano θ', inclinado β'_a rotado |
+  | Rankine, talón corto | AC | Chu con talud α + θ' y plano θ_v + θ' |
+  | Coulomb, talón corto | AC | Mononobe–Okabe (ec. 12.43) con δ = φ' (como la estática, decisión 9) |
+  | Coulomb, sin talón | cara | Mononobe–Okabe con el δ' declarado |
+  | Pantalla | vertical por el pie de su cara | Chu rotado (Rankine) o Mononobe–Okabe con δ' (Coulomb) |
+
+  Pae = ½·γ·H²·(1 − kv)·Kae, y la sobrecarga con Kae y (1 − kv). Ko, K declarado y |α + θ'| > φ' quedan BLOCKED.
+- **Distribución:** Pa (factor de H) triangular a H/3; ΔPae = Pae − Pa (vectorial, sobre el mismo plano, factor de E)
+  lineal con la resultante a 0.6·H (la presión arriba es 4 veces la de abajo); el de la sobrecarga, uniforme. En la
+  pantalla, la presión neta negativa se toma como cero.
+- **Inercias:** kh·W horizontal y −kv·W vertical, por `seismic_factor`, en el centroide de lo que entra como peso: el
+  concreto de la pantalla, la base y la llave, y el suelo y la sobrecarga del lado del muro (el del lado del relleno ya
+  está en Pae). En la pantalla, la inercia de la pantalla por encima de cada sección. En la base, los pesos con
+  (factor − kv·E) y ΔPv repartido como su presión a lo largo de AC o puntual en AB.
+- **Pantalla:** con casos sísmicos la flexión y el cortante se revisan en cada décimo de la altura del relleno; donde el
+  momento se invierte, con las verticales de la cara exterior.
+- **Construcción** (`backfill: false`): sin relleno, sin empuje y sin sobrecarga; solo las inercias.
+- **Casos recomendados** (los declara el usuario; la aplicación no genera combinaciones): la estática; el escenario 1 con
+  kv arriba y abajo (p. ej. 1.2D + 1.6H + 1.0E); el escenario 2 con kv arriba y abajo, sin sobrecarga (`surcharge_factor` y
+  `surcharge_weight_factor` en 0) y H con 0.9 por ser permanente y contrarrestar (ACI 5.3.8, NSR-10 C.9.2.7; p. ej. 0.9D +
+  0.9H + 1.0E); y la construcción en los cuatro sentidos. Los de servicio, con todos los factores en 1.0.
+- **Rankine en el escenario 2:** el Ka de Chu con el talud rotado α + θ' = θ' no depende del signo de θ' (el de Rankine
+  es par en el talud), así que sobre AB el componente horizontal no se reduce y solo se invierte el vertical; la reducción
+  aparece con Coulomb (Mononobe–Okabe) o cuando el talón pasa a corto (AC).
+
 La validación revisa que las barras estén en el catálogo, que su separación deje espacio libre y que el refuerzo de las
 dos caras y los recubrimientos quepan en el espesor de la pantalla y en el de la base.
 
@@ -243,8 +287,10 @@ dos caras y los recubrimientos quepan en el espesor de la pantalla y en el de la
 | `backfill` | Solo si se declaran (D-176): `slope [deg]` y `surcharge [kPa]`. |
 | `earth_pressure` | La teoría declarada: `state`, `method`, `coefficient`, `ocr` y `wall_friction_angle [deg]`. |
 | `thrust.estabilidad`, `thrust.pantalla` | El empuje sin factores: `plano` (cara, AC o AB), `talon` (sin talón, corto o largo), `K [-]`, `Pa [kN]`, `Ph [kN]`, `Pv [kN]`, su punto `x [mm]` e `y [mm]` (desde el borde de la puntera y la cara inferior de la base), `altura del plano [mm]`, `delta [deg]`, `eta [deg]`, `theta_v [deg]`, `W suelo [kN]` y `invalida` (el motivo si la fórmula no vale). |
+| `seismic_thrust` | Con casos sísmicos con relleno (D-177), uno por caso: `case`, `kh [-]` y `kv [-]` con su signo, `theta [deg]`, `eta_s [deg]`, `plano` y `talon` de la estabilidad, `Kae [-]`, `Pae [kN]`, `dPae H [kN]` y `dPae V [kN]` con su punto `x [mm]` e `y [mm]`, y en la pantalla `Kae pantalla [-]` y `dPae H pantalla [kN]`, sin factores. |
+| `seismic` | Los coeficientes declarados del muro, si los tiene (D-177). |
 | `reinforcement` | El refuerzo declarado de la pantalla y de la base. |
-| `cases` | Los casos con sus factores. |
+| `cases` | Los casos con sus factores (sin los campos que valen lo de omisión). |
 | `checks` | Las verificaciones, cada una con su `case` (None si vale para todo el muro). |
 | `case_pressures` | Las presiones de cada caso, de servicio y mayorado, con sus factores (D-175, D-176): `plane` (el plano de la estabilidad, AB o AC según el talón: `name`, `heel`, `foot [mm]` y `top [mm]`, la intensidad del empuje del relleno al pie `p soil [kPa]` y la de la sobrecarga `p surcharge [kPa]`, por altura vertical, y su ángulo con la horizontal `angle [deg]`), `soil_polygon [mm]` (el suelo que cuenta como peso), `sliver_polygon [mm]` (la cuña de concreto del talón que se descuenta como suelo), `weights` (las cargas de peso del suelo y de la sobrecarga sobre la base, `x [mm]` y `w [kPa]` en sus quiebres), `concrete` (el peso propio como presión: `stem [kPa]` y `base [kPa]`), `soil` (`q puntera [kPa]`, `q talon [kPa]` y el tramo en contacto `contact [mm]`; null sin equilibrio), `resultant` (`x [mm]` y `N [kN]`) y `forces` (la resultante de cada presión: `name`, `Fx [kN]` y `Fz [kN]`, con x hacia el talón y z hacia arriba, y su punto `x [mm]`, `z [mm]`): el empuje del relleno y el de la sobrecarga en su plano, los pesos de la pantalla, de la base (con la llave), del suelo y de la sobrecarga, y la reacción del suelo N; las verticales suman cero. |
 | `diagrams` | Los diagramas envolventes de los casos mayorados (D-175), como los de las zapatas combinadas ([zapatas.md](zapatas.md)): la pantalla, la puntera y el talón, cada uno con `title`, `positions [mm]`, `M max [kN-m]`, `M min [kN-m]`, `V max [kN]`, `V min [kN]`, `marks`, `extremes` y `sections` (las secciones críticas con su máximo, su mínimo y su caso). Solo si todos los casos mayorados tienen equilibrio con el suelo. |

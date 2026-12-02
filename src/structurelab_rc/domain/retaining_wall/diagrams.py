@@ -17,7 +17,7 @@ from structurelab_rc.domain.envelope import Envelope, Section, envelope, fixed
 from structurelab_rc.domain.retaining_wall.base import case_pressure, heel_section, toe_section, toe_shear_section
 from structurelab_rc.domain.retaining_wall.slab import STRIP
 from structurelab_rc.domain.retaining_wall.stem import stem_section
-from structurelab_rc.domain.retaining_wall.thrust import stability_thrust, stem_thrust
+from structurelab_rc.domain.retaining_wall.thrust import case_thrust, stability_thrust, stem_thrust
 from structurelab_rc.mechanics.materials import NoEquilibrium
 from structurelab_rc.model.retaining_wall import RetainingSoil, RetainingWall
 
@@ -44,8 +44,8 @@ def wall_diagrams(basis: Basis, wall: RetainingWall, soil: RetainingSoil) -> lis
     count = len(cases)
     union: list[Section] = [(fixed(0.0, count), "union con la base")]
     heights = _points(0.0, wall.stem_height)
-    stem = [[_sample(z, stem_section(face_thrust, (case.earth_factor, wall.case_surcharge(case)[0]), z)) for z in heights]
-            for case in cases]
+    stem = [[_sample(z, stem_section(wall, soil, own, z)) for z in heights]
+            for own in ((case, case_thrust(wall, soil, case, face_thrust)) for case in cases)]
     diagrams = [envelope(STEM, stem, names, ([(0.0, "union con la base")], [(0, len(heights) - 1)], True), union)]
     if wall.toe > 0:
         at_d = toe_shear_section(basis, wall)

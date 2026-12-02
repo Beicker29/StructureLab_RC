@@ -5,7 +5,7 @@ Copia de los ejemplos de la carpeta de arriba que leen las pruebas, las huellas 
 un cambio de cálculo o de formato registrado en `docs/decisions.md`, con su huella actualizada.
 
 Cada fase del muro que cambia el resultado o la memoria cambia esta huella; el cambio queda registrado en su decisión
-(D-173, D-175, D-176). Para correrla:
+(D-173, D-175, D-176, D-177). Para correrla:
 
 ```console
 structurelab-rc run examples/aci_318_25/muros/voladizo/pruebas

@@ -1,0 +1,313 @@
+{
+  "description": "Muro de contención en voladizo con sismo pseudoestático (D-177): el muro del ejemplo 2 del manual ACI MNL-17(21) con kh = 0.20 y kv = 0.10 declarados (construcción: 0.10 y 0.05) y las nueve situaciones de servicio y mayoradas: estática, escenarios 1 y 2 con kv arriba y abajo, y construcción sin relleno en los cuatro sentidos. Unidades: mm, MPa, kPa y kN/m3; ángulos en grados.",
+  "profile": "aci-318-25",
+  "seismic": {
+    "level": "special",
+    "justification": "Nivel declarado por el ingeniero para este ejemplo; kh y kv del muro son datos declarados (D-177)."
+  },
+  "concrete": {
+    "fc": 31.03,
+    "type": "normalweight",
+    "unit_weight_kNm3": 23.56
+  },
+  "reinforcement_steel": {
+    "fy": 413.7,
+    "fyt": 413.7,
+    "coating": "uncoated"
+  },
+  "retaining_soil": {
+    "unit_weight_backfill": 17.28,
+    "friction_angle": 35.0,
+    "friction_coefficient": 0.5,
+    "allowable_pressure_kPa": 143.64,
+    "min_contact_fraction": 1.0,
+    "sliding_safety_factor": 1.5,
+    "overturning_safety_factor": 2.0,
+    "sliding_safety_factor_seismic": 1.05,
+    "overturning_safety_factor_seismic": 2.0,
+    "min_contact_fraction_seismic": 0.75,
+    "seismic_bearing_factor": 1.33
+  },
+  "retaining_walls": [
+    {
+      "id": "M1",
+      "quantity": 1,
+      "length": 10000.0,
+      "stem_height": 4876.8,
+      "stem_thickness": 381.0,
+      "toe": 762.0,
+      "heel": 1676.4,
+      "base_thickness": 609.6,
+      "backfill_height": 4876.8,
+      "stem_cover": 50.8,
+      "base_cover": 76.2,
+      "earth_pressure": {
+        "state": "active",
+        "method": "rankine"
+      },
+      "stem": {
+        "back": {
+          "designation": "#7",
+          "spacing": 228.6,
+          "end": "hook90"
+        },
+        "front": {
+          "designation": "#5",
+          "spacing": 450.0,
+          "end": "straight"
+        },
+        "horizontal": {
+          "designation": "#5",
+          "spacing": 450.0,
+          "end": "straight"
+        },
+        "crown_end": "hook180"
+      },
+      "base": {
+        "top": {
+          "designation": "#7",
+          "spacing": 114.3,
+          "end": "straight"
+        },
+        "bottom": {
+          "designation": "#7",
+          "spacing": 228.6,
+          "end": "straight"
+        },
+        "longitudinal": {
+          "designation": "#7",
+          "spacing": 355.6,
+          "end": "straight"
+        }
+      },
+      "cases": [
+        {
+          "case": "D+H",
+          "kind": "service",
+          "dead_factor": 1.0,
+          "fill_factor": 1.0,
+          "earth_factor": 1.0
+        },
+        {
+          "case": "D+H+E escenario 1, kv arriba",
+          "kind": "service",
+          "dead_factor": 1.0,
+          "fill_factor": 1.0,
+          "earth_factor": 1.0,
+          "seismic": {
+            "horizontal": "out",
+            "vertical": "up"
+          },
+          "seismic_factor": 1.0
+        },
+        {
+          "case": "D+H+E escenario 1, kv abajo",
+          "kind": "service",
+          "dead_factor": 1.0,
+          "fill_factor": 1.0,
+          "earth_factor": 1.0,
+          "seismic": {
+            "horizontal": "out",
+            "vertical": "down"
+          },
+          "seismic_factor": 1.0
+        },
+        {
+          "case": "D+H+E escenario 2, kv arriba",
+          "kind": "service",
+          "dead_factor": 1.0,
+          "fill_factor": 1.0,
+          "earth_factor": 1.0,
+          "seismic": {
+            "horizontal": "in",
+            "vertical": "up"
+          },
+          "seismic_factor": 1.0
+        },
+        {
+          "case": "D+H+E escenario 2, kv abajo",
+          "kind": "service",
+          "dead_factor": 1.0,
+          "fill_factor": 1.0,
+          "earth_factor": 1.0,
+          "seismic": {
+            "horizontal": "in",
+            "vertical": "down"
+          },
+          "seismic_factor": 1.0
+        },
+        {
+          "case": "D+E construccion, afuera, kv arriba",
+          "kind": "service",
+          "dead_factor": 1.0,
+          "fill_factor": 1.0,
+          "earth_factor": 1.0,
+          "seismic": {
+            "horizontal": "out",
+            "vertical": "up"
+          },
+          "seismic_factor": 1.0,
+          "backfill": false
+        },
+        {
+          "case": "D+E construccion, afuera, kv abajo",
+          "kind": "service",
+          "dead_factor": 1.0,
+          "fill_factor": 1.0,
+          "earth_factor": 1.0,
+          "seismic": {
+            "horizontal": "out",
+            "vertical": "down"
+          },
+          "seismic_factor": 1.0,
+          "backfill": false
+        },
+        {
+          "case": "D+E construccion, hacia el relleno, kv arriba",
+          "kind": "service",
+          "dead_factor": 1.0,
+          "fill_factor": 1.0,
+          "earth_factor": 1.0,
+          "seismic": {
+            "horizontal": "in",
+            "vertical": "up"
+          },
+          "seismic_factor": 1.0,
+          "backfill": false
+        },
+        {
+          "case": "D+E construccion, hacia el relleno, kv abajo",
+          "kind": "service",
+          "dead_factor": 1.0,
+          "fill_factor": 1.0,
+          "earth_factor": 1.0,
+          "seismic": {
+            "horizontal": "in",
+            "vertical": "down"
+          },
+          "seismic_factor": 1.0,
+          "backfill": false
+        },
+        {
+          "case": "1.2D+1.6H",
+          "kind": "factored",
+          "dead_factor": 1.2,
+          "fill_factor": 1.6,
+          "earth_factor": 1.6
+        },
+        {
+          "case": "1.2D+1.6H+1.0E escenario 1, kv arriba",
+          "kind": "factored",
+          "dead_factor": 1.2,
+          "fill_factor": 1.6,
+          "earth_factor": 1.6,
+          "seismic": {
+            "horizontal": "out",
+            "vertical": "up"
+          },
+          "seismic_factor": 1.0
+        },
+        {
+          "case": "1.2D+1.6H+1.0E escenario 1, kv abajo",
+          "kind": "factored",
+          "dead_factor": 1.2,
+          "fill_factor": 1.6,
+          "earth_factor": 1.6,
+          "seismic": {
+            "horizontal": "out",
+            "vertical": "down"
+          },
+          "seismic_factor": 1.0
+        },
+        {
+          "case": "0.9D+0.9H+1.0E escenario 2, kv arriba",
+          "kind": "factored",
+          "dead_factor": 0.9,
+          "fill_factor": 0.9,
+          "earth_factor": 0.9,
+          "seismic": {
+            "horizontal": "in",
+            "vertical": "up"
+          },
+          "seismic_factor": 1.0
+        },
+        {
+          "case": "0.9D+0.9H+1.0E escenario 2, kv abajo",
+          "kind": "factored",
+          "dead_factor": 0.9,
+          "fill_factor": 0.9,
+          "earth_factor": 0.9,
+          "seismic": {
+            "horizontal": "in",
+            "vertical": "down"
+          },
+          "seismic_factor": 1.0
+        },
+        {
+          "case": "0.9D+1.0E construccion, afuera, kv arriba",
+          "kind": "factored",
+          "dead_factor": 0.9,
+          "fill_factor": 0.9,
+          "earth_factor": 0.9,
+          "seismic": {
+            "horizontal": "out",
+            "vertical": "up"
+          },
+          "seismic_factor": 1.0,
+          "backfill": false
+        },
+        {
+          "case": "1.2D+1.0E construccion, afuera, kv abajo",
+          "kind": "factored",
+          "dead_factor": 1.2,
+          "fill_factor": 1.2,
+          "earth_factor": 1.2,
+          "seismic": {
+            "horizontal": "out",
+            "vertical": "down"
+          },
+          "seismic_factor": 1.0,
+          "backfill": false
+        },
+        {
+          "case": "0.9D+1.0E construccion, hacia el relleno, kv arriba",
+          "kind": "factored",
+          "dead_factor": 0.9,
+          "fill_factor": 0.9,
+          "earth_factor": 0.9,
+          "seismic": {
+            "horizontal": "in",
+            "vertical": "up"
+          },
+          "seismic_factor": 1.0,
+          "backfill": false
+        },
+        {
+          "case": "1.2D+1.0E construccion, hacia el relleno, kv abajo",
+          "kind": "factored",
+          "dead_factor": 1.2,
+          "fill_factor": 1.2,
+          "earth_factor": 1.2,
+          "seismic": {
+            "horizontal": "in",
+            "vertical": "down"
+          },
+          "seismic_factor": 1.0,
+          "backfill": false
+        }
+      ],
+      "seismic": {
+        "kh": 0.2,
+        "kv": 0.1,
+        "kh_construction": 0.1,
+        "kv_construction": 0.05
+      }
+    }
+  ],
+  "detailing": {
+    "stock_length_mm": 12000
+  },
+  "drawing": {
+    "scale": 50
+  }
+}

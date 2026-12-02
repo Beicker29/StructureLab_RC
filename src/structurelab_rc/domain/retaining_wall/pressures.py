@@ -21,10 +21,10 @@ from dataclasses import dataclass
 
 from structurelab_rc.domain.retaining_wall.base import case_pressure
 from structurelab_rc.domain.retaining_wall.section import Linear, Polygon, columns, scaled, wall_section, weight
-from structurelab_rc.domain.retaining_wall.stability import wall_resultant
-from structurelab_rc.domain.retaining_wall.thrust import VERTICAL, Thrust, stability_thrust
+from structurelab_rc.domain.retaining_wall.stability import wall_forces, wall_resultant
+from structurelab_rc.domain.retaining_wall.thrust import VERTICAL, Thrust, case_thrust, stability_thrust
 from structurelab_rc.mechanics.materials import NoEquilibrium
-from structurelab_rc.mechanics.polygon import Point, area_centroid
+from structurelab_rc.mechanics.polygon import Point
 from structurelab_rc.model.retaining_wall import RetainingSoil, RetainingWall, WallCase
 
 Force = tuple[str, float, float, float, float]  # nombre, Fx, Fz (N/mm, x hacia el talón, z hacia arriba) y su punto x, z (mm)
@@ -92,10 +92,9 @@ def _weights(wall: RetainingWall, soil: RetainingSoil, case: WallCase, thrust: T
     if over and width > cx:
         loads.append((cx, width, over, over))
     dead = soil.unit_weight_concrete * case.dead_factor
-    stem, stem_x = weight(section.stem(), dead)
-    base, base_x = weight(section.base(), dead)
-    key, key_x = weight(section.shear_key(), dead)
-    _, _, stem_z = area_centroid(section.stem())
+    stem, stem_x, stem_z = weight(section.stem(), dead)
+    base, base_x, _ = weight(section.base(), dead)
+    key, key_x, _ = weight(section.shear_key(), dead)
     forces: list[Force] = [("peso de la pantalla", 0.0, -stem, stem_x, stem_z),
                            ("peso de la base", 0.0, -(base + key), (base * base_x + key * key_x) / (base + key), section.hb / 2)]
     fill = thrust.soil_weight * case.fill_factor + thrust.inside_weight * (case.fill_factor - case.earth_factor)
@@ -108,13 +107,29 @@ def _weights(wall: RetainingWall, soil: RetainingSoil, case: WallCase, thrust: T
     return loads, forces
 
 
+def _seismic_forces(wall: RetainingWall, soil: RetainingSoil, case: WallCase, thrust: Thrust) -> list[Force]:
+    """D-177: el incremento ΔPae (con el de la sobrecarga) y la inercia de lo que entra como peso, una sola resultante
+    (las de todos los cuerpos son paralelas) en su centroide, con seismic_factor; las de la estabilidad (wall_forces)."""
+    forces = wall_forces(wall, soil, case, thrust)
+    increment = [force for force in forces if force[0] in ("dPae", "dPq")]
+    inertia = [force for force in forces if force[0].startswith("E ") and (force[1] or force[2])]
+    out: list[Force] = [("incremento sismico del empuje", -h, -v, x, z) for _, h, v, x, z in increment]
+    weight_sum = sum(math.hypot(h, v) for _, h, v, _, _ in inertia)
+    if weight_sum:
+        x = sum(math.hypot(h, v) * x for _, h, v, x, _ in inertia) / weight_sum
+        z = sum(math.hypot(h, v) * z for _, h, v, _, z in inertia) / weight_sum
+        out.append(("inercia sismica", -sum(h for _, h, _, _, _ in inertia), -sum(v for _, _, v, _, _ in inertia), x, z))
+    return out
+
+
 def case_pressures(wall: RetainingWall, soil: RetainingSoil) -> list[CasePressures]:
-    """Las presiones de cada caso declarado, en su orden."""
-    thrust, section = stability_thrust(wall, soil), wall_section(wall)
-    plane = thrust.plane
-    angle = VERTICAL - plane.beta + plane.delta
+    """Las presiones de cada caso declarado, en su orden, con el empuje del caso (case_thrust, D-177)."""
+    static, section = stability_thrust(wall, soil), wall_section(wall)
     out = []
     for case in wall.cases:
+        thrust = case_thrust(wall, soil, case, static)
+        plane = thrust.plane
+        angle = VERTICAL - plane.beta + plane.delta
         pushing, _ = wall.case_surcharge(case)
         height = plane.height
         push = (2 * thrust.force * case.earth_factor / height, math.hypot(*thrust.surcharge[:2]) * pushing / height, angle)
@@ -124,10 +139,12 @@ def case_pressures(wall: RetainingWall, soil: RetainingSoil) -> list[CasePressur
         if wall.surcharge:
             forces.insert(1, ("empuje de la sobrecarga", -thrust.surcharge[0] * pushing, -thrust.surcharge[1] * pushing,
                               *thrust.surcharge[2]))
+        if thrust.seismic is not None:
+            forces += _seismic_forces(wall, soil, case, thrust)
         reaction: tuple[float, float, tuple[float, float]] | None = None
         resultant: tuple[float, float] | None = None
         try:
-            pressure = case_pressure(wall, soil, case, thrust)
+            pressure = case_pressure(wall, soil, case, static)
         except NoEquilibrium:
             pass
         else:
@@ -137,7 +154,7 @@ def case_pressures(wall: RetainingWall, soil: RetainingSoil) -> list[CasePressur
                 root = -pressure.p0 / pressure.gx
                 low, high = (max(root, -half), half) if pressure.gx > 0 else (-half, min(root, half))
             reaction = (pressure.at(-half, 0.0), pressure.at(half, 0.0), (low + half, high + half))
-            own = wall_resultant(wall, soil, case, thrust)
+            own = wall_resultant(wall, soil, case, static)
             resultant = (own.x, own.n)
             forces.append(("reaccion del suelo", 0.0, own.n, own.x, 0.0))
         out.append(CasePressures(case.case, case.kind, (plane.name, plane.heel, *plane.line), push, plane.soil, plane.sliver,

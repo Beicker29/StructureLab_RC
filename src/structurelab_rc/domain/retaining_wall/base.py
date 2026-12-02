@@ -39,7 +39,7 @@ from structurelab_rc.domain.retaining_wall.slab import (
 )
 from structurelab_rc.domain.retaining_wall.stability import STRIP as UNIT
 from structurelab_rc.domain.retaining_wall.stability import wall_resultant
-from structurelab_rc.domain.retaining_wall.thrust import Thrust
+from structurelab_rc.domain.retaining_wall.thrust import SEISMIC_SHAPE, Thrust, case_thrust
 from structurelab_rc.domain.status import Status
 from structurelab_rc.errors import blocked, incomplete, invalid_input
 from structurelab_rc.mechanics.materials import NoEquilibrium
@@ -170,38 +170,54 @@ def _beyond(load: Linear, section: float) -> tuple[float, float]:
     return (at_low + last) / 2 * span, span**2 * (at_low + 2 * last) / 6 + (at_low + last) / 2 * span * (low - section)
 
 
+def vertical_inertia(wall: RetainingWall, case: WallCase) -> float:
+    """kv·seismic_factor del caso (D-177): lo que se resta del factor de cada peso por su inercia vertical; 0 sin sismo."""
+    return wall.case_seismic(case)[1] * (case.seismic_factor or 0.0)
+
+
 def heel_loads(wall: RetainingWall, soil: RetainingSoil, case: WallCase, thrust: Thrust) -> tuple[list[Linear], list[tuple[float, float]]]:
     """Las cargas hacia abajo sobre la base con su forma (decisión del usuario, D-175, diagramas; D-176), en mm desde el
     borde de la puntera: las repartidas lineales (la primera, el concreto de la base) y las puntuales (fuerza, x), con los
-    factores del caso. Salen de los polígonos del plano de empuje, así que su resultante es la de la estabilidad: el suelo
-    del lado del muro como la altura de relleno sobre cada x, menos la cuña de concreto del talón del lado del relleno; el
-    triángulo ABC con (relleno − empuje); Pv repartido a lo largo de AC como el empuje triangular (creciendo hacia A),
-    proyectado en planta, o puntual en AB; y la sobrecarga: su peso de C a B, la de CB que P_a contiene con (peso −
-    empuje) y la componente vertical de su empuje, uniforme a lo largo de AC o puntual en AB."""
+    factores del caso y el empuje del caso (case_thrust sobre el estático thrust). Salen de los polígonos del plano de
+    empuje, así que su resultante es la de la estabilidad: el suelo del lado del muro como la altura de relleno sobre cada
+    x, menos la cuña de concreto del talón del lado del relleno; el triángulo ABC con (relleno − empuje); Pv repartido a lo
+    largo de AC como el empuje triangular (creciendo hacia A), proyectado en planta, o puntual en AB; y la sobrecarga: su
+    peso de C a B, la de CB que P_a contiene con (peso − empuje) y la componente vertical de su empuje, uniforme a lo largo
+    de AC o puntual en AB. Con sismo (D-177), cada peso con (factor − kv·E) y el incremento vertical ΔPae repartido como
+    su presión (con la resultante a 0.6 de AC desde A) o puntual en AB, y el de la sobrecarga como su empuje."""
     section = wall_section(wall)
-    linear = scaled(columns(section.base()) + columns(section.shear_key()), soil.unit_weight_concrete * case.dead_factor)
+    lift = vertical_inertia(wall, case)
+    linear = scaled(columns(section.base()) + columns(section.shear_key()), soil.unit_weight_concrete * (case.dead_factor - lift))
     points: list[tuple[float, float]] = []
     if wall.heel <= 0:
         return linear, points
-    gamma = soil.unit_weight_backfill
+    thrust = case_thrust(wall, soil, case, thrust)
+    gamma, fill = soil.unit_weight_backfill, case.fill_factor - lift
     plane = thrust.plane
-    linear += scaled(columns(plane.soil), gamma * case.fill_factor) + scaled(columns(plane.sliver), -gamma * case.fill_factor)
+    linear += scaled(columns(plane.soil), gamma * fill) + scaled(columns(plane.sliver), -gamma * fill)
     linear += scaled(columns(plane.inside), gamma * (case.fill_factor - case.earth_factor))
     pushing, carried = wall.case_surcharge(case)
     cx, width = section.contact[0], section.width
     q = wall.surcharge or 0.0
     q_vertical = thrust.surcharge[1] * pushing
+    seismic, factor_e = thrust.seismic, case.seismic_factor or 0.0
+    rise = seismic.increment[1] * factor_e if seismic is not None else 0.0
+    q_rise = seismic.surcharge[1] * factor_e if seismic is not None and pushing else 0.0
     if plane.name == "AC":
         span = width - cx
         linear.append((cx, width, 0.0, 2 * thrust.vertical * case.earth_factor / span))
+        if rise:  # la presión de ΔPae: en C, (1 + c) veces la de A
+            at_a = rise / (span * (1 + SEISMIC_SHAPE / 2))
+            linear.append((cx, width, at_a * (1 + SEISMIC_SHAPE), at_a))
         if q:
-            linear += [(cx, width, q_vertical / span, q_vertical / span)]
+            linear += [(cx, width, (q_vertical + q_rise) / span, (q_vertical + q_rise) / span)]
             if plane.inside:
                 linear.append((cx, width, q * (carried - pushing), q * (carried - pushing)))
     else:
-        points.append((thrust.vertical * case.earth_factor + q_vertical, thrust.point[0]))
+        points.append((thrust.vertical * case.earth_factor + q_vertical + rise + q_rise, thrust.point[0]))
         if q and width > cx:
-            linear.append((cx, width, q * carried, q * carried))
+            over = q * (carried - (lift if carried else 0.0))
+            linear.append((cx, width, over, over))
     return linear, points
 
 
@@ -222,8 +238,9 @@ def toe_section(wall: RetainingWall, soil: RetainingSoil, case: WallCase, pressu
         return 0.0, 0.0
     # El concreto entre el borde y la sección: la base y, si está ahí, la llave de cortante (D-176).
     shape = wall_section(wall)
+    dead = case.dead_factor - vertical_inertia(wall, case)  # D-177: con su inercia vertical
     concrete = [_before(load, section) for load in scaled(columns(shape.base()) + columns(shape.shear_key()),
-                                                          soil.unit_weight_concrete * case.dead_factor)]
+                                                          soil.unit_weight_concrete * dead)]
     force, moment = _soil(pressure, wall, (0.0, section))
     return force - sum(f for f, _ in concrete), force * section - moment - sum(m for _, m in concrete)
 

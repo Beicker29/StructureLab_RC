@@ -119,12 +119,13 @@ def side(polygon: Polygon, line: tuple[Point, Point], keep: Point) -> Polygon:
     return clip(polygon, (sign * normal[0], sign * normal[1]), sign * level)
 
 
-def weight(polygon: Polygon, unit_weight: float) -> tuple[float, float]:
-    """(peso por unidad de ancho, x del centroide) de un polígono de peso unitario dado; (0, 0) si es vacío."""
+def weight(polygon: Polygon, unit_weight: float) -> tuple[float, float, float]:
+    """(peso por unidad de ancho, x y z del centroide) de un polígono de peso unitario dado; (0, 0, 0) si es vacío. La z
+    ubica su inercia sísmica (D-177)."""
     if len(polygon) < 3:  # noqa: PLR2004 - un polígono necesita tres vértices
-        return 0.0, 0.0
-    area, x, _ = area_centroid(polygon)
-    return area * unit_weight, x
+        return 0.0, 0.0, 0.0
+    area, x, z = area_centroid(polygon)
+    return area * unit_weight, x, z
 
 
 Linear = tuple[float, float, float, float]  # tramo lineal: (x inicial, x final, valor en cada uno)

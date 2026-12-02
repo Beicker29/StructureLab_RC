@@ -58,32 +58,37 @@
   },
   "examples/aci_318_25/muros/voladizo/pruebas/muro_lindero.json": {
     "resultado.json": "c7573a628ebe601482083505de792e35aa987eab9f93c9f96a96adcbe3bbcb7b",
-    "memoria.txt": "f54f4072622638f160e4caf30f48f1a5c9290fb18f984cc86d85754b352fa956",
+    "memoria.txt": "fe52b7f9bc52c9d775ac313e598fabb60cada5daa0cc6801e50242fe0380f686",
     "muro_lindero_drawing.json": "e8a9fb5aa8f947118a2e589419be58a2800f4ce35e3cb91a79f2b6f14d12400d"
   },
   "examples/aci_318_25/muros/voladizo/pruebas/muro_llave.json": {
     "resultado.json": "f02479350bf598eed045d62bb6722b171f605c4599fbe9227fd455040189af38",
-    "memoria.txt": "de1c064d1e7afec0ea8303efd32e2056ef85718b163dfb5c1339864bb6795d0b",
+    "memoria.txt": "8c830e6b1653370fa336ae88952684ff2d96da9f3500aea7e8deca47faad7f76",
     "muro_llave_drawing.json": "058dc8ce13850e22d4a3561512c85bd4773b68b0bf8980edbcad5758175ccb11"
   },
   "examples/aci_318_25/muros/voladizo/pruebas/muro_pantalla_variable.json": {
     "resultado.json": "f60f33a4594193a98cbfd8d15c07a90f14103dcc61faae642e8ad6772b6d90bd",
-    "memoria.txt": "af1ebcc1e1f96d5e5e7e7e02f3af7cafcbf48ab69c0d89531b34dcac0b001d52",
+    "memoria.txt": "eac17106a3c676a3cde927e76970f81698f28322ab8268ab7863c8e054156e96",
     "muro_pantalla_variable_drawing.json": "fbdf76448c69b10da2f23f0ea0e45cd49fd1b402e023b9432e043b696832e8f3"
+  },
+  "examples/aci_318_25/muros/voladizo/pruebas/muro_sismo.json": {
+    "resultado.json": "72b31cb61158de6658a730937b6c6f906e0e530c51063525e0d2d7f864c49960",
+    "memoria.txt": "1b5ccc238e1e4fd22ce0ca1528f82f9df2e89aba94767ae6454d69b205af975c",
+    "muro_sismo_drawing.json": "b3a099217709c84ff48bb6882a2dd43c63445befa705af84f306fe7c4630e944"
   },
   "examples/aci_318_25/muros/voladizo/pruebas/muro_sobrecarga.json": {
     "resultado.json": "c2b5d61d66ccc37dba2a99548f8cfb45d8c8edfccea07d72518f8a2dae8aa5a9",
-    "memoria.txt": "073380be036e4bc1c7e6f561df5b6bb5210ac1cc383503d4fe287991b92aa30b",
+    "memoria.txt": "3010c0ef274b79c36d36480200379bf59ab97d187c6637365aa206ee04828fd1",
     "muro_sobrecarga_drawing.json": "8165f822769b858dc3810a83a3b78699b54af6e94901d0d133edfa6c18575a1b"
   },
   "examples/aci_318_25/muros/voladizo/pruebas/muro_talud.json": {
     "resultado.json": "2772fb522ed6917be80ebdca3905123a466a290dda853a0a5466ccf0b4f724cd",
-    "memoria.txt": "5d070bb708c49c296997fe2174cc55530ce8ec32d4deb82b05c991833da6603f",
+    "memoria.txt": "d5b52a599572eb2b16a737c21ddbfab281cab8ab5db5c942af991c4b0acfcd7b",
     "muro_talud_drawing.json": "ac8b3e42a20dbc0e63035ace5007556e16e943c6e4fa105e993bf44faf83f4a0"
   },
   "examples/aci_318_25/muros/voladizo/pruebas/muro_voladizo.json": {
     "resultado.json": "7f358c56756b0968a308f581478f52a112037624b9561fc3077d4327e51d19a9",
-    "memoria.txt": "787360077456e23d7ef3579b2d2615ab1a435f789f3347d3f7b609fdcbfd2fd0",
+    "memoria.txt": "8cb6bc553c740893edf55ce6167aeaa9fe7d48eb8c596cb685172b9d1ed56787",
     "muro_voladizo_drawing.json": "97e4150950ee19686fea6e5239d9e2db95c1c52236b78c242f7a631eb4401aa6"
   },
   "examples/aci_318_25/vigas/pruebas/viga_alta.json": {
@@ -263,32 +268,37 @@
   },
   "examples/nsr_10/muros/voladizo/pruebas/muro_lindero.json": {
     "resultado.json": "715964e96e3d36f47f388657205092c277790f4462e4c406d2fafeada2874f1c",
-    "memoria.txt": "a88d66cbb762c187bdd3d4d8c79d081080530545aae08512541210303e65be61",
+    "memoria.txt": "81aa87588d787191e252c9751f7a8684bfa813020e1488a035a6c759efae2e27",
     "muro_lindero_drawing.json": "e8a9fb5aa8f947118a2e589419be58a2800f4ce35e3cb91a79f2b6f14d12400d"
   },
   "examples/nsr_10/muros/voladizo/pruebas/muro_llave.json": {
     "resultado.json": "047c0486cb85153c9c5e6fb6533a7cfb559b0b7cb9f51fdc04da3b131934d174",
-    "memoria.txt": "5555803247140102237105da10c7d501a71d5b5c2ffb4eba9f289f859ecf7c67",
+    "memoria.txt": "b05e7dd5c2de2048378ae836bd89850ac1bac3d5b5dfd57fd34612159707d81c",
     "muro_llave_drawing.json": "058dc8ce13850e22d4a3561512c85bd4773b68b0bf8980edbcad5758175ccb11"
   },
   "examples/nsr_10/muros/voladizo/pruebas/muro_pantalla_variable.json": {
     "resultado.json": "6ee518c0b5ed01366d649b6d947d63fa2d2f27987a3e07ddaf7852c10453d786",
-    "memoria.txt": "9017585275a7c768a0c4103e739f20fac2f0610da319a5600fd7ee47cbd24659",
+    "memoria.txt": "8265485168cfd7b51cef1b4916616e2bfa0f0892f62472c94a46000530236e42",
     "muro_pantalla_variable_drawing.json": "fbdf76448c69b10da2f23f0ea0e45cd49fd1b402e023b9432e043b696832e8f3"
+  },
+  "examples/nsr_10/muros/voladizo/pruebas/muro_sismo.json": {
+    "resultado.json": "4c588d967dc75a5cc4f1f77eb577e72abeac6bc3e2071f7cd1f3029fedac94da",
+    "memoria.txt": "71e3e3974b3a396c57fcf085aa121ce59c94dcba5cc0bf2b990d096d93b5a76d",
+    "muro_sismo_drawing.json": "b3a099217709c84ff48bb6882a2dd43c63445befa705af84f306fe7c4630e944"
   },
   "examples/nsr_10/muros/voladizo/pruebas/muro_sobrecarga.json": {
     "resultado.json": "4c739949ef1929ec3605f185903dc4d8b74dff0d4369d5fa999d274d189578de",
-    "memoria.txt": "fd20ff804bae681cce74ee44c41d9d24dc26345599a33fd64daf4043c65faf3c",
+    "memoria.txt": "01039ee0fabb029506bae00f3394b8f2fca1277bbd586a24dc0028a47ea04153",
     "muro_sobrecarga_drawing.json": "8165f822769b858dc3810a83a3b78699b54af6e94901d0d133edfa6c18575a1b"
   },
   "examples/nsr_10/muros/voladizo/pruebas/muro_talud.json": {
     "resultado.json": "9033d57002a1bbfe6a640a5f78af889d5fb1cf083abeca63fc54e84ee5442966",
-    "memoria.txt": "dd0198a26e07efa8d9408c0b036434520fa6ac4af897a3f5992a228e4b30d245",
+    "memoria.txt": "bce7b3ba453acf8a346c9c51aaa241daf70ff6ca73b0a9768748500e3ebdc1a3",
     "muro_talud_drawing.json": "ac8b3e42a20dbc0e63035ace5007556e16e943c6e4fa105e993bf44faf83f4a0"
   },
   "examples/nsr_10/muros/voladizo/pruebas/muro_voladizo.json": {
     "resultado.json": "0cf3929e2a0fc42d8e64a16813b33ccf75ccbe0fa564b7da1f2f1465174618e9",
-    "memoria.txt": "8ebb6719847dac34ecf56d5079ed41a141e1ac7fdf335173663befac209dc6f5",
+    "memoria.txt": "bc6bb6a677c0d95538f5120edf37034e273cc1a17a2e77304a28c17cb4f094f8",
     "muro_voladizo_drawing.json": "97e4150950ee19686fea6e5239d9e2db95c1c52236b78c242f7a631eb4401aa6"
   },
   "examples/nsr_10/vigas/pruebas/viga_alta.json": {

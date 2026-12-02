@@ -156,6 +156,30 @@ def _check_wall_detailing(walls: tuple[RetainingWall, ...]) -> None:
             raise ValueError(f"el despiece del muro '{wall.id}' requiere {' y '.join(missing)} (D-175)")
 
 
+def _check_wall_soil(walls: tuple[RetainingWall, ...], soil: RetainingSoil | None) -> None:
+    """El suelo de los muros: obligatorio con muros y solo con ellos (D-173), con la cohesión si alguno usa Coulomb y con
+    los factores de seguridad sísmicos si alguno tiene casos con sismo (D-177)."""
+    if walls and soil is None:
+        raise ValueError("los muros de contención requieren los datos de su suelo (retaining_soil, D-173)")
+    if soil is None:
+        return
+    if not walls:
+        raise ValueError("retaining_soil solo se declara con muros de contención (D-173)")
+    coulomb = [wall.id for wall in walls if wall.earth_pressure.method == "coulomb"]
+    if coulomb and soil.cohesion is None:
+        raise ValueError(f"los muros {', '.join(coulomb)} usan Coulomb: declare la cohesion c' del relleno en "
+                         "retaining_soil (D-173)")
+    seismic = [wall.id for wall in walls if any(case.seismic is not None for case in wall.cases)]
+    if seismic and None in (soil.sliding_safety_factor_seismic, soil.overturning_safety_factor_seismic,
+                            soil.min_contact_fraction_seismic):
+        raise ValueError(f"los muros {', '.join(seismic)} tienen casos con sismo: declare sliding_safety_factor_seismic, "
+                         "overturning_safety_factor_seismic y min_contact_fraction_seismic en retaining_soil (D-177)")
+    building = [wall.id for wall in walls if any(not case.backfill and case.seismic is None for case in wall.cases)]
+    if building and None in (soil.sliding_safety_factor_construction, soil.overturning_safety_factor_construction):
+        raise ValueError(f"los muros {', '.join(building)} tienen casos de construcción sin sismo: declare "
+                         "sliding_safety_factor_construction y overturning_safety_factor_construction en retaining_soil (D-177)")
+
+
 class Project(_Input):
     """Vigas (members), zapatas aisladas (footings), zapatas combinadas (combined_footings, D-080), cabezales sobre
     pilotes (pile_caps, D-138) o varios; las zapatas requieren los datos del suelo (D-052) y los cabezales, el suyo
@@ -191,14 +215,7 @@ class Project(_Input):
     @model_validator(mode="after")
     def _check_content(self) -> Self:
         any_footing = bool(self.footings or self.combined_footings)
-        if self.retaining_walls and self.retaining_soil is None:
-            raise ValueError("los muros de contención requieren los datos de su suelo (retaining_soil, D-173)")
-        if self.retaining_soil is not None and not self.retaining_walls:
-            raise ValueError("retaining_soil solo se declara con muros de contención (D-173)")
-        coulomb = [wall.id for wall in self.retaining_walls if wall.earth_pressure.method == "coulomb"]
-        if coulomb and self.retaining_soil is not None and self.retaining_soil.cohesion is None:
-            raise ValueError(f"los muros {', '.join(coulomb)} usan Coulomb: declare la cohesion c' del relleno en "
-                             "retaining_soil (D-173)")
+        _check_wall_soil(self.retaining_walls, self.retaining_soil)
         if not self.members and not any_footing and not self.pile_caps and not self.retaining_walls:
             raise ValueError("el proyecto debe tener al menos un miembro, una zapata, un cabezal o un muro de contención")
         if self.pile_caps and (self.footings or self.combined_footings):

@@ -11,6 +11,12 @@ Verificaciones, como el ejemplo 2 del manual ACI MNL-17(21), con las de losa de 
 controlada; As mínimo de losa y separación máxima; separación por agrietamiento; cortante sin refuerzo de cortante
 (φVc ≥ Vu) y el límite de la sección; refuerzo horizontal de cada cara (la mitad de la cuantía del perfil en cada una) y su
 separación; verticales de la cara exterior (la mitad del refuerzo de retracción) y su separación.
+
+Sismo (D-177): el empuje del caso sobre el plano de la pantalla (case_thrust) más su incremento ΔPae por seismic_factor,
+lineal con la resultante a 0.6 de la altura del relleno (la presión arriba es 4 veces la de abajo); la presión neta
+negativa se toma como cero. Se suma la inercia kh·W de la pantalla por encima de la sección. Con casos sísmicos la
+resistencia se revisa en cada décimo de la altura del relleno; donde el momento se invierte (M < 0), con las verticales de
+la cara exterior en tracción ("pantalla, cara exterior").
 """
 
 from dataclasses import replace
@@ -29,13 +35,15 @@ from structurelab_rc.domain.retaining_wall.slab import (
     shear_checks,
     status,
 )
-from structurelab_rc.domain.retaining_wall.thrust import Thrust
+from structurelab_rc.domain.retaining_wall.thrust import SEISMIC_SHAPE, Thrust, case_thrust
 from structurelab_rc.domain.status import Status
 from structurelab_rc.errors import incomplete
-from structurelab_rc.model.retaining_wall import RetainingWall
+from structurelab_rc.model.retaining_wall import RetainingSoil, RetainingWall, WallCase
 
 PART = "pantalla"
+FRONT_PART = "pantalla, cara exterior"  # D-177: la flexión con el momento invertido
 FLEXURE = f"Flexion {PART}"
+FRONT_FLEXURE = f"Flexion {FRONT_PART}"
 STRAIN = f"Deformacion neta de traccion {PART}"
 MINIMUM = f"Acero minimo {PART}"
 SPACING = f"Separacion maxima {PART}"
@@ -51,50 +59,81 @@ CROWN_BACK = "Gancho de la corona pantalla, cara del relleno"
 CROWN_FRONT = "Gancho de la corona pantalla, cara exterior"
 
 
-def stem_section(thrust: Thrust, factors: tuple[float, float], height: float) -> tuple[float, float]:
-    """(V, M) de la pantalla a la altura height sobre la cara superior de la base, por mm de muro, con los factores
-    (empuje, sobrecarga) de un caso: el empuje triangular del relleno que queda encima, de altura h = H − height (½·K·γ·h²,
-    a h/3), y el rectangular de la sobrecarga (K·q·h, a h/2, D-176), sus componentes horizontales. En la unión
-    (height = 0), Vu y Mu de las verificaciones. Por encima del relleno, nulos (D-175, diagramas)."""
-    total = thrust.plane.height
-    if total <= 0:
+def _clipped(start: float, slope: float, span: tuple[float, float]) -> tuple[float, float]:
+    """(∫p dy, ∫p·y dy) entre span = (a, b) de la presión lineal p = max(0, start + slope·y)."""
+    a, b = span
+    if slope:
+        zero = -start / slope
+        a, b = (max(a, zero), b) if slope > 0 else (a, min(b, zero))
+    elif start <= 0:
         return 0.0, 0.0
-    depth = max(total - height, 0.0)
-    earth, surcharge = factors
-    soil = earth * thrust.horizontal * (depth / total) ** 2
-    pushed = surcharge * thrust.surcharge[0] * depth / total
-    return soil + pushed, soil * depth / 3 + pushed * depth / 2
+    if b <= a:
+        return 0.0, 0.0
+    return start * (b - a) + slope * (b**2 - a**2) / 2, start * (b**2 - a**2) / 2 + slope * (b**3 - a**3) / 3
 
 
-def stem_demands(wall: RetainingWall, thrust: Thrust, kind: str = "factored",
+def stem_section(wall: RetainingWall, soil: RetainingSoil, given: tuple[WallCase, Thrust], height: float) -> tuple[float, float]:
+    """(V, M) de la pantalla a la altura height sobre la cara superior de la base, por mm de muro, con el caso y su empuje
+    sobre la pantalla (case_thrust), positivos con tracción en la cara del relleno. La presión horizontal es lineal en la
+    altura del relleno H: la del relleno, triangular (½·K·γ·H², a H/3), y la de la sobrecarga, uniforme (K·q·H, a H/2,
+    D-176), con sus factores; con sismo (D-177), más ΔPae por seismic_factor, lineal con la resultante a 0.6·H, y la de la
+    sobrecarga, uniforme; la neta negativa se toma como cero. Más la inercia de la pantalla por encima de la sección. En la
+    unión (height = 0), Vu y Mu de las verificaciones. Por encima del relleno, solo la inercia (D-175, diagramas)."""
+    case, thrust = given
+    total = thrust.plane.height
+    pushing, _ = wall.case_surcharge(case)
+    seismic, factor_e = thrust.seismic, case.seismic_factor or 0.0
+    shear = moment = 0.0
+    if total > 0:
+        start = 2 * case.earth_factor * thrust.horizontal / total + pushing * thrust.surcharge[0] / total
+        slope = -2 * case.earth_factor * thrust.horizontal / total**2
+        if seismic is not None:  # ΔPae = p0·(1 + c·y/H)
+            bottom = factor_e * seismic.increment[0] / (total * (1 + SEISMIC_SHAPE / 2))
+            start += bottom + (factor_e * seismic.surcharge[0] / total if pushing else 0.0)
+            slope += bottom * SEISMIC_SHAPE / total
+        shear, first = _clipped(start, slope, (height, total))
+        moment = first - shear * height
+    if seismic is not None and seismic.kh:
+        section = wall_section(wall)
+        rise, low = wall.stem_height, max(height, 0.0)
+        bottom, change = section.thickness(section.hb), (section.thickness(section.top) - section.thickness(section.hb)) / rise
+        unit = seismic.kh * soil.unit_weight_concrete * factor_e
+        span = rise - low
+        mass = bottom * span + change * (rise**2 - low**2) / 2
+        shear += unit * mass
+        moment += unit * ((bottom + change * low) * span**2 / 2 + change * span**3 / 3) + unit * mass * (low - height)
+    return shear, moment
+
+
+def stem_demands(wall: RetainingWall, soil: RetainingSoil, thrust: Thrust, kind: str = "factored",
                  height: float = 0.0) -> list[tuple[str, float, float]]:
     """(caso, Vu, Mu) por franja de 1 m (N y N·mm) de cada caso de ese tipo, a la altura height sobre la base (en la unión,
-    por omisión)."""
+    por omisión), con el empuje estático sobre la pantalla (thrust) y el de cada caso (case_thrust, D-177)."""
     out = []
     for case in wall.cases:
         if case.kind == kind:
-            shear, moment = stem_section(thrust, (case.earth_factor, wall.case_surcharge(case)[0]), height)
+            shear, moment = stem_section(wall, soil, (case, case_thrust(wall, soil, case, thrust)), height)
             out.append((case.case, shear * STRIP, moment * STRIP))
     return out
 
 
-def stem_moment(wall: RetainingWall, thrust: Thrust) -> float:
+def stem_moment(wall: RetainingWall, soil: RetainingSoil, thrust: Thrust) -> float:
     """El mayor Mu de la pantalla en la unión con la base por franja de 1 m (N·mm), el de su flexión; 0 sin casos
     mayorados. Lo usa el despiece para la clase de los empalmes (D-175)."""
-    return max((mu for _, _, mu in stem_demands(wall, thrust)), default=0.0)
+    return max((mu for _, _, mu in stem_demands(wall, soil, thrust)), default=0.0)
 
 
-def stem_checks(basis: Basis, wall: RetainingWall, thrust: Thrust) -> list[Check]:
+def stem_checks(basis: Basis, wall: RetainingWall, soil: RetainingSoil, thrust: Thrust) -> list[Check]:
     """Las verificaciones de la pantalla con el empuje sobre su cara (thrust, sin factores, por mm de muro)."""
     rules, clauses = basis.profile.retaining_wall, basis.profile.retaining_wall.clauses()
     slab = Slab(PART, wall.stem_thickness, wall.stem_cover, wall.stem.back, wall.id, SECTION_NOTE)
-    demands = stem_demands(wall, thrust)
+    demands = stem_demands(wall, soil, thrust)
     if not demands:
         error = incomplete("La pantalla no tiene casos mayorados", member=wall.id)
         checks = [Check(FLEXURE, Status.INCOMPLETE, (error,), clauses["stem_strength"], member=wall.id)]
     else:
-        checks = _strength_checks(basis, wall, thrust, slab)
-    service = [mu for _, _, mu in stem_demands(wall, thrust, "service")]
+        checks = _strength_checks(basis, wall, (soil, thrust), slab)
+    service = [mu for _, _, mu in stem_demands(wall, soil, thrust, "service")]
     rule_values = (rules.stem_min_reinforcement_ratio(basis.materials.fy), rules.stem_max_spacing(wall.stem_thickness),
                    max(service, default=None))
     checks += reinforcement_checks(basis, slab, rule_values,
@@ -105,24 +144,34 @@ def stem_checks(basis: Basis, wall: RetainingWall, thrust: Thrust) -> list[Check
 _SECTIONS = 10  # tramos de la pantalla de espesor variable en que se revisa la resistencia (D-176)
 
 
-def _strength_checks(basis: Basis, wall: RetainingWall, thrust: Thrust, slab: Slab) -> list[Check]:
-    """Flexión y cortante: en la unión con la base (ACI 13.3.6.3); con espesor variable, también en cada décimo de la
-    altura del relleno con el espesor (y la d) de esa altura, y de cada verificación queda la sección que gobierna
-    (D-176)."""
+def _strength_checks(basis: Basis, wall: RetainingWall, given: tuple[RetainingSoil, Thrust], slab: Slab) -> list[Check]:
+    """Flexión y cortante: en la unión con la base (ACI 13.3.6.3); con espesor variable o con casos sísmicos, también en
+    cada décimo de la altura del relleno con el espesor (y la d) de esa altura, y de cada verificación queda la sección que
+    gobierna (D-176). Los casos con el momento invertido en una sección (M < 0, D-177) se revisan con las verticales de la
+    cara exterior."""
+    soil, thrust = given
     rules, clauses = basis.profile.retaining_wall, basis.profile.retaining_wall.clauses()
     section = wall_section(wall)
-    constant = wall.crown_thickness == wall.stem_thickness
+    seismic = any(case.seismic is not None and case.kind == "factored" for case in wall.cases)
+    constant = wall.crown_thickness == wall.stem_thickness and not seismic
     heights = [0.0] if constant else [wall.backfill_height * index / _SECTIONS for index in range(_SECTIONS)]
+    front = replace(slab, part=FRONT_PART, bars=wall.stem.front)
     found: dict[str, list[Check]] = {}
     for height in heights:
         thickness = section.thickness(section.hb + height)
-        own = slab if height == 0 else replace(slab, thickness=thickness,
-                                                note=f"A {height:.0f} mm sobre la base, espesor {thickness:.0f} mm")
-        demands = stem_demands(wall, thrust, height=height)
-        for check in (*flexure_checks(basis, own, [(case, mu) for case, _, mu in demands],
-                                      (clauses["stem_strength"], clauses["stem_net_tensile_strain"])),
-                      *shear_checks(basis, own, demands, (rules.stem_concrete_shear, clauses["stem_shear"]))):
-            found.setdefault(check.name, []).append(check)
+        note = f"A {height:.0f} mm sobre la base, espesor {thickness:.0f} mm"
+        demands = stem_demands(wall, soil, thrust, height=height)
+        positive = [demand for demand in demands if demand[2] >= 0]
+        inverted = [(case, abs(vu), -mu) for case, vu, mu in demands if mu < 0]
+        for own, part in ((slab, positive), (front, inverted)):
+            if not part and own is front:
+                continue
+            own = own if height == 0 and own is slab else replace(own, thickness=thickness, note=note)
+            for check in (*flexure_checks(basis, own, [(case, mu) for case, _, mu in part],
+                                          (clauses["stem_strength"], clauses["stem_net_tensile_strain"])),
+                          *shear_checks(basis, own, [(case, abs(vu), mu) for case, vu, mu in part],
+                                        (rules.stem_concrete_shear, clauses["stem_shear"]))):
+                found.setdefault(check.name, []).append(check)
     return [max(options, key=_severity) for options in found.values()]
 
 

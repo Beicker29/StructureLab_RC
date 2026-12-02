@@ -266,6 +266,10 @@ VALUES = {
     # D-176: la sobrecarga (su peso del lado del muro y la componente vertical de su empuje) y la llave de cortante.
     "W sobrecarga": ("Peso de la sobrecarga que cuenta sobre el talón", "Wq"),
     "Pv sobrecarga": ("Componente vertical del empuje de la sobrecarga", "Pqv"),
+    "dPae H": ("Componente horizontal del incremento sísmico del empuje, con el factor de E (D-177)", "ΔPae,h"),
+    "dPae V": ("Componente vertical del incremento sísmico del empuje, con el factor de E (D-177)", "ΔPae,v"),
+    "inercia H": ("Inercia sísmica horizontal de lo que entra como peso, kh·W·E (D-177)", "Eh"),
+    "inercia V": ("Inercia sísmica vertical de lo que entra como peso, −kv·W·E (D-177)", "Ev"),
     "mu' P delante de la llave": ("Fricción suelo–suelo entre el borde de la puntera y la llave", "μ'·P"),
     "mu P detras de la llave": ("Fricción suelo–concreto entre la llave y el extremo del talón", "μ·P"),
     "H hasta el fondo de la llave": ("Componente horizontal del empuje hasta el fondo de la llave", "H"),

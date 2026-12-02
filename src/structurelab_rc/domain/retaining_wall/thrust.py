@@ -26,10 +26,18 @@ Las verificaciones no válidas por la fórmula (α > φ', c' > 0, Ko con talud) 
 Sobre la pantalla actúa la misma teoría, en el plano vertical por el pie de su cara del relleno con la altura del relleno
 en la cara (decisión del usuario, D-176): Coulomb con β = 90° y el δ' declarado; Rankine (Chu con θ = 0) o el declarado
 inclinados α; el reposo, horizontal.
+
+Sismo pseudoestático (D-177, case_thrust): el problema estático rotado θ' = atan[kh/(1 − kv)]. El talón se clasifica con
+η_s = η(α + θ', φ') − θ' (thrust_plane con θ'), así que el plano puede cambiar respecto al estático; Pa se recalcula sobre
+ese plano. Kae: con Coulomb sobre la cara, AC o la pantalla, Mononobe–Okabe con el δ del plano; en los demás (Rankine y
+Coulomb sobre AB), Chu rotado (talud α + θ', plano θ + θ') por el factor de Seed y Whitman, inclinado β'_a rotado. Pae =
+½·γ·H²·(1 − kv)·Kae (y la sobrecarga con Kae y 1 − kv); el incremento ΔPae = Pae − Pa (vectorial) actúa a 0.6 de la
+altura del plano y el de la sobrecarga a la mitad. Sin relleno (construcción), ningún empuje ni suelo. Ko, K declarado y
+α + θ' fuera de ±φ' quedan BLOCKED.
 """
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from structurelab_rc.domain.retaining_wall.section import Polygon, WallSection, side, wall_section, weight
 from structurelab_rc.mechanics.earth_pressure import (
@@ -38,18 +46,27 @@ from structurelab_rc.mechanics.earth_pressure import (
     coulomb_active_coefficient,
     jaky_at_rest_coefficient,
     mayne_kulhawy_at_rest_coefficient,
+    mononobe_okabe_coefficient,
     rankine_wedge_angle,
+    seed_whitman_factor,
+    seismic_inclination,
     thrust,
 )
 from structurelab_rc.mechanics.polygon import Point
-from structurelab_rc.model.retaining_wall import EarthPressure, RetainingSoil, RetainingWall
+from structurelab_rc.model.retaining_wall import EarthPressure, RetainingSoil, RetainingWall, WallCase
 
 VERTICAL = math.pi / 2
 COHESIVE_COULOMB = "Coulomb con c' > 0: la ec. 12.26 de Das es para c' = 0"
 COHESIVE = "relleno cohesivo (c' > 0) no implementado (D-173)"
 STEEP = "α > φ': el relleno no tiene solución con ninguna teoría"
 SLOPED_AT_REST = "Ko con relleno inclinado: las ec. 13.5 y 13.7 de Das son para α = 0"
+SEISMIC_STEEP = "|α + θ'| > φ': sin solución sísmica con Mononobe–Okabe ni con Chu rotado (D-177)"
+SEISMIC_AT_REST = "sismo con Ko o con K declarado no implementado (D-177)"
 NO_HEEL, SHORT, LONG = "sin talón", "corto", "largo"
+SEISMIC_HEIGHT = 0.6  # D-177: ΔPae a 0.6 de la altura del plano (Das 2016, ec. 12.49)
+# D-177, decisión 7: ΔPae lineal en la altura, p = p0·(1 + c·y/H), con la resultante a SEISMIC_HEIGHT·H (c = 3: la presión
+# arriba es 4 veces la de abajo); su total es p0·H·(1 + c/2).
+SEISMIC_SHAPE = (6 * SEISMIC_HEIGHT - 3) / (2 - 3 * SEISMIC_HEIGHT)
 
 
 @dataclass(frozen=True)
@@ -78,12 +95,27 @@ class Plane:
 
 
 @dataclass(frozen=True)
+class SeismicThrust:
+    """El sismo de un caso (D-177), sin factores: kh y kv con su signo, θ' y η_s (rad), Kae, Pae (N/mm) y los incrementos
+    ΔPae del relleno y de la sobrecarga, cada uno (horizontal, vertical, punto). Sin relleno, solo kh, kv y θ'."""
+
+    kh: float
+    kv: float
+    theta: float
+    eta: float = 0.0
+    coefficient: float = 0.0
+    force: float = 0.0
+    increment: tuple[float, float, Point] = (0.0, 0.0, (0.0, 0.0))
+    surcharge: tuple[float, float, Point] = (0.0, 0.0, (0.0, 0.0))
+
+
+@dataclass(frozen=True)
 class Thrust:
     """El empuje sobre el plano, por unidad de ancho y sin factores: el plano, el coeficiente, el empuje del relleno y
     sus componentes horizontal y vertical (N/mm) con su punto (x, z), el de la sobrecarga (sus componentes y su punto),
     el peso del suelo del lado del muro (N/mm, con su x), el del triángulo ABC que P_a contiene (con su x), el peso de la
-    sobrecarga del lado del muro y la de CB que P_a contiene (cada una (N/mm, x)) y blocked, el motivo si la fórmula no
-    vale (empuje nulo; "" si vale)."""
+    sobrecarga del lado del muro y la de CB que P_a contiene (cada una (N/mm, x)), blocked, el motivo si la fórmula no
+    vale (empuje nulo; "" si vale), la z del suelo del lado del muro y el sismo del caso (D-177)."""
 
     plane: Plane
     coefficient: float
@@ -99,12 +131,15 @@ class Thrust:
     surcharge_weight: tuple[float, float] = (0.0, 0.0)
     surcharge_inside: tuple[float, float] = (0.0, 0.0)
     blocked: str = ""
+    soil_z: float = 0.0
+    seismic: SeismicThrust | None = None
 
 
-def thrust_plane(section: WallSection, pressure: EarthPressure, phi: float, alpha: float) -> Plane:
-    """El plano de empuje que corresponde al talón y a la teoría declarada; la misma función para todo tipo de muro."""
+def thrust_plane(section: WallSection, pressure: EarthPressure, phi: float, alpha: float, theta: float = 0.0) -> Plane:
+    """El plano de empuje que corresponde al talón y a la teoría declarada; la misma función para todo tipo de muro. Con
+    sismo (D-177), el talón se clasifica con η_s = η(α + θ', φ') − θ'."""
     a, b, c = section.heel_end, section.above_heel_end, section.contact
-    eta = rankine_wedge_angle(phi, alpha)
+    eta = rankine_wedge_angle(phi, alpha + theta) - theta
     theta_v = math.atan((a[0] - c[0]) / c[1])
     heel = NO_HEEL if section.width <= section.back[0] else (SHORT if theta_v < eta else LONG)
     coulomb = pressure.method == "coulomb"
@@ -154,10 +189,12 @@ def _coefficient(pressure: EarthPressure, phi: float, plane: Plane, alpha: float
     return chu_active_coefficient(phi, alpha, plane.theta_v if plane.name == "AC" else 0.0)
 
 
-def _combined(parts: list[tuple[float, float]]) -> tuple[float, float]:
-    """Peso y x de varias partes (las negativas se descuentan); (0, 0) si suman cero."""
-    total = sum(force for force, _ in parts)
-    return (total, sum(force * x for force, x in parts) / total) if total else (0.0, 0.0)
+def _combined(parts: list[tuple[float, float, float]]) -> tuple[float, float, float]:
+    """Peso, x y z de varias partes (las negativas se descuentan); (0, 0, 0) si suman cero."""
+    total = sum(force for force, _, _ in parts)
+    if not total:
+        return 0.0, 0.0, 0.0
+    return total, sum(force * x for force, x, _ in parts) / total, sum(force * z for force, _, z in parts) / total
 
 
 def _thrust(wall: RetainingWall, soil: RetainingSoil, plane: Plane, given: tuple[float, str]) -> Thrust:
@@ -171,16 +208,17 @@ def _thrust(wall: RetainingWall, soil: RetainingSoil, plane: Plane, given: tuple
         force, pushed = thrust(coefficient, gamma, plane.height, (q, plane.beta, alpha))
     angle = VERTICAL - plane.beta + plane.delta
     cos, sin = math.cos(angle), math.sin(angle)
-    soil_part = _combined([weight(plane.soil, gamma), (-weight(plane.sliver, gamma)[0], weight(plane.sliver, gamma)[1])])
-    inside = weight(plane.inside, gamma)
+    sliver = weight(plane.sliver, gamma)
+    soil_weight, soil_x, soil_z = _combined([weight(plane.soil, gamma), (-sliver[0], *sliver[1:])])
+    inside = weight(plane.inside, gamma)[:2]
     # La sobrecarga sobre la superficie de C a B: del lado del muro con AB; con Chu, P_a la contiene (se corrige).
     section = wall_section(wall)
     cx, width = section.contact[0], section.width
     over = (q * (width - cx), (cx + width) / 2) if q and width > cx else (0.0, 0.0)
     surcharge_weight = over if plane.name == "AB" else (0.0, 0.0)
     surcharge_inside = over if plane.inside else (0.0, 0.0)
-    return Thrust(plane, coefficient, force, force * cos, force * sin, plane.at(1 / 3), *soil_part, *inside,
-                  (pushed * cos, pushed * sin, plane.at(1 / 2)), surcharge_weight, surcharge_inside, blocked)
+    return Thrust(plane, coefficient, force, force * cos, force * sin, plane.at(1 / 3), soil_weight, soil_x, *inside,
+                  (pushed * cos, pushed * sin, plane.at(1 / 2)), surcharge_weight, surcharge_inside, blocked, soil_z)
 
 
 def stability_thrust(wall: RetainingWall, soil: RetainingSoil) -> Thrust:
@@ -210,5 +248,56 @@ def stem_thrust(wall: RetainingWall, soil: RetainingSoil) -> Thrust:
     plane = Plane(NO_HEEL, "cara de la pantalla", VERTICAL, delta, wall.backfill_height,
                   rankine_wedge_angle(soil.friction_angle, used), 0.0, (foot, (foot[0], foot[1] + wall.backfill_height)))
     own = _thrust(wall, soil, plane, (used, blocked))
-    return Thrust(own.plane, own.coefficient, own.force, own.horizontal, own.vertical, own.point, 0.0, 0.0, 0.0, 0.0,
-                  own.surcharge, blocked=blocked)
+    return replace(own, soil_weight=0.0, soil_x=0.0, soil_z=0.0, inside_weight=0.0, inside_x=0.0, surcharge_weight=(0.0, 0.0),
+                   surcharge_inside=(0.0, 0.0))
+
+
+def _seismic_blocked(pressure: EarthPressure, phi: float, rotated_slope: float) -> str:
+    """Lo que invalida el sismo de D-177: Ko o K declarado, o el talud rotado α + θ' fuera de ±φ'."""
+    if pressure.state == "at_rest" or pressure.method == "declared":
+        return SEISMIC_AT_REST
+    return SEISMIC_STEEP if abs(rotated_slope) > phi else ""
+
+
+def _seismic_coefficient(pressure: EarthPressure, phi: float, plane: Plane, given: tuple[float, float]) -> tuple[float, float]:
+    """(Kae, su inclinación δ respecto a la normal al plano) con given = (α, θ'): Mononobe–Okabe con Coulomb sobre la cara,
+    AC o la pantalla (el δ del plano); Chu rotado en los demás (decisión 6 de D-177)."""
+    alpha, theta = given
+    if pressure.method == "coulomb" and plane.name != "AB":
+        return mononobe_okabe_coefficient(plane.beta, phi, plane.delta, alpha, theta), plane.delta
+    tilt = (plane.theta_v if plane.name == "AC" else 0.0) + theta
+    return (chu_active_coefficient(phi, alpha + theta, tilt) * seed_whitman_factor(plane.beta, theta),
+            chu_inclination(phi, alpha + theta, tilt))
+
+
+def case_thrust(wall: RetainingWall, soil: RetainingSoil, case: WallCase, static: Thrust) -> Thrust:
+    """El empuje de un caso (D-177) a partir del estático del mismo uso (static: el de la estabilidad o el de la pantalla):
+    sin sismo, el estático; sin relleno (construcción), ninguno; con sismo, Pa sobre el plano que da η_s (en la pantalla,
+    su plano vertical) y el sismo del caso."""
+    kh, kv = wall.case_seismic(case)
+    theta = seismic_inclination(kh, kv)
+    if not case.backfill:
+        plane = replace(static.plane, soil=(), sliver=(), inside=())
+        zero = (0.0, 0.0, static.point)
+        return Thrust(plane, 0.0, 0.0, 0.0, 0.0, static.point, 0.0, 0.0, 0.0, 0.0, zero, blocked=static.blocked,
+                      seismic=SeismicThrust(kh, kv, theta) if case.seismic is not None else None)
+    if case.seismic is None:
+        return static
+    pressure, alpha, phi = wall.earth_pressure, wall.backfill_slope, soil.friction_angle
+    eta = rankine_wedge_angle(phi, alpha + theta) - theta
+    blocked = static.blocked or _seismic_blocked(pressure, phi, alpha + theta)
+    if blocked:
+        return replace(static, blocked=blocked, seismic=SeismicThrust(kh, kv, theta, eta))
+    own = static
+    if static.plane.name != "cara de la pantalla":  # en la pantalla, el mismo plano vertical
+        plane = thrust_plane(wall_section(wall), pressure, phi, alpha, theta)
+        own = _thrust(wall, soil, plane, (alpha, ""))
+    plane = own.plane
+    coefficient, delta = _seismic_coefficient(pressure, phi, plane, (alpha, theta))
+    soil_part, pushed = thrust(coefficient, soil.unit_weight_backfill, plane.height, (wall.surcharge or 0.0, plane.beta, alpha))
+    soil_part, pushed = soil_part * (1 - kv), pushed * (1 - kv)
+    angle = VERTICAL - plane.beta + delta
+    cos, sin = math.cos(angle), math.sin(angle)
+    increment = (soil_part * cos - own.horizontal, soil_part * sin - own.vertical, plane.at(SEISMIC_HEIGHT))
+    surcharge = (pushed * cos - own.surcharge[0], pushed * sin - own.surcharge[1], plane.at(1 / 2))
+    return replace(own, seismic=SeismicThrust(kh, kv, theta, eta, coefficient, soil_part, increment, surcharge))

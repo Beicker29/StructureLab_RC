@@ -44,6 +44,9 @@ El usuario elige entre:
    - en la memoria, las presiones de cada caso y los diagramas de la pantalla, la puntera y el talón.
    - los ejemplos de la fase A2 (D-176): las figuras de presiones y resultantes por caso (plano AB o AC, suelo que cuenta
      como peso, cotas), el corte acotado de la geometría y el dibujo de la pantalla variable y de la llave.
+8. Sismo del muro (D-177), con `muros/voladizo/muro_sismo.json`: la tabla del empuje sísmico por caso, las flechas de
+   ΔPae y de la inercia en las figuras de cada caso, los diagramas de la pantalla con la inversión y los valores contra
+   un cálculo propio (p. ej. una hoja de Mononobe–Okabe).
 
 ## Cimentaciones
 
@@ -104,11 +107,22 @@ Geotechnical Engineering* SI, 8.ª ed., 2014, capítulo 13, sin simplificaciones
 
 ### Pendientes del voladizo (después de las fases A a D)
 
-1. Sismo:
-   - empuje sísmico del relleno por Mononobe–Okabe (Das §13.13);
-   - fuerza sísmica de la masa de la pantalla (y de la zapata y el relleno que se mueven con el muro);
-   - cómo combinar el empuje de Mononobe–Okabe con la inercia de la masa de la pantalla (simultáneos o con un factor de
-     combinación), según NSR-10 Título H y la referencia que se adopte. Consultar antes de implementar.
+1. Sismo pseudoestático (D-177), hecho: M–O y Chu rotado según la teoría y el talón, inercias de lo que entra como
+   peso, escenarios 1 y 2 con ±kv, construcción sin relleno y la cara exterior de la pantalla. Pendientes:
+   - **Precisar las combinaciones de carga sísmicas** (pedido del usuario). Hoy cada caso declara sus factores. Falta
+     fijar, por perfil:
+     - qué combinaciones se declaran (las nueve situaciones de D-177);
+     - el factor de H en el escenario 2 (0.9 si es permanente y contrarresta, ACI 5.3.8 y NSR-10 C.9.2.7);
+     - si ΔPae y las inercias van con E = 1.0 (C.9-5 y C.9-7) o con otro factor.
+
+     Los FS, el contacto y qa de cada situación ya son datos declarados (tabla H.6.9-1 de la NSR-10, decisión del usuario
+     en D-177).
+   - El talón con el momento invertido (tracción abajo) en la construcción sin relleno: hoy BLOCKED. Lo mismo cualquier
+     momento invertido de la base (fase A).
+   - Relleno parcial durante la construcción (1/3 y 2/3 de la altura).
+   - Sismo con Ko o K declarado (Wood, 1973); hoy BLOCKED.
+   - Relleno cohesivo y sobrecarga con sismo (referencia candidata: Ayman et al., 2025, J. Eng. Appl. Sci. 72:160, en
+     `references/`).
 2. Nivel freático en el relleno y bajo la base (subpresión y pesos sumergidos).
 3. Carga axial en la pantalla (hoy se desprecia, del lado de la seguridad).
 4. Relleno cohesivo (c' > 0, con la grieta de tracción); la primera fase exige relleno granular.
