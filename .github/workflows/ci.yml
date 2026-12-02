@@ -26,7 +26,8 @@ jobs:
         with:
           python-version: "3.12"
       - name: Instalar
-        run: python -m pip install -e ".[dev,pdf,opt]"
+        # cad (ezdxf): sin él, las pruebas del DXF de tests/test_drawing.py se omiten en silencio (importorskip).
+        run: python -m pip install -e ".[dev,pdf,opt,cad]"
       - name: Ruff
         run: ruff check .
       - name: Mypy
