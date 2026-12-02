@@ -85,10 +85,11 @@ independientes entre sí.
 
 ## Cómo correr las pruebas
 
-Con el entorno del proyecto (`python -m venv .venv` y `pip install -e ".[dev,pdf,opt]"`), desde la raíz:
+Con el entorno del proyecto (`python -m venv .venv` y `pip install -e ".[dev,pdf,opt,cad]"`, como el CI: sin `cad`, las
+pruebas del DXF se omiten en silencio), desde la raíz:
 
 ```console
-pytest -n auto        # suite completa en paralelo (D-124), unos 12 minutos; incluye las huellas
+pytest -n auto -rs    # suite completa en paralelo (D-124), unos 12 minutos; incluye las huellas; -rs lista las omitidas
 ruff check .
 mypy
 lint-imports
@@ -113,9 +114,9 @@ lint-imports
 - Cerrar cada tarea con: cambios, pruebas reales (comando y resultado), diferencias numéricas, riesgos y pendientes.
 - Automatizaciones de Claude Code (`.claude/`):
   - Hook de protección: pide confirmación antes de editar lo congelado (`examples/**/pruebas/**`,
-    `tests/fingerprints.json`, `tests/oracles/**/*.json`) y niega `Set-Content`/`Add-Content` sobre `.py`, `.md` y
-    `.json`.
-  - Hook de ruff: corre `ruff check` sobre cada `.py` editado y devuelve los hallazgos.
+    `tests/fingerprints.json`, `tests/oracles/**/*.json`, sin distinguir mayúsculas) y niega `Set-Content`/`Add-Content`
+    (y sus alias `sc`/`ac`) sobre `.py`, `.md` y `.json`; si falla, pregunta en lugar de dejar pasar.
+  - Hook de ruff: corre `ruff check` sobre cada `.py` del repo editado y devuelve los hallazgos; avisa si no hay ruff.
   - `/cierre`: los controles de cierre y el reporte.
   - `/huellas`: regenera, clasifica y explica las huellas.
   - Subagente `revisor-normativo`: revisa un diff contra estas reglas.

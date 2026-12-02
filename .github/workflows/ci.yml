@@ -35,7 +35,8 @@ jobs:
       - name: Contratos de import
         run: lint-imports
       - name: Pytest
-        run: pytest
+        # -rs lista las omitidas: una prueba que se salta (p. ej. del DXF sin ezdxf) queda a la vista.
+        run: pytest -rs
       - name: Construir el wheel
         run: python -m build
       - name: Verificar los datos en el wheel

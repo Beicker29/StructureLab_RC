@@ -65,7 +65,7 @@ o del campo, o por el tema).
    - Entrada en mm, MPa, kN y kN·m (y lo propio de zapatas y muros: kPa, kN/m², kN/m³, grados); interno en N, mm, MPa
      y radianes.
    - La conversión ocurre solo al cargar (`model/`) y al presentar (`reporting/`, con `kN()` y `kNm()`).
-   - Busca factores como `1e3`, `1e6` o `1e-3` sueltos en `domain/` o `mechanics/`.
+   - Busca factores como `1e3`, `1e6` o `1e-3` sueltos en `domain/`, `mechanics/` o `codes/`.
 7. **Datos derivados.** Áreas, inercias, módulos y pesos se calculan a partir de las dimensiones; nunca se declaran en la
    entrada.
 8. **Ejemplos, oráculos y huellas.**

@@ -34,8 +34,9 @@ $env:STRUCTURELAB_UPDATE_FINGERPRINTS = "1"
 Remove-Item Env:STRUCTURELAB_UPDATE_FINGERPRINTS
 ```
 
-Sin patrón, regenera todos los ejemplos (unos minutos). El archivo lo reescribe pytest, no la herramienta Edit, así que
-el hook de protección no pide confirmación. Nunca edites `tests/fingerprints.json` a mano.
+Sin patrón, regenera todos los ejemplos (unos 8 minutos): avisa al usuario antes, como pide CLAUDE.md para toda corrida
+de más de 2 minutos, y no la encadenes con otra corrida larga sin su visto bueno. El archivo lo reescribe pytest, no la
+herramienta Edit, así que el hook de protección no pide confirmación. Nunca edites `tests/fingerprints.json` a mano.
 
 ## 3. Clasificar
 
@@ -78,5 +79,6 @@ Escribe el párrafo de huellas para la decisión de `docs/decisions.md` que resp
   conservan su huella»), qué cambia y por qué (p. ej. «cambia la memoria de todos los muros: la convención del sismo y
   las limitaciones») y qué entra (los ejemplos nuevos, en los dos perfiles).
 
-Muestra el párrafo y pregunta antes de pegarlo en `docs/decisions.md`. No hagas commit: CLAUDE.md dice «Sin commit ni
-push salvo autorización».
+Muestra el párrafo y pregunta antes de pegarlo en `docs/decisions.md`. Pregunta también antes de hacer commit: CLAUDE.md
+los permite solo en ramas `mejora/*` y `feature/*` (nunca en `main`), y el push, solo cuando el usuario lo pida. Los
+ejemplos de diseño tardan cada uno hasta un minuto en `comparar.py`; avisa si vas a comparar varios.
