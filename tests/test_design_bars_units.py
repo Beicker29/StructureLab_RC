@@ -1,6 +1,7 @@
 """Pruebas unitarias de design/bars.py (barras para un acero requerido, D-107) y design/stirrups.py (estribos candidatos,
 D-110): el ejemplo 15-3 de Wight y MacGregor (tests/oracles/<perfil>/wight_footing.json), invariantes de área, de
-equilibrio de la sección y de geometría, y caracterización del orden y del número de opciones, aparte al final."""
+equilibrio de la sección y de geometría, el límite por designación de D-178 y, aparte al final, caracterización del orden
+y del número de opciones."""
 
 import json
 import math
@@ -55,8 +56,27 @@ def test_limit_counts_per_designation(limit: int) -> None:
     assert [o[1] for o in limited] == [o[1] for o in sorted(limited, key=lambda option: option[0])]  # ordenadas por costo
     if limit >= max(sum(1 for o in full if o[1]["designation"] == name) for name in names):
         assert limited == full
-    if limit == 12:
-        assert [o[1] for o in limited[:12]] == [o[1] for o in full[:12]]
+
+
+def test_limit_twelve_cuts_without_changing_the_twelve_cheapest() -> None:
+    """D-178, por qué no cambia resultados: con paso de 10 mm cada designación da más de 12 separaciones, así que limit =
+    12 sí corta (la lista con límite es más corta que la completa), y aun así las 12 más baratas del total, las que toman
+    las búsquedas con [:_MAT_TRIES], son las mismas que sin límite (dentro de cada designación el peso crece con el
+    orden de generación)."""
+    spread = Spread(2500.0, 600.0, 75.0, 10.0, 300.0)
+    names = ["#4", "#5", "#6", "#7", "#8"]
+    given = (PROFILES["nsr-10"], MATERIALS, [SPECS[name] for name in names])
+
+    def depth_of(diameter: float) -> float:
+        return 600.0 - 75.0 - diameter / 2
+
+    demand = (450e6, 0.0018 * 2500.0 * 600.0)
+    full = bar_options(given, spread, depth_of, demand)
+    limited = bar_options(given, spread, depth_of, demand, 12)
+    per_designation = [sum(1 for o in full if o[1]["designation"] == name) for name in names]
+    assert max(per_designation) > 12 and len(limited) < len(full)  # el límite sí corta
+    assert [o[1] for o in limited[:12]] == [o[1] for o in full[:12]]
+    assert {o[1]["designation"] for o in limited} == {o[1]["designation"] for o in full}  # ninguna designación fuera
 
 
 # --- Validadas contra referencias independientes ------------------------------------------------------------------
@@ -168,13 +188,18 @@ def test_stirrup_options_respect_their_limits() -> None:
     assert [option["_mass"] for option in options] == sorted(option["_mass"] for option in options)
 
 
-# --- Caracterización (sin referencia independiente) ---------------------------------------------------------------
+# --- Validadas contra decisiones del usuario ----------------------------------------------------------------------
 
 
 def test_bar_options_without_moment() -> None:
-    """bars.bar_options sin momento con As mínimo de 1000 mm² y barras #5 en 2000 mm (recubrimiento 75, paso 10, máxima
-    300): 28 separaciones, de 300 a 30 mm; la más liviana son 7 barras a 300 mm. Con limit = 4 salen exactamente las 4 de
-    mayor separación, las más livianas de la designación: D-178 fija que limit es el máximo de opciones por designación."""
+    """bars.bar_options sin momento con As mínimo de 1000 mm² y barras #5 (199 mm², 15.9 mm, 1.552 kg/m) en 2000 mm
+    (recubrimiento 75, paso 10, máxima 300), derivado a mano:
+    - ancho útil = 2000 − 2·75 − 15.9 = 1834.1 mm; 1000/199 = 5.03, así que 6 barras, a 1834.1/5 = 366.8 → 360 mm por el
+      paso, limitada a la máxima de 300 mm;
+    - a 300 mm caben ⌊1834.1/300⌋ + 1 = 7 barras (la más liviana, 7·1.552 kg/m);
+    - las separaciones bajan de 10 en 10 mientras pasen de db + paso/2 = 20.9 mm: de 300 a 30, 28 separaciones.
+    Con limit = 4 salen exactamente las 4 de mayor separación, las más livianas de la designación: D-178 fija que limit es
+    el máximo de opciones por designación."""
     spread = Spread(2000.0, 500.0, 75.0, 10.0, 300.0)
     given = (PROFILES["aci-318-25"], MATERIALS, [SPECS["#5"]])
     options = bar_options(given, spread, lambda diameter: 425.0 - diameter / 2, (0.0, 1000.0))
@@ -183,6 +208,9 @@ def test_bar_options_without_moment() -> None:
     assert sorted(option["spacing"] for _, option in options) == [30.0 + 10.0 * index for index in range(28)]
     limited = bar_options(given, spread, lambda diameter: 425.0 - diameter / 2, (0.0, 1000.0), limit=4)
     assert sorted(option["spacing"] for _, option in limited) == [270.0, 280.0, 290.0, 300.0]
+
+
+# --- Caracterización (sin referencia independiente) ---------------------------------------------------------------
 
 
 def test_caracterizacion_band_options() -> None:

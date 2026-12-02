@@ -120,17 +120,17 @@ def test_weight_loads_add_up_to_their_resultants(folder: str, case_id: str) -> N
 def test_thrust_is_the_resultant_of_its_pressure(folder: str, case_id: str) -> None:
     """Invariante de equilibrio del diagrama de empuje: el empuje del relleno, triangular sobre el plano (intensidad
     push[0] al pie), tiene resultante push[0]·H/2 aplicada a H/3 del pie; el de la sobrecarga, uniforme, push[1]·H.
-    H se toma como la z de la cabeza del plano cuando su pie está en la cara inferior de la base."""
+    H es la altura vertical del plano; en todos los casos del oráculo su pie está en la cara inferior de la base."""
     _, _, own, found = _setup(folder, case_id)
     _, _, foot, head = found.plane
+    assert foot[1] == 0.0  # el plano de la estabilidad arranca en la cara inferior de la base (AB, AC o la cara)
     height = head[1] - foot[1]
     thrust = next(force for force in found.forces if force[0] == "empuje del relleno")
     assert thrust[4] == pytest.approx(foot[1] + height / 3, rel=1e-9, abs=1e-6)
-    if foot[1] == 0.0:
-        assert found.push[0] * height / 2 == pytest.approx(math.hypot(thrust[1], thrust[2]), rel=1e-9)
-        if own.surcharge:
-            surcharge = next(force for force in found.forces if force[0] == "empuje de la sobrecarga")
-            assert found.push[1] * height == pytest.approx(math.hypot(surcharge[1], surcharge[2]), rel=1e-9)
+    assert found.push[0] * height / 2 == pytest.approx(math.hypot(thrust[1], thrust[2]), rel=1e-9)
+    if own.surcharge:
+        surcharge = next(force for force in found.forces if force[0] == "empuje de la sobrecarga")
+        assert found.push[1] * height == pytest.approx(math.hypot(surcharge[1], surcharge[2]), rel=1e-9)
 
 
 def test_profile_integrates_to_the_sum_of_its_loads() -> None:

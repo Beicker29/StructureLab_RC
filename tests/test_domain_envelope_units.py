@@ -56,7 +56,12 @@ def test_critical_section_takes_the_extremes_of_its_cases() -> None:
     assert apart.shear_max == (5.0, "A") and apart.position == -1.0
     assert (apart.moment_max, apart.moment_min, apart.shear_min) == ((1.0, "A"), (0.0, "B"), (0.0, "B"))
     assert _envelope().sections == (critical(SAMPLES, CASES, ((0.0, 0.0), "Cara +X")),)
+
+
+def test_fixed_repeats_the_position_for_each_case() -> None:
+    """envelope.fixed: una sección en la misma posición para todos los casos."""
     assert fixed(3.0, 2) == (3.0, 3.0)
+    assert fixed(-1.5, 3) == (-1.5, -1.5, -1.5)
 
 
 # --- Invariantes del giro de ejes (D-094, D-101) --------------------------------------------------------------------

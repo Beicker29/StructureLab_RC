@@ -76,7 +76,9 @@ def test_shear_checks_match_the_oracle(profile: str, case_id: str) -> None:
     assert expected
     for name, load_case in {(item["name"], item["case"]) for item in expected}:
         wanted = sorted((item["demand"], item["capacity"]) for item in expected if (item["name"], item["case"]) == (name, load_case))
-        found = sorted((item.demand or 0.0, item.capacity or 0.0) for item in checks if (item.name, item.case) == (name, load_case))
+        own = [item for item in checks if (item.name, item.case) == (name, load_case)]
+        assert all(item.demand is not None and item.capacity is not None for item in own), (name, load_case)
+        found = sorted((item.demand or 0.0, item.capacity or 0.0) for item in own)
         assert len(found) == len(wanted), (name, load_case)
         flat = [value for pair in found for value in pair]
         assert flat == pytest.approx([value for pair in wanted for value in pair], rel=oracle["tolerance_rel"]), (name, load_case)

@@ -196,15 +196,18 @@ def test_each_situation_cites_its_clauses(profile: str) -> None:
                                                       overturning_safety_factor_construction=3.0))
     building = {"case": "D construccion", "kind": "service", "dead_factor": 1.0, "fill_factor": 1.0, "earth_factor": 1.0,
                 "backfill": False}
-    own = RetainingWall.model_validate(wall(seismic={"kh": 0.2, "kv": 0.1}, cases=[
-        wall()["cases"][0], building, {**wall()["cases"][0], "case": "D+H+E", "seismic": {"horizontal": "out", "vertical": "up"},
-                                       "seismic_factor": 1.0}]))
+    seismic = {"seismic": {"horizontal": "out", "vertical": "up"}, "seismic_factor": 1.0}
+    own = RetainingWall.model_validate(wall(seismic={"kh": 0.2, "kv": 0.1, "kh_construction": 0.1, "kv_construction": 0.05}, cases=[
+        wall()["cases"][0], building, {**wall()["cases"][0], "case": "D+H+E", **seismic},
+        {**building, "case": "D+E construccion", **seismic}]))
     rules = PROFILES[profile]
     footing, situations = rules.footing.clauses(), rules.retaining_wall.clauses()
     clauses = {(check.name, check.case): check.clause for check in stability_checks(rules, own, soil, stability_thrust(own, soil))}
     expected = {"D+H": (footing["stability"], footing["stability"]),
                 "D construccion": (situations["construction_stability"], situations["construction_contact"]),
-                "D+H+E": (situations["seismic_stability"], situations["seismic_contact"])}
+                "D+H+E": (situations["seismic_stability"], situations["seismic_contact"]),
+                # construcción con sismo: el sismo prevalece (como en case_minimums)
+                "D+E construccion": (situations["seismic_stability"], situations["seismic_contact"])}
     for case, (stability, contact) in expected.items():
         assert clauses[(SLIDING, case)] == clauses[(OVERTURNING, case)] == stability
         assert clauses[(BEARING, case)] == footing["bearing"]
@@ -212,6 +215,24 @@ def test_each_situation_cites_its_clauses(profile: str) -> None:
             assert clauses[(CONTACT, case)] == contact
     if profile == "nsr-10":
         assert "H.6.9-1" in situations["seismic_stability"] and "H.6.9-1" in situations["construction_contact"]
+
+
+@pytest.mark.parametrize("profile", ["aci-318-25", "nsr-10"])
+def test_a_case_without_equilibrium_cites_its_situation(profile: str) -> None:
+    """D-177: sin equilibrio con el suelo (la resultante sale de la base con kh = 3 en la construcción), las cuatro
+    revisiones fallan y citan los numerales de su situación: el contacto y la estabilidad del caso con sismo."""
+    soil = RetainingSoil.model_validate(internal_soil(sliding_safety_factor_seismic=1.05, overturning_safety_factor_seismic=2.0,
+                                                      min_contact_fraction_seismic=0.75))
+    case = {"case": "D+E construccion", "kind": "service", "dead_factor": 1.0, "fill_factor": 1.0, "earth_factor": 1.0,
+            "backfill": False, "seismic": {"horizontal": "out", "vertical": "up"}, "seismic_factor": 1.0}
+    own = RetainingWall.model_validate(wall(seismic={"kh": 0.2, "kv": 0.1, "kh_construction": 3.0, "kv_construction": 0.0},
+                                            cases=[case]))
+    rules = PROFILES[profile]
+    footing, situations = rules.footing.clauses(), rules.retaining_wall.clauses()
+    checks = {check.name: check for check in stability_checks(rules, own, soil, stability_thrust(own, soil))}
+    assert all(str(check.status) == "FAIL" and "Sin equilibrio" in check.errors[0].message for check in checks.values())
+    assert (checks[CONTACT].clause, checks[SLIDING].clause, checks[OVERTURNING].clause, checks[BEARING].clause) == (
+        situations["seismic_contact"], situations["seismic_stability"], situations["seismic_stability"], footing["bearing"])
 
 
 def test_the_seismic_input_is_validated() -> None:

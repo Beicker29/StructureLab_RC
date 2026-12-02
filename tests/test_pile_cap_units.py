@@ -125,7 +125,9 @@ def _compare(checks: list[Check], expected: list[dict[str, Any]], names: tuple[s
     compared = 0
     for name, case in {(item["name"], item["case"]) for item in expected if item["name"] in names}:
         wanted = sorted((item["demand"], item["capacity"]) for item in expected if (item["name"], item["case"]) == (name, case))
-        found = sorted((item.demand or 0.0, item.capacity or 0.0) for item in checks if (item.name, item.case) == (name, case))
+        own = [item for item in checks if (item.name, item.case) == (name, case)]
+        assert all(item.demand is not None and item.capacity is not None for item in own), (name, case)
+        found = sorted((item.demand or 0.0, item.capacity or 0.0) for item in own)
         assert len(found) == len(wanted), (name, case)
         assert [value for pair in found for value in pair] == pytest.approx([value for pair in wanted for value in pair], rel=tolerance), (
             name, case)
@@ -170,11 +172,12 @@ def test_cap_cases_of_several_columns_match_the_oracle(profile: str, name: str) 
         assert forces.spread == pytest.approx(expected["dR"], rel=oracle["tolerance_rel"], abs=1e-9)
 
 
-@pytest.mark.parametrize(("profile", "name"), MULTI)
-def test_analyze_section_moments_match_the_oracle(profile: str, name: str) -> None:
+@pytest.mark.parametrize("profile", FOLDERS)
+def test_analyze_section_moments_match_the_oracle(profile: str) -> None:
     """loads.analyze / FactoredCap.face_moments: momentos de las secciones entre columnas con +ΔR y −ΔR. Fuente:
-    tests/oracles/<perfil>/derived_pile_cap_columns.json, campo cases[].sections (el de cuatro columnas no los trae)."""
-    oracle, basis, cap, soil = _multi(profile, name)
+    tests/oracles/<perfil>/derived_pile_cap_columns.json, campo cases[].sections (el de cuatro columnas,
+    derived_pile_cap_grid.json, no trae secciones, así que no entra)."""
+    oracle, basis, cap, soil = _multi(profile, "derived_pile_cap_columns.json")
     moments = {item.case: item for item in _analysis(basis, cap, soil).moments}
     compared = 0
     for expected in oracle["cases"]:
@@ -185,7 +188,7 @@ def test_analyze_section_moments_match_the_oracle(profile: str, name: str) -> No
                             if abs(item.plane - section["plane"]) < 1e-6)
             assert values == pytest.approx(section["moments"], rel=oracle["tolerance_rel"], abs=1.0), section
             compared += 1
-    assert compared == (20 if "columns" in name else 0)
+    assert compared == 20
 
 
 @pytest.mark.parametrize(("profile", "case_id"), SINGLE)
@@ -205,8 +208,12 @@ def test_service_checks_match_the_oracle(profile: str, case_id: str) -> None:
     casos de servicio. Fuente: tests/oracles/<perfil>/derived_pile_cap.json, checks[] con esos nombres (demand, capacity)."""
     oracle, case, basis, cap, soil = _single(profile, case_id)
     checks = service_checks(basis, cap, tuple(cap_cases(cap, soil)), soil)
-    compared = _compare(checks, case["checks"], (PILE_COMPRESSION, PILE_LATERAL, GROUP, ECCENTRICITY), oracle["tolerance_rel"])
-    assert compared > 0
+    names = (PILE_COMPRESSION, PILE_LATERAL, GROUP, ECCENTRICITY)
+    compared = _compare(checks, case["checks"], names, oracle["tolerance_rel"])
+    expected = {(item["name"], item["case"]) for item in case["checks"] if item["name"] in names}
+    assert compared == sum(1 for item in case["checks"] if item["name"] in names)
+    # Lo que service_checks produce con esos nombres está en el oráculo para ese caso (sin revisiones de más).
+    assert all((check.name, check.case) in expected for check in checks if check.name in names)
 
 
 @pytest.mark.parametrize(("profile", "case_id"), SINGLE)
