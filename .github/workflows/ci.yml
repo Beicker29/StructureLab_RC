@@ -35,8 +35,9 @@ jobs:
       - name: Contratos de import
         run: lint-imports
       - name: Pytest
-        # -rs lista las omitidas: una prueba que se salta (p. ej. del DXF sin ezdxf) queda a la vista.
-        run: pytest -rs
+        # -n auto: en paralelo, como en local (D-124; pytest-xdist viene en el extra dev). -rs lista las omitidas: una
+        # prueba que se salta (p. ej. del DXF sin ezdxf) queda a la vista.
+        run: pytest -n auto -rs
       - name: Construir el wheel
         run: python -m build
       - name: Verificar los datos en el wheel
