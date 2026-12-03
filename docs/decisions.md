@@ -4727,6 +4727,39 @@
 - **Huellas:** se espera que cambie solo `examples/aci_318_25/muros/voladizo/pruebas/muro_sismo.json` (los textos
   `clause` del contacto en el resultado y la memoria), el único ejemplo ACI con casos con sismo o de construcción.
 
+### D-180: diseño del muro en voladizo, fase B1
+
+- **Fecha:** 2026-12-03
+- **Pedido del usuario:** la fase B de D-173, el diseño de menor costo del muro en voladizo, cada solución verificada con
+  la verificación vigente (estática, sismo de D-177, pantalla y base).
+- **Decisiones del usuario (sobre la propuesta del 2026-12-03):**
+  1. **Qué busca la etapa B1:** la puntera, el talón, el espesor de la base y el espesor de la pantalla (constante), y el
+     refuerzo de cada pieza. Son datos fijos: la altura de la pantalla y del relleno, el talud, la sobrecarga, el suelo,
+     la teoría de empuje, el sismo, los casos y los recubrimientos. Las siguientes etapas quedan en la hoja de ruta.
+  2. **Pasos y límites:** los declara el usuario en el bloque `retaining_wall_design`, como en las zapatas: mínimo,
+     máximo y paso de cada dimensión, los f'c que se prueban y las barras disponibles.
+  3. **Qué minimiza:** el costo del concreto (por f'c) más el del acero (por kg), con los precios declarados, como las
+     zapatas (D-069); sin excavación, formaleta ni relleno.
+  4. **Refuerzo:** las barras para el As requerido de cada pieza, por metro de muro (la pantalla con el momento de la
+     unión y de las secciones donde se revisa; el talón y la puntera con el de su cara). En B1 las verticales van
+     continuas, sin cortes (D-175); el corte de barras queda pendiente (B2).
+  5. **Casos sísmicos y de construcción:** sin trato especial. La solución tiene que pasar todas las revisiones de todos
+     los casos declarados, con sus FS y mínimos declarados (D-177).
+  6. **Cómo busca:** recorre las geometrías de menor a mayor costo de concreto, filtra primero por estabilidad y
+     presiones (lo barato), arma el refuerzo de las que pasan, verifica todo y se queda con la más barata que da PASS;
+     se detiene cuando la cota inferior del costo ya no puede ganar. Reporta las alternativas probadas.
+  7. **Control** (propuesto; el usuario no lo respondió, queda para su revisión):
+     - un oráculo independiente del costo (volúmenes y kilos);
+     - pruebas de que la solución verificada da PASS y de que, en una rejilla chica, ninguna geometría más barata pasa
+       (con la verificación del propio paquete: es consistencia, no un oráculo independiente);
+     - ejemplos de diseño en los dos perfiles, a partir de `muro_voladizo` y `muro_sismo`.
+- **Convenciones que se heredan sin decisión nueva:**
+  - el gancho de la corona: primero el de 90° y, si no cabe, el de 180° (D-175);
+  - el acero del costo: el de la cartilla si el proyecto declara despiece y, si no, el estimado (D-127);
+  - un solo f'c por proyecto: gana el de menor costo total con solución para todos los muros (como los cabezales,
+    D-141).
+- **Fuera de B1:** la llave de cortante y la pantalla variable solo si vienen declaradas, sin buscarlas (B2).
+
 ## Consultas abiertas
 
 ### C-017: presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163)

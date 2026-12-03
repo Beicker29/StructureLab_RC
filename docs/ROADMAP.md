@@ -11,9 +11,10 @@ neutras que después reutilizan las vigas.
 
 ## Siguiente
 
-El usuario elige entre:
+En curso: muro de contención en voladizo, fase B1 del diseño (D-180, ver [Muros de contención](#muros-de-contención-d-173)).
+Después, el usuario elige entre:
 
-1. Muro de contención en voladizo, fase B: diseño (ver [Muros de contención](#muros-de-contención-d-173)).
+1. Las etapas B2 y B3 del diseño del muro.
 2. Cerrar lo pendiente de cabezales (ver [Cabezales](#cabezales-sobre-pilotes)).
 3. El siguiente tipo de cimentación (ver [Tipos nuevos](#tipos-nuevos-uno-por-vez-d-052-d-055)).
 
@@ -94,10 +95,17 @@ Geotechnical Engineering* SI, 8.ª ed., 2014, capítulo 13, sin simplificaciones
 2. Fase A2 hecha (D-176): talud, sobrecarga, pantalla de espesor variable, muro sin puntera o sin talón y llave de
    cortante (ejemplos 3 a 6 del manual y 13.1 de Das). Pendientes: talud con quiebre (cuña de prueba o Culmann) y
    cargas en franja o en línea (Das §12.7).
-3. Fase B: diseño de menor costo, cada solución verificada.
+3. Fase B: diseño de menor costo, cada solución verificada (D-180), por etapas:
+   - **B1, en curso:** puntera, talón, espesor de la base y espesor de la pantalla (constante), y el refuerzo de cada
+     pieza por metro, con los casos declarados (estáticos, sísmicos y de construcción); concreto más acero con los
+     precios declarados; verticales continuas.
+   - **B2:** el corte de las barras de la pantalla (verticales no continuas, con ℓd y las extensiones del perfil); la
+     pantalla de espesor variable como variable de la búsqueda (espesor en la corona y retiro de la cara exterior); la
+     llave de cortante como variable (posición, ancho y profundidad) cuando el deslizamiento gobierne.
+   - **B3:** el diseño por tipologías de varios muros (como las zapatas, D-069) y la entrada desde ETABS, si hace falta.
 4. Fase C: despiece. Hecho para el muro verificado (D-175): cartilla con el largo declarado, marcas y empalmes.
    Pendientes:
-   - El corte de barras en la pantalla (con el diseño).
+   - El corte de barras en la pantalla (con el diseño, etapa B2 de D-180).
 5. Fase D: dibujo. Hecho para el muro verificado (D-175), en DXF y SVG y en el formato de las zapatas:
    - las láminas de geometría y de detallado del plano de muros de referencia;
    - la planta del muro;
