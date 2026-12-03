@@ -603,9 +603,12 @@
 ### D-070: deslizamiento y volcamiento de zapatas
 
 - **Fecha:** 2026-11-08
-- **Problema:** ACI 318-25 13.2.6.1 exige dimensionar las zapatas contra el volcamiento y el deslizamiento en la interfaz
-  suelo–zapata "de acuerdo con el código general de construcción", sin método ni factores; NSR-10 remite al Título H,
-  que no está en `references/`.
+- **Problema:** ACI 318-25 13.2.6.1 exige dimensionar las zapatas para los efectos de apoyo sobre el suelo, el
+  volcamiento y el deslizamiento en la interfaz suelo–zapata "de acuerdo con el código general de construcción", sin
+  método ni factores. Texto (captura del usuario, corregido el 2026-12-03 en D-179, que agregó «bearing effects»):
+  "Foundations shall be proportioned for bearing effects, stability against overturning and sliding at the
+  soil-foundation interface in accordance with the general building code." NSR-10 remite al Título H, que no estaba en
+  `references/`.
 - **Decisión del usuario:**
   1. Los factores de seguridad los declara el usuario en `soil`: deslizamiento y volcamiento, cada uno con un valor para
      casos sin sismo y otro para casos con sismo.
@@ -4696,6 +4699,28 @@
   - `test_bar_options_without_moment` (antes `test_caracterizacion_bar_options_without_moment`, de caracterización):
     con `limit` = 4 salen 4 opciones (antes 5); ahora valida esta decisión.
   - Huellas: las 86 pasan sin regenerar (`pytest tests/test_fingerprints.py`, 2026-12-02); ningún resultado cambia.
+
+### D-179: el contacto del muro cita ACI 318-25 13.2.6.1 («bearing effects»)
+
+- **Fecha:** 2026-12-03
+- **Problema** (revisión del PR de `mejora/auditoria`, hallazgo 8): en el ACI, D-177 y `docs/formatos/muros.md` decían
+  que la estabilidad *y el contacto* de los casos con sismo y de construcción citan 13.2.6.1, pero el código citaba solo
+  D-177 o D-052 en el contacto. Faltaba saber si 13.2.6.1 cubre el contacto.
+- **Texto de la norma** (captura del usuario): ACI 318-25 13.2.6.1, "Foundations shall be proportioned for bearing
+  effects, stability against overturning and sliding at the soil-foundation interface in accordance with the general
+  building code."
+- **Decisión del usuario:** 13.2.6.1 cubre también el contacto («bearing effects»).
+  - En `codes/aci_318_25/retaining_wall.py`, `seismic_contact` y `construction_contact` citan 13.2.6.1 («bearing
+    effects»). El método y los límites siguen en D-052 y D-177: la fracción mínima en contacto la declara el usuario.
+  - D-070 se corrige para incluir «bearing effects» con la cita textual.
+  - Con esto, lo que decían D-177 y `muros.md` sobre el contacto en el ACI queda correcto, sin cambiar su texto.
+- **Alcance:** solo los numerales del contacto del muro en los casos con sismo y de construcción, los que viven en el
+  perfil. El contacto de los casos estáticos (zapatas y muro) usa `CONTACT_CLAUSE` de `domain/footing/service.py`, común
+  a los dos perfiles («D-052, mínimo declarado por el usuario»); no cambia (ver la consulta en el cierre de esta tarea).
+- **Control:** `test_each_situation_cites_its_clauses` comprueba que en el ACI los cuatro numerales por situación empiezan
+  por 13.2.6.1.
+- **Huellas:** se espera que cambie solo `examples/aci_318_25/muros/voladizo/pruebas/muro_sismo.json` (los textos
+  `clause` del contacto en el resultado y la memoria), el único ejemplo ACI con casos con sismo o de construcción.
 
 ## Consultas abiertas
 

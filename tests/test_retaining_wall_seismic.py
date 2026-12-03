@@ -215,6 +215,9 @@ def test_each_situation_cites_its_clauses(profile: str) -> None:
             assert clauses[(CONTACT, case)] == contact
     if profile == "nsr-10":
         assert "H.6.9-1" in situations["seismic_stability"] and "H.6.9-1" in situations["construction_contact"]
+    else:  # D-179: 13.2.6.1 cubre «bearing effects», así que el contacto también lo cita
+        assert all(situations[key].startswith("13.2.6.1") for key in
+                   ("seismic_stability", "seismic_contact", "construction_stability", "construction_contact"))
 
 
 @pytest.mark.parametrize("profile", ["aci-318-25", "nsr-10"])

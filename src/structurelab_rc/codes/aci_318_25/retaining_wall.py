@@ -23,12 +23,12 @@ def clauses() -> dict[str, str]:
         "base_net_tensile_strain": "13.3.2.1 y 7.3.3.1",
         "base_crack_spacing": "7.7.2.2 y 24.3.2",
         "heel_shear": "13.3.2.1, 7.5.1.1(b) y 13.2.6.2(a); en la cara de la pantalla (R13.3.6.3, D-173)",
-        # Estabilidad y excentricidad de los casos con sismo y de construcción: el ACI no fija mínimos geotécnicos; los
-        # declara el usuario (D-177).
+        # Estabilidad y contacto de los casos con sismo y de construcción: 13.2.6.1 («bearing effects, stability against
+        # overturning and sliding»), sin método ni límites; los mínimos los declara el usuario (D-052, D-177, D-179).
         "seismic_stability": "13.2.6.1; minimos del caso con sismo declarados (D-177)",
-        "seismic_contact": "D-177 (minimo del caso con sismo declarado por el usuario)",
+        "seismic_contact": "13.2.6.1 (bearing effects); minimo del caso con sismo declarado por el usuario (D-177, D-179)",
         "construction_stability": "13.2.6.1; minimos del caso de construccion declarados (D-177)",
-        "construction_contact": "D-052 (minimo declarado por el usuario; construccion, D-177)",
+        "construction_contact": "13.2.6.1 (bearing effects); minimo declarado por el usuario (D-052; construccion, D-177, D-179)",
     }
 
 
