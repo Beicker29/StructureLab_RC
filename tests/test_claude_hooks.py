@@ -53,7 +53,7 @@ def test_frozen_paths_ask(path: str) -> None:
     str(ROOT / "examples" / "nsr_10" / "muros" / "voladizo" / "muro_sismo.json"),  # el ejemplo de iterar
     str(ROOT / "tests" / "oracles" / "derive_wall_seismic.py"),  # el derivador, no el valor de referencia
     str(ROOT / "src" / "structurelab_rc" / "engine.py"),
-    "D:/otro/proyecto/tests/fingerprints.json",  # fuera del repo
+    str(ROOT.parent / "otro_proyecto" / "tests" / "fingerprints.json"),  # fuera del repo, absoluta en cualquier sistema
 ])
 def test_free_paths_pass(path: str) -> None:
     assert PROTEGER.decide(_edit(path), ROOT) is None
