@@ -4416,6 +4416,11 @@
   - Oráculo independiente `derive_wall_seismic.py` (`tests/oracles/mechanics/wall_seismic.json`): M–O escrita como la
     ec. 12.43, Chu rotado y la igualdad Chu rotado = M–O con δ' = β'_a; la matriz de 24 casos; la estabilidad de dos casos
     sísmicos y de dos de construcción; la pantalla en tres casos (uno Coulomb con la parte alta invertida); y la base.
+  - Ampliación del oráculo (2026-12-03, problema 3 de la auditoría): el muro completo por configuración, con seis casos
+    de estabilidad más (sobrecarga con Kae y 1 − kv y la inercia de su peso; talud de 10°; Coulomb con talón corto sobre
+    AC con δ = φ'; llave de cortante con sismo; la pasiva hacia afuera y no hacia el relleno), la base con el plano AC y
+    la pantalla de espesor variable con su inercia. El oráculo exige equilibrio con el suelo en sus casos. Los valores
+    anteriores no cambian (diferencias de redondeo de hasta 3e-15); `base` gana la clave `plane`.
   - `tests/test_retaining_wall_seismic.py`: todo a 1e-9, más las validaciones y el BLOCKED con Ko.
 - **Huellas:**
   - Sin sismo los números no cambian: el resultado, la cartilla y el dibujo conservan su huella.

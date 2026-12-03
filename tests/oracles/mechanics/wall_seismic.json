@@ -59,7 +59,7 @@
         "eta_s": 10.879178996550696,
         "kae": 0.4894152740701212,
         "pae_kN": 124.3193102581959,
-        "dpae_h_kN": 16.685130790667046,
+        "dpae_h_kN": 16.685130790667017,
         "dpae_v_kN": 56.44799999999999,
         "dpae_x_m": 1.4,
         "dpae_z_m": 3.36
@@ -80,7 +80,7 @@
         "eta_s": 14.365896331030253,
         "kae": 0.4404534103448884,
         "pae_kN": 136.74492758931544,
-        "dpae_h_kN": 30.470385456678216,
+        "dpae_h_kN": 30.470385456678187,
         "dpae_v_kN": 56.448000000000036,
         "dpae_x_m": 1.4,
         "dpae_z_m": 3.36
@@ -101,7 +101,7 @@
         "eta_s": 49.12082100344931,
         "kae": 0.4894152740701213,
         "pae_kN": 124.31931025819593,
-        "dpae_h_kN": 16.68513079066706,
+        "dpae_h_kN": 16.68513079066703,
         "dpae_v_kN": -56.44800000000001,
         "dpae_x_m": 1.4,
         "dpae_z_m": 3.36
@@ -122,7 +122,7 @@
         "eta_s": 45.63410366896974,
         "kae": 0.4404534103448884,
         "pae_kN": 136.74492758931544,
-        "dpae_h_kN": 30.470385456678216,
+        "dpae_h_kN": 30.470385456678187,
         "dpae_v_kN": -56.448000000000036,
         "dpae_x_m": 1.4,
         "dpae_z_m": 3.36
@@ -143,7 +143,7 @@
         "eta_s": 10.879178996550696,
         "kae": 0.4894152740701212,
         "pae_kN": 124.3193102581959,
-        "dpae_h_kN": 16.685130790667046,
+        "dpae_h_kN": 16.685130790667017,
         "dpae_v_kN": 56.44799999999999,
         "dpae_x_m": 2.9,
         "dpae_z_m": 3.36
@@ -164,7 +164,7 @@
         "eta_s": 14.365896331030253,
         "kae": 0.4404534103448884,
         "pae_kN": 136.74492758931544,
-        "dpae_h_kN": 30.470385456678216,
+        "dpae_h_kN": 30.470385456678187,
         "dpae_v_kN": 56.448000000000036,
         "dpae_x_m": 2.9,
         "dpae_z_m": 3.36
@@ -227,7 +227,7 @@
         "eta_s": 10.879178996550696,
         "kae": 0.4894152740701212,
         "pae_kN": 124.3193102581959,
-        "dpae_h_kN": 16.685130790667046,
+        "dpae_h_kN": 16.685130790667017,
         "dpae_v_kN": 56.44799999999999,
         "dpae_x_m": 4.9,
         "dpae_z_m": 3.36
@@ -248,7 +248,7 @@
         "eta_s": 14.365896331030253,
         "kae": 0.4404534103448884,
         "pae_kN": 136.74492758931544,
-        "dpae_h_kN": 30.470385456678216,
+        "dpae_h_kN": 30.470385456678187,
         "dpae_v_kN": 56.448000000000036,
         "dpae_x_m": 4.9,
         "dpae_z_m": 3.36
@@ -269,8 +269,8 @@
         "eta_s": 49.12082100344931,
         "kae": 0.5005377769647091,
         "pae_kN": 127.14460395346754,
-        "dpae_h_kN": -18.594869209332998,
-        "dpae_v_kN": -74.088,
+        "dpae_h_kN": -18.59486920933297,
+        "dpae_v_kN": -74.08799999999994,
         "dpae_x_m": 2.8000000000000003,
         "dpae_z_m": 3.36
       }
@@ -288,10 +288,10 @@
         "plane": "AC",
         "theta": -10.304846468766033,
         "eta_s": 45.63410366896974,
-        "kae": 0.5282883429729422,
-        "pae_kN": 164.01451211275153,
-        "dpae_h_kN": -4.809614543321814,
-        "dpae_v_kN": -38.807999999999964,
+        "kae": 0.5282883429729421,
+        "pae_kN": 164.0145121127515,
+        "dpae_h_kN": -4.8096145433218,
+        "dpae_v_kN": -38.807999999999936,
         "dpae_x_m": 2.8000000000000003,
         "dpae_z_m": 3.36
       }
@@ -395,7 +395,7 @@
         "eta_s": 10.879178996550696,
         "kae": 0.4894152740701212,
         "pae_kN": 124.3193102581959,
-        "dpae_h_kN": 16.685130790667046,
+        "dpae_h_kN": 16.685130790667017,
         "dpae_v_kN": 56.44799999999999,
         "dpae_x_m": 2.9,
         "dpae_z_m": 3.36
@@ -416,7 +416,7 @@
         "eta_s": 14.365896331030253,
         "kae": 0.4404534103448884,
         "pae_kN": 136.74492758931544,
-        "dpae_h_kN": 30.470385456678216,
+        "dpae_h_kN": 30.470385456678187,
         "dpae_v_kN": 56.448000000000036,
         "dpae_x_m": 2.9,
         "dpae_z_m": 3.36
@@ -479,7 +479,7 @@
         "eta_s": 10.879178996550696,
         "kae": 0.4894152740701212,
         "pae_kN": 124.3193102581959,
-        "dpae_h_kN": 16.685130790667046,
+        "dpae_h_kN": 16.685130790667017,
         "dpae_v_kN": 56.44799999999999,
         "dpae_x_m": 4.9,
         "dpae_z_m": 3.36
@@ -500,7 +500,7 @@
         "eta_s": 14.365896331030253,
         "kae": 0.4404534103448884,
         "pae_kN": 136.74492758931544,
-        "dpae_h_kN": 30.470385456678216,
+        "dpae_h_kN": 30.470385456678187,
         "dpae_v_kN": 56.448000000000036,
         "dpae_x_m": 4.9,
         "dpae_z_m": 3.36
@@ -519,10 +519,10 @@
         "plane": "AC",
         "theta": -12.528807709151511,
         "eta_s": 49.12082100344931,
-        "kae": 0.5139005452479234,
-        "pae_kN": 130.5389609016965,
-        "dpae_h_kN": -32.64635855574901,
-        "dpae_v_kN": -61.412789642391076,
+        "kae": 0.5139005452479233,
+        "pae_kN": 130.53896090169644,
+        "dpae_h_kN": -32.64635855574903,
+        "dpae_v_kN": -61.41278964239113,
         "dpae_x_m": 2.8000000000000003,
         "dpae_z_m": 3.36
       }
@@ -564,18 +564,18 @@
         "seismic_factor": 1.0
       },
       "expected": {
-        "N_kN": 446.65200000000004,
-        "H_kN": 197.47713079066705,
-        "Mr_kNm": 1377.0450000000003,
-        "Mo_kNm": 460.97163945664124,
+        "N_kN": 446.652,
+        "H_kN": 197.47713079066702,
+        "Mr_kNm": 1377.045,
+        "Mo_kNm": 460.9716394566412,
         "e_m": -0.3990221457793566,
         "x_m": 2.0509778542206436,
         "q_max_kPa": 135.69092198000195,
         "q_toe_kPa": 135.69092198000195,
-        "q_heel_kPa": 46.61601679550826,
+        "q_heel_kPa": 46.61601679550825,
         "contact": 1.0,
         "FS_sliding": 1.1308955072713394,
-        "FS_overturning": 2.9872662049733854,
+        "FS_overturning": 2.987266204973385,
         "bearing": "PASS",
         "contact_status": "PASS",
         "sliding": "PASS",
@@ -598,18 +598,18 @@
         "seismic_factor": 1.0
       },
       "expected": {
-        "N_kN": 420.4680000000001,
-        "H_kN": 37.838385456678196,
-        "Mr_kNm": 1065.4334000000003,
-        "Mo_kNm": 113.7419048655613,
+        "N_kN": 420.46799999999996,
+        "H_kN": 37.83838545667822,
+        "Mr_kNm": 1065.4334,
+        "Mo_kNm": 113.74190486556121,
         "e_m": 0.18658995420712454,
         "x_m": 2.6365899542071247,
-        "q_max_kPa": 105.4154031317521,
-        "q_toe_kPa": 66.20418870498261,
-        "q_heel_kPa": 105.4154031317521,
+        "q_max_kPa": 105.41540313175206,
+        "q_toe_kPa": 66.2041887049826,
+        "q_heel_kPa": 105.41540313175206,
         "contact": 1.0,
-        "FS_sliding": 5.556103873425056,
-        "FS_overturning": 9.367114092728647,
+        "FS_sliding": 5.556103873425052,
+        "FS_overturning": 9.36711409272865,
         "bearing": "PASS",
         "contact_status": "PASS",
         "sliding": "PASS",
@@ -634,7 +634,7 @@
       },
       "expected": {
         "N_kN": 124.48799999999999,
-        "H_kN": 11.856,
+        "H_kN": 11.855999999999998,
         "Mr_kNm": 241.9956,
         "Mo_kNm": 16.996799999999997,
         "e_m": -0.6426065162907268,
@@ -643,7 +643,7 @@
         "q_toe_kPa": 45.396584756351515,
         "q_heel_kPa": 5.41484381507705,
         "contact": 1.0,
-        "FS_sliding": 5.249999999999999,
+        "FS_sliding": 5.25,
         "FS_overturning": 14.23771533465123,
         "bearing": "PASS",
         "contact_status": "PASS",
@@ -668,18 +668,18 @@
         "backfill": false
       },
       "expected": {
-        "N_kN": 112.63199999999999,
-        "H_kN": -11.856,
-        "Mr_kNm": 332.9484,
+        "N_kN": 112.63199999999998,
+        "H_kN": -11.855999999999998,
+        "Mr_kNm": 332.94839999999994,
         "Mo_kNm": 16.996799999999997,
-        "e_m": -0.35516727040272755,
-        "x_m": 2.0948327295972726,
-        "q_max_kPa": 32.982757184506454,
-        "q_toe_kPa": 32.982757184506454,
-        "q_heel_kPa": 12.989487713452725,
+        "e_m": -0.3551672704027271,
+        "x_m": 2.094832729597273,
+        "q_max_kPa": 32.98275718450644,
+        "q_toe_kPa": 32.98275718450644,
+        "q_heel_kPa": 12.989487713452736,
         "contact": 1.0,
         "FS_sliding": 4.75,
-        "FS_overturning": 19.588887319966116,
+        "FS_overturning": 19.588887319966112,
         "bearing": "PASS",
         "contact_status": "PASS",
         "sliding": "PASS",
@@ -814,10 +814,317 @@
       "seismic_factor": 1.0
     },
     "expected": {
-      "heel_V_kN": 154.2201214802102,
-      "heel_M_kNm": 428.17855641567417,
-      "toe_V_kN": 151.20265062419062,
-      "toe_M_kNm": 76.98929834592171
+      "heel_V_kN": 154.22012148021042,
+      "heel_M_kNm": 428.1785564156746,
+      "toe_V_kN": 151.20265062419057,
+      "toe_M_kNm": 76.98929834592168,
+      "plane": "AB"
     }
+  },
+  "stability_extra": [
+    {
+      "id": "sobrecarga",
+      "config": {
+        "surcharge": 10.0
+      },
+      "case": {
+        "case": "D+H+L+E escenario 1, sobrecarga",
+        "kind": "service",
+        "dead_factor": 1.0,
+        "fill_factor": 1.0,
+        "earth_factor": 1.0,
+        "seismic": {
+          "horizontal": "out",
+          "vertical": "up"
+        },
+        "seismic_factor": 1.0,
+        "surcharge_factor": 1.0,
+        "surcharge_weight_factor": 1.0
+      },
+      "expected": {
+        "N_kN": 489.352,
+        "H_kN": 226.45433928087874,
+        "Mr_kNm": 1531.15,
+        "Mo_kNm": 561.707823229234,
+        "e_m": -0.468926709667548,
+        "x_m": 1.9810732903324522,
+        "q_max_kPa": 157.21141771659322,
+        "q_toe_kPa": 157.21141771659322,
+        "q_heel_kPa": 42.52409248748839,
+        "contact": 1.0,
+        "FS_sliding": 1.0804650543548222,
+        "FS_overturning": 2.7258833448277167,
+        "bearing": "PASS",
+        "contact_status": "PASS",
+        "sliding": "FAIL",
+        "overturning": "PASS",
+        "pivot": "puntera",
+        "plane": "AB"
+      }
+    },
+    {
+      "id": "talud",
+      "config": {
+        "slope": 10.0
+      },
+      "case": {
+        "case": "D+H+E escenario 1, talud de 10 grados",
+        "kind": "service",
+        "dead_factor": 1.0,
+        "fill_factor": 1.0,
+        "earth_factor": 1.0,
+        "seismic": {
+          "horizontal": "out",
+          "vertical": "up"
+        },
+        "seismic_factor": 1.0
+      },
+      "expected": {
+        "N_kN": 508.41045205167615,
+        "H_kN": 267.17658632840346,
+        "Mr_kNm": 1659.2493629489495,
+        "Mo_kNm": 712.0260936017368,
+        "e_m": -0.5868926120131486,
+        "x_m": 1.8631073879868516,
+        "q_max_kPa": 178.3217511091035,
+        "q_toe_kPa": 178.3217511091035,
+        "q_heel_kPa": 29.192719116070396,
+        "contact": 1.0,
+        "FS_sliding": 0.95145023566316,
+        "FS_overturning": 2.3303210062931075,
+        "bearing": "PASS",
+        "contact_status": "PASS",
+        "sliding": "FAIL",
+        "overturning": "PASS",
+        "pivot": "puntera",
+        "plane": "AB"
+      }
+    },
+    {
+      "id": "coulomb-talon-corto",
+      "config": {
+        "method": "coulomb",
+        "heel": 800.0,
+        "toe": 3000.0
+      },
+      "case": {
+        "case": "D+H+E escenario 1, Coulomb, AC",
+        "kind": "service",
+        "dead_factor": 1.0,
+        "fill_factor": 1.0,
+        "earth_factor": 1.0,
+        "seismic": {
+          "horizontal": "out",
+          "vertical": "up"
+        },
+        "seismic_factor": 1.0
+      },
+      "expected": {
+        "N_kN": 219.34830931572458,
+        "H_kN": 146.77133261129822,
+        "Mr_kNm": 716.4039203301106,
+        "Mo_kNm": 325.3425959789666,
+        "e_m": -0.3171673646763331,
+        "x_m": 1.782832635323667,
+        "q_max_kPa": 75.8890958275118,
+        "q_toe_kPa": 75.8890958275118,
+        "q_heel_kPa": 28.562480037118938,
+        "contact": 1.0,
+        "FS_sliding": 0.747245069637119,
+        "FS_overturning": 2.2019985368790325,
+        "bearing": "PASS",
+        "contact_status": "PASS",
+        "sliding": "FAIL",
+        "overturning": "PASS",
+        "pivot": "puntera",
+        "plane": "AC"
+      }
+    },
+    {
+      "id": "llave",
+      "config": {
+        "key": [
+          1000.0,
+          400.0,
+          400.0,
+          0.7
+        ],
+        "kp": 3.0,
+        "gamma_front": 18.0
+      },
+      "case": {
+        "case": "D+H+E escenario 1, llave de cortante",
+        "kind": "service",
+        "dead_factor": 1.0,
+        "fill_factor": 1.0,
+        "earth_factor": 1.0,
+        "seismic": {
+          "horizontal": "out",
+          "vertical": "up"
+        },
+        "seismic_factor": 1.0
+      },
+      "expected": {
+        "N_kN": 450.108,
+        "H_kN": 198.24513079066702,
+        "Mr_kNm": 1381.1922,
+        "Mo_kNm": 460.8180394566412,
+        "e_m": -0.40521483612075615,
+        "x_m": 2.044785163879244,
+        "q_max_kPa": 137.437394283209,
+        "q_toe_kPa": 137.437394283209,
+        "q_heel_kPa": 46.280156737199164,
+        "contact": 1.0,
+        "FS_sliding": 1.3087971903543516,
+        "FS_overturning": 2.9972615690752655,
+        "bearing": "PASS",
+        "contact_status": "PASS",
+        "sliding": "PASS",
+        "overturning": "PASS",
+        "pivot": "puntera",
+        "plane": "AB"
+      }
+    },
+    {
+      "id": "hacia-el-relleno-con-pasiva",
+      "config": {
+        "kp": 3.0,
+        "gamma_front": 18.0
+      },
+      "case": {
+        "case": "D+E construccion, adentro y arriba, con pasiva",
+        "kind": "service",
+        "dead_factor": 1.0,
+        "fill_factor": 1.0,
+        "earth_factor": 1.0,
+        "seismic": {
+          "horizontal": "in",
+          "vertical": "up"
+        },
+        "seismic_factor": 1.0,
+        "backfill": false
+      },
+      "expected": {
+        "N_kN": 112.63199999999998,
+        "H_kN": -11.855999999999998,
+        "Mr_kNm": 332.94839999999994,
+        "Mo_kNm": 16.996799999999997,
+        "e_m": -0.3551672704027271,
+        "x_m": 2.094832729597273,
+        "q_max_kPa": 32.98275718450644,
+        "q_toe_kPa": 32.98275718450644,
+        "q_heel_kPa": 12.989487713452736,
+        "contact": 1.0,
+        "FS_sliding": 4.75,
+        "FS_overturning": 19.588887319966112,
+        "bearing": "PASS",
+        "contact_status": "PASS",
+        "sliding": "PASS",
+        "overturning": "PASS",
+        "pivot": "talon",
+        "plane": ""
+      }
+    },
+    {
+      "id": "afuera-con-pasiva",
+      "config": {
+        "kp": 3.0,
+        "gamma_front": 18.0
+      },
+      "case": {
+        "case": "D+E construccion, afuera y abajo, con pasiva",
+        "kind": "service",
+        "dead_factor": 1.0,
+        "fill_factor": 1.0,
+        "earth_factor": 1.0,
+        "seismic": {
+          "horizontal": "out",
+          "vertical": "down"
+        },
+        "seismic_factor": 1.0,
+        "backfill": false
+      },
+      "expected": {
+        "N_kN": 124.48799999999999,
+        "H_kN": 11.855999999999998,
+        "Mr_kNm": 241.9956,
+        "Mo_kNm": 16.996799999999997,
+        "e_m": -0.6426065162907268,
+        "x_m": 1.8073934837092733,
+        "q_max_kPa": 45.396584756351515,
+        "q_toe_kPa": 45.396584756351515,
+        "q_heel_kPa": 5.41484381507705,
+        "contact": 1.0,
+        "FS_sliding": 6.069838056680163,
+        "FS_overturning": 14.23771533465123,
+        "bearing": "PASS",
+        "contact_status": "PASS",
+        "sliding": "PASS",
+        "overturning": "PASS",
+        "pivot": "puntera",
+        "plane": ""
+      }
+    }
+  ],
+  "base_ac": {
+    "case": {
+      "case": "0.9D+0.9H+1.0E escenario 2",
+      "kind": "factored",
+      "dead_factor": 0.9,
+      "fill_factor": 0.9,
+      "earth_factor": 0.9,
+      "seismic": {
+        "horizontal": "in",
+        "vertical": "down"
+      },
+      "seismic_factor": 1.0
+    },
+    "expected": {
+      "heel_V_kN": 19.602935893653978,
+      "heel_M_kNm": 8.455552658806255,
+      "toe_V_kN": 46.656517489701294,
+      "toe_M_kNm": 22.648552968638683,
+      "plane": "AC"
+    }
+  },
+  "stem_tapered": {
+    "config": {
+      "stem_top": 250.0,
+      "front_batter": 150.0
+    },
+    "case": {
+      "case": "1.2D+1.6H+1.0E escenario 1",
+      "kind": "factored",
+      "dead_factor": 1.2,
+      "fill_factor": 1.6,
+      "earth_factor": 1.6,
+      "seismic": {
+        "horizontal": "out",
+        "vertical": "up"
+      },
+      "seismic_factor": 1.0
+    },
+    "expected": [
+      {
+        "z_m": 0.0,
+        "V_kN": 141.10128411245782,
+        "M_kNm": 257.90385233737334
+      },
+      {
+        "z_m": 2.5,
+        "V_kN": 42.09583467309757,
+        "M_kNm": 40.763623598400585
+      },
+      {
+        "z_m": 4.0,
+        "V_kN": 10.009180097287507,
+        "M_kNm": 4.2457951850935896
+      },
+      {
+        "z_m": 4.5,
+        "V_kN": 3.8663977533185,
+        "M_kNm": 0.8717500803858456
+      }
+    ]
   }
 }

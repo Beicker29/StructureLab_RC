@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 from pydantic import ValidationError
-from wall_inputs import basis, internal_soil, project, wall
+from wall_inputs import bars, basis, internal_soil, project, wall
 
 from structurelab_rc.codes.registry import PROFILES
 from structurelab_rc.domain.footing.service import BEARING, CONTACT
@@ -117,6 +117,81 @@ def test_the_seismic_stem_matches_the_oracle(item: dict[str, Any]) -> None:
     method = item["case"].get("method", "rankine")
     case = {key: value for key, value in item["case"].items() if key != "method"}
     own, soil = _wall([case], method), _soil(method)
+    thrust = case_thrust(own, soil, own.cases[0], stem_thrust(own, soil))
+    for row in item["expected"]:
+        shear, moment = stem_section(own, soil, (own.cases[0], thrust), row["z_m"] * 1e3)
+        assert shear == pytest.approx(row["V_kN"], rel=TOLERANCE, abs=1e-9), row["z_m"]
+        assert moment == pytest.approx(row["M_kNm"] * 1e3, rel=TOLERANCE, abs=1e-6), row["z_m"]
+
+
+def _configured(cfg: dict[str, Any], case: dict[str, Any]) -> tuple[RetainingWall, RetainingSoil]:
+    """El muro y el suelo de una configuración del oráculo (talón, teoría, talud, sobrecarga, llave, pasiva y pantalla
+    variable), con el caso."""
+    change: dict[str, Any] = {}
+    for key, name in (("heel", "heel"), ("toe", "toe"), ("slope", "backfill_slope"), ("surcharge", "surcharge"),
+                      ("stem_top", "stem_thickness_top"), ("front_batter", "stem_front_batter")):
+        if key in cfg:
+            change[name] = cfg[key]
+    if "key" in cfg:
+        position, width, depth, mu = cfg["key"]
+        change["shear_key"] = {"position": position, "width": width, "depth": depth, "soil_friction_coefficient": mu,
+                               "bars": bars("#5", 300.0), "cover": 75.0}
+    method = cfg.get("method", "rankine")
+    own = _wall([case], method, **change)
+    soil = {**ORACLE["soil"], **({"cohesion": 0.0} if method == "coulomb" else {}),
+            **({"passive_coefficient": cfg["kp"], "unit_weight_front": cfg["gamma_front"]} if "kp" in cfg else {})}
+    return own, RetainingSoil.model_validate({"unit_weight_concrete_kNm3": ORACLE["unit_weight_concrete"], **soil})
+
+
+@pytest.mark.parametrize("item", ORACLE["stability_extra"], ids=[item["id"] for item in ORACLE["stability_extra"]])
+def test_the_seismic_stability_of_each_configuration_matches_the_oracle(item: dict[str, Any]) -> None:
+    """Problema 3 de la auditoría: sobrecarga (empuje con Kae y 1 − kv, e inercia de su peso), talud, Coulomb con talón
+    corto (AC con δ = φ' y la cuña), llave de cortante con sismo, y la pasiva solo hacia afuera."""
+    own, soil = _configured(item["config"], item["case"])
+    checks = {check.name: check for check in stability_checks(PROFILES["aci-318-25"], own, soil, stability_thrust(own, soil))}
+    bearing, sliding, overturning = checks[BEARING], checks[SLIDING], checks[OVERTURNING]
+    expected, values = item["expected"], dict(checks[BEARING].values)
+
+    def close(actual: float | None, value: float, scale: float) -> None:
+        assert actual == pytest.approx(value * scale, rel=TOLERANCE, abs=1e-9)
+
+    close(values["N"], expected["N_kN"], KN)
+    close(values["H"], expected["H_kN"], KN)
+    close(values["Mr"], expected["Mr_kNm"], KNM)
+    close(values["Mo"], expected["Mo_kNm"], KNM)
+    close(values["e"], expected["e_m"], 1e3)
+    close(bearing.demand, expected["q_max_kPa"], KPA)
+    close(dict(sliding.values)["FS"], expected["FS_sliding"], 1.0)
+    close(dict(overturning.values)["FS"], expected["FS_overturning"], 1.0)
+    statuses = tuple(str(checks[name].status) for name in (BEARING, CONTACT, SLIDING, OVERTURNING))
+    assert statuses == (expected["bearing"], expected["contact_status"], expected["sliding"], expected["overturning"])
+    if expected["plane"]:
+        thrust = case_thrust(own, soil, own.cases[0], stability_thrust(own, soil))
+        assert thrust.plane.name == expected["plane"]
+
+
+def test_the_seismic_heel_on_the_ac_plane_matches_the_oracle() -> None:
+    """Problema 3: el talón y la puntera con el plano AC (escenario 2, el talón pasa a corto): el suelo como la cuña menos
+    la cuña de concreto, Pv triangular y ΔPv lineal a lo largo de AC, con los pesos por (factor − kv·E)."""
+    item = ORACLE["base_ac"]
+    own, soil = _wall([item["case"]]), _soil()
+    case, thrust = own.cases[0], stability_thrust(own, soil)
+    assert case_thrust(own, soil, case, thrust).plane.name == item["expected"]["plane"] == "AC"
+    pressure = case_pressure(own, soil, case, thrust)
+    heel = heel_section(own, soil, (case, thrust, pressure), own.toe + own.stem_thickness)
+    toe = toe_section(own, soil, case, pressure, own.toe)
+    expected = item["expected"]
+    assert heel[0] == pytest.approx(expected["heel_V_kN"], rel=TOLERANCE)
+    assert heel[1] == pytest.approx(expected["heel_M_kNm"] * 1e3, rel=TOLERANCE)
+    assert toe[0] == pytest.approx(expected["toe_V_kN"], rel=TOLERANCE)
+    assert toe[1] == pytest.approx(expected["toe_M_kNm"] * 1e3, rel=TOLERANCE)
+
+
+def test_the_seismic_tapered_stem_matches_the_oracle() -> None:
+    """Problema 3: la pantalla de espesor variable (400 a 250 mm, la cara exterior inclinada) con la inercia de la pantalla
+    por encima de cada sección, con su espesor."""
+    item = ORACLE["stem_tapered"]
+    own, soil = _configured(item["config"], item["case"])
     thrust = case_thrust(own, soil, own.cases[0], stem_thrust(own, soil))
     for row in item["expected"]:
         shear, moment = stem_section(own, soil, (own.cases[0], thrust), row["z_m"] * 1e3)

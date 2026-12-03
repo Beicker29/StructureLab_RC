@@ -119,16 +119,6 @@ Geotechnical Engineering* SI, 8.ª ed., 2014, capítulo 13, sin simplificaciones
      en D-177).
    - El talón con el momento invertido (tracción abajo) en la construcción sin relleno: hoy BLOCKED. Lo mismo cualquier
      momento invertido de la base (fase A).
-   - **Casos de oráculo que faltan** (revisión del subagente revisor-normativo, 2026-12-02; CLAUDE.md pide casos en el
-     oráculo para cada cambio de cálculo). En `derive_wall_seismic.py`, los coeficientes y la matriz de 24 empujes ya
-     incluyen talud (en la comprobación de Chu rotado), Coulomb y talón corto; el muro completo (estabilidad, pantalla y
-     base) es Rankine con relleno horizontal, sin sobrecarga. Faltan, en el muro completo:
-     - sobrecarga (empuje con Kae y 1 − kv, e inercia de su peso);
-     - talud (α ≠ 0) en la estabilidad;
-     - la base con el plano AC (talón corto): la repartición de ΔPv a lo largo de AC;
-     - la llave de cortante con sismo y el deslizamiento hacia el relleno;
-     - la estabilidad completa con Coulomb;
-     - la pantalla de espesor variable con su inercia.
    - **Por definir: el FS al volcamiento con fuerzas de signo contrario** (revisión del subagente, 2026-12-02). Hoy cada
      fuerza horizontal se clasifica por su sentido: alrededor del extremo del talón, un ΔPae horizontal negativo (Coulomb
      en el escenario 2) suma al momento volcador mientras Pa suma al resistente, en vez de restarse del empuje. Las
@@ -211,8 +201,9 @@ La auditoría de solo lectura (`results/auditoria.md`, local) dejó cinco proble
 del DXF) y el 2 (el índice de decisiones) están resueltos. Quedan los problemas 3, 4 y 5:
 
 - **Problema 3, huecos de los oráculos:**
-  - El sismo del muro: los casos que faltan están en
-    [Pendientes del voladizo](#pendientes-del-voladizo-después-de-las-fases-a-a-d).
+  - El sismo del muro: resuelto el 2026-12-03 (D-177, control). `derive_wall_seismic.py` cubre ahora, en el muro
+    completo, la sobrecarga, el talud, Coulomb con talón corto (AC), la llave de cortante con sismo, la pasiva solo hacia
+    afuera, la base con el plano AC y la pantalla de espesor variable con su inercia.
   - Cabezales, tracción de servicio: en el caso E de `derived_pile_cap.json` (cabezal de tres pilotes), combinación
     0.6D + 0.7EX, el pilote P2 queda con R − ΔR < 0 y el programa lo reporta («Presion admisible del pilote: traccion»).
     El oráculo no lo lista y hoy solo lo fija una prueba de caracterización (`tests/test_pile_cap_units.py`). Agregarlo a
