@@ -603,9 +603,12 @@
 ### D-070: deslizamiento y volcamiento de zapatas
 
 - **Fecha:** 2026-11-08
-- **Problema:** ACI 318-25 13.2.6.1 exige dimensionar las zapatas contra el volcamiento y el deslizamiento en la interfaz
-  suelo–zapata "de acuerdo con el código general de construcción", sin método ni factores; NSR-10 remite al Título H,
-  que no está en `references/`.
+- **Problema:** ACI 318-25 13.2.6.1 exige dimensionar las zapatas para los efectos de apoyo sobre el suelo, el
+  volcamiento y el deslizamiento en la interfaz suelo–zapata "de acuerdo con el código general de construcción", sin
+  método ni factores. Texto (captura del usuario, corregido el 2026-12-03 en D-179, que agregó «bearing effects»):
+  "Foundations shall be proportioned for bearing effects, stability against overturning and sliding at the
+  soil-foundation interface in accordance with the general building code." NSR-10 remite al Título H, que no estaba en
+  `references/`.
 - **Decisión del usuario:**
   1. Los factores de seguridad los declara el usuario en `soil`: deslizamiento y volcamiento, cada uno con un valor para
      casos sin sismo y otro para casos con sismo.
@@ -4320,7 +4323,9 @@
   - Das 2016 §12.8: ec. 12.42 a 12.49 y tabla 12.8. Incluye Seed y Whitman (1970), ec. 12.45.
   - η_s: Kloukinas y Mylonakis (2024). No está en `references/`; la deducción se verificó aquí.
   - Factores de carga: ACI 5.3.8 y NSR-10 C.9.2.7 (factor de H) y NSR-10 C.9.2.1 (C.9-5 y C.9-7).
-  - kh, kv y los FS sísmicos son datos. NSR-10 Título H se revisará cuando esté en `references/`.
+  - kh, kv y los FS sísmicos son datos. NSR-10 Título H: los numerales H.5.2.5, H.6.7, H.6.8 y H.6.9 (tabla H.6.9-1)
+    salen de las capturas del usuario del 2026-12-02 (consultas, abajo). El PDF está en `references/`
+    (`TITULO G-H-I-J-K_TOMO 4-166-377.pdf`), pero sus 212 páginas no se pudieron leer completas en este PC.
 - **Verificaciones del pedido (hechas):**
   - Tabla 12.8 (β = 90°, kv = 0, δ' = 0, α = 0, φ' = 30°): Kae = 0.397, 0.473 y 0.569 con kh = 0.1, 0.2 y 0.3.
   - Escenario 2 (kh = −0.2): Kae = 0.235.
@@ -4379,8 +4384,20 @@
     - `seismic`: `{"horizontal": "out" | "in", "vertical": "up" | "down"}`;
     - `seismic_factor`;
     - `backfill` (`true` por omisión).
-  - `RetainingSoil`: `sliding_safety_factor_seismic`, `overturning_safety_factor_seismic` y `seismic_bearing_factor`,
-    obligatorios si algún caso tiene sismo.
+  - `RetainingSoil`: `sliding_safety_factor_seismic`, `overturning_safety_factor_seismic` y
+    `min_contact_fraction_seismic`, obligatorios si algún caso tiene sismo; `sliding_safety_factor_construction` y
+    `overturning_safety_factor_construction`, obligatorios si algún caso de construcción no tiene sismo (consulta 2, abajo).
+  - `seismic_bearing_factor` (en `BearingSoil`): opcional, 1.0 por omisión (sin aumento) y no menor que 1.0, como en las
+    zapatas (D-079). Corregido el 2026-12-02 por la revisión del subagente revisor-normativo: este texto lo daba como
+    obligatorio, mientras el código y muros.md lo tratan como opcional.
+- **Numerales de los casos con sismo y de construcción** (decisión del usuario, 2026-12-02, revisión del subagente):
+  - La estabilidad (deslizamiento y volcamiento) y el contacto citan los del muro, aunque los mínimos sean declarados:
+    `seismic_stability`, `seismic_contact`, `construction_stability` y `construction_contact` en
+    `codes/<perfil>/retaining_wall.py`.
+  - En la NSR-10, la tabla H.6.9-1 (seudoestático o construcción). En el ACI, que no fija mínimos geotécnicos, 13.2.6.1 con
+    la nota de los mínimos declarados.
+  - Los casos estáticos y la presión admisible no cambian: los numerales de las zapatas.
+  - Cambia la huella de `muro_sismo.json` en los dos perfiles (solo los textos `clause` del resultado y de la memoria).
 - **Implementación:**
   - `mechanics/earth_pressure.py`: `seismic_inclination`, `seed_whitman_factor` y `mononobe_okabe_coefficient` (Coulomb en
     el marco rotado por el factor; igual a la ec. 12.43).
@@ -4645,6 +4662,65 @@
   combinadas salían en `resultado.json` sin unidad (N·mm y MPa crudos); ahora `Ms [kN-m]` y `fs calculado [MPa]`, con su
   descripción en la memoria. Cambian otra vez las huellas de las combinadas, las T invertidas y las tipologías; el
   cálculo no cambia.
+
+### D-178: `limit` de `bar_options` por designación
+
+- **Fecha:** 2026-12-02
+- **Problema** (auditoría del 2026-12-02, encontrado por el agente test-engineer):
+  - `design/bars.py` cortaba con `len(options) > limit` después de agregar la opción, y el `break` solo salía del ciclo
+    de las separaciones. `limit` se contaba sobre todas las designaciones.
+  - En la práctica, la primera designación aportaba `limit + 1` opciones y cada una de las demás solo una (la más
+    barata).
+  - El docstring decía «limit corta la lista».
+  - En los ejemplos congelados no cortaba nunca: los llamadores pasaban 12 × designaciones y, con sus pasos y anchos, una
+    designación da como mucho unas 11 separaciones (con un paso de 10 mm pueden ser más de 12). El respaldo uniforme de
+    `band_options` (`limit=4`, una designación) devolvía 5.
+- **Alternativas evaluadas:**
+  - V1: las `limit` más baratas en total. Puede dejar designaciones enteras fuera de la búsqueda.
+  - V2: corte estricto en el orden de generación. Deja fuera las designaciones del final del catálogo.
+  - V3: hasta `limit` opciones por designación, ordenadas por costo.
+  - V1 y V2 se probaron en un worktree: las 86 huellas no cambiaron.
+- **Decisión del usuario:** V3.
+  - `limit` es el máximo de opciones por designación: las de mayor separación, que son las más livianas de esa
+    designación.
+  - Las búsquedas pasan `_MAT_TRIES` (12) en lugar de `_MAT_TRIES × n.º de designaciones` (`design/footing/typology.py`,
+    `design/pile_cap/search.py`).
+  - El respaldo uniforme de `band_options` pasa 4 (`_BAND_TRIES`), como las 4 separaciones de la franja.
+- **Por qué no cambia resultados:** dentro de cada designación el peso crece con el orden de generación, así que con 12
+  por designación las 12 más baratas del total son las mismas que sin límite. Las búsquedas toman `[:12]` de la lista ya
+  ordenada por costo (comprobado en `typology.py` y `search.py`). El único cambio posible es el respaldo de
+  `band_options`, de 5 a 4 opciones; con V1 (el mismo cambio en ese punto) las huellas no cambiaron.
+- **Control:**
+  - `test_limit_counts_per_designation`: cada designación con a lo sumo `limit`, ninguna designación fuera, las más
+    livianas de cada una, ordenadas por costo e iguales a la lista sin límite cuando `limit` alcanza.
+  - `test_limit_twelve_cuts_without_changing_the_twelve_cheapest` (agregada tras la revisión del PR): con paso de 10 mm,
+    `limit` = 12 sí corta y las 12 más baratas del total no cambian. La versión anterior del control usaba datos en los
+    que el límite no cortaba, así que no probaba la equivalencia.
+  - `test_bar_options_without_moment` (antes `test_caracterizacion_bar_options_without_moment`, de caracterización):
+    con `limit` = 4 salen 4 opciones (antes 5); ahora valida esta decisión.
+  - Huellas: las 86 pasan sin regenerar (`pytest tests/test_fingerprints.py`, 2026-12-02); ningún resultado cambia.
+
+### D-179: el contacto del muro cita ACI 318-25 13.2.6.1 («bearing effects»)
+
+- **Fecha:** 2026-12-03
+- **Problema** (revisión del PR de `mejora/auditoria`, hallazgo 8): en el ACI, D-177 y `docs/formatos/muros.md` decían
+  que la estabilidad *y el contacto* de los casos con sismo y de construcción citan 13.2.6.1, pero el código citaba solo
+  D-177 o D-052 en el contacto. Faltaba saber si 13.2.6.1 cubre el contacto.
+- **Texto de la norma** (captura del usuario): ACI 318-25 13.2.6.1, "Foundations shall be proportioned for bearing
+  effects, stability against overturning and sliding at the soil-foundation interface in accordance with the general
+  building code."
+- **Decisión del usuario:** 13.2.6.1 cubre también el contacto («bearing effects»).
+  - En `codes/aci_318_25/retaining_wall.py`, `seismic_contact` y `construction_contact` citan 13.2.6.1 («bearing
+    effects»). El método y los límites siguen en D-052 y D-177: la fracción mínima en contacto la declara el usuario.
+  - D-070 se corrige para incluir «bearing effects» con la cita textual.
+  - Con esto, lo que decían D-177 y `muros.md` sobre el contacto en el ACI queda correcto, sin cambiar su texto.
+- **Alcance:** solo los numerales del contacto del muro en los casos con sismo y de construcción, los que viven en el
+  perfil. El contacto de los casos estáticos (zapatas y muro) usa `CONTACT_CLAUSE` de `domain/footing/service.py`, común
+  a los dos perfiles («D-052, mínimo declarado por el usuario»); no cambia (ver la consulta en el cierre de esta tarea).
+- **Control:** `test_each_situation_cites_its_clauses` comprueba que en el ACI los cuatro numerales por situación empiezan
+  por 13.2.6.1.
+- **Huellas:** se espera que cambie solo `examples/aci_318_25/muros/voladizo/pruebas/muro_sismo.json` (los textos
+  `clause` del contacto en el resultado y la memoria), el único ejemplo ACI con casos con sismo o de construcción.
 
 ## Consultas abiertas
 
