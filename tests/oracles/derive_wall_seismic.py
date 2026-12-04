@@ -469,7 +469,7 @@ STEM_HEIGHTS = (0.0, 2.5, 4.0, 4.5)
 # Casos del muro completo que faltaban (ROADMAP, problema 3): cada uno es (id, configuración, caso de servicio).
 SURCHARGE_CASE = {**SERVICE[0], "case": "D+H+L+E escenario 1, sobrecarga", "surcharge_factor": 1.0,
                   "surcharge_weight_factor": 1.0}
-EXTRA_STABILITY = [
+EXTRA_STABILITY: list[tuple[str, dict, dict]] = [
     ("sobrecarga", {"surcharge": 10.0}, SURCHARGE_CASE),
     ("talud", {"slope": 10.0}, {**SERVICE[0], "case": "D+H+E escenario 1, talud de 10 grados"}),
     # Talón corto con sismo (θ_v = 8.1° < η_s = 10.9°) y una puntera de 3 m para que la resultante quede en la base.

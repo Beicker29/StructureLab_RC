@@ -1,0 +1,107 @@
+{
+  "description": "Diseño del muro en voladizo (D-180, etapa B1): las alturas, el suelo, los recubrimientos y los casos del ejemplo 2 del manual ACI MNL-17(21) en SI (muro_voladizo.json); se buscan la puntera, el talón, los espesores de la base y de la pantalla, el refuerzo y f'c de menor costo. Unidades: mm, kPa y kN/m3; ángulos en grados; precios por m3 y por kg.",
+  "profile": "nsr-10",
+  "seismic": {
+    "level": "DES",
+    "justification": "Capacidad especial de disipación de energía (DES) declarada por el ingeniero para este ejemplo; el sismo del muro está pendiente (D-173)."
+  },
+  "concrete": {
+    "type": "normalweight",
+    "unit_weight_kNm3": 23.56
+  },
+  "reinforcement_steel": {
+    "fy": 413.7,
+    "fyt": 413.7,
+    "coating": "uncoated"
+  },
+  "retaining_soil": {
+    "unit_weight_backfill": 17.28,
+    "friction_angle": 35.0,
+    "friction_coefficient": 0.5,
+    "allowable_pressure_kPa": 143.64,
+    "min_contact_fraction": 1.0,
+    "sliding_safety_factor": 1.5,
+    "overturning_safety_factor": 2.0
+  },
+  "retaining_wall_design": {
+    "fc_options": [
+      21.0,
+      28.0
+    ],
+    "prices": {
+      "concrete_per_m3": {
+        "21": 480000,
+        "28": 520000
+      },
+      "steel_per_kg": 5200
+    },
+    "toe": {
+      "min": 0,
+      "max": 1400,
+      "step": 200
+    },
+    "heel": {
+      "min": 800,
+      "max": 2600,
+      "step": 200
+    },
+    "stem_thickness": {
+      "min": 250,
+      "max": 450,
+      "step": 50
+    },
+    "base_thickness": {
+      "min": 400,
+      "max": 700,
+      "step": 100
+    },
+    "bars": [
+      "#4",
+      "#5",
+      "#6",
+      "#7"
+    ],
+    "spacing_step": 25,
+    "ends": {
+      "stem_foot": "hook90",
+      "base": "straight"
+    }
+  },
+  "retaining_walls": [
+    {
+      "id": "M1",
+      "quantity": 1,
+      "length": 10000.0,
+      "stem_height": 4876.8,
+      "backfill_height": 4876.8,
+      "stem_cover": 50.8,
+      "base_cover": 76.2,
+      "earth_pressure": {
+        "state": "active",
+        "method": "rankine"
+      },
+      "cases": [
+        {
+          "case": "D+H",
+          "kind": "service",
+          "dead_factor": 1.0,
+          "fill_factor": 1.0,
+          "earth_factor": 1.0
+        },
+        {
+          "case": "1.2D+1.6H",
+          "kind": "factored",
+          "dead_factor": 1.2,
+          "fill_factor": 1.6,
+          "earth_factor": 1.6
+        }
+      ]
+    }
+  ],
+  "detailing": {
+    "stock_length_mm": 12000
+  },
+  "drawing": {
+    "scale": 50
+  }
+}

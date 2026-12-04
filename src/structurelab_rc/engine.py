@@ -19,6 +19,7 @@ from structurelab_rc.design.footing.profiling import DESIGN_STAGES, Stage, profi
 from structurelab_rc.design.footing.typologies import DesignResult, typology_curve
 from structurelab_rc.design.footing.typology import Context
 from structurelab_rc.design.pile_cap import search as pile_cap_design
+from structurelab_rc.design.retaining_wall import search as wall_design
 from structurelab_rc.detailing.schedule import BarRun, ScheduleRow, schedule
 from structurelab_rc.detailing.units import Member, Unit, units
 from structurelab_rc.domain.basis import Basis
@@ -68,6 +69,7 @@ from structurelab_rc.model.loader import (
     load_footing_template,
     load_pile_cap_design,
     load_project,
+    load_retaining_wall_design,
     load_template,
     validate_input,
 )
@@ -75,6 +77,7 @@ from structurelab_rc.model.pile_cap import PileCap
 from structurelab_rc.model.pile_cap_design import PileCapDesignProject
 from structurelab_rc.model.project import Project
 from structurelab_rc.model.retaining_wall import RetainingWall
+from structurelab_rc.model.retaining_wall_design import RetainingWallDesignProject
 from structurelab_rc.model.template import (
     EtabsCombinedDesignTemplate,
     EtabsFootingDesignTemplate,
@@ -102,7 +105,8 @@ RUN_KINDS = {"project": "proyecto de verificación", "design": "diseño por tipo
              "etabs_curve": "plantilla de curva costo-N de ETABS",
              "etabs_combined_design": "plantilla de diseño de zapata combinada de ETABS",
              "pile_cap_design": "diseño de cabezales",
-             "etabs_pile_cap_design": "plantilla de diseño de cabezales de ETABS"}
+             "etabs_pile_cap_design": "plantilla de diseño de cabezales de ETABS",
+             "retaining_wall_design": "diseño de muros en voladizo"}
 
 
 LOCATION = "localizacion"  # el "elemento" del dibujo con las plantas de localización del proyecto (D-130)
@@ -152,8 +156,8 @@ def run_plan(path: Path, output: Path | None = None) -> RunPlan:
     """El tipo del ejemplo por su contenido (D-096): plantilla de ETABS (de zapatas, con los Excel de reacciones y de
     combinaciones en etabs_files, D-137; o de vigas, con miembros con Unique Name) con sus
     Excel en etabs_files (rutas relativas a la plantilla); diseño por tipologías (design y columns), curva costo-N si
-    trae curve; diseño de zapata combinada (combined_design, D-107); diseño de cabezales (pile_cap_design, D-141); si no,
-    un proyecto de verificación."""
+    trae curve; diseño de zapata combinada (combined_design, D-107); diseño de cabezales (pile_cap_design, D-141); diseño
+    de muros (retaining_wall_design, D-180); si no, un proyecto de verificación."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as error:
@@ -185,11 +189,8 @@ def run_plan(path: Path, output: Path | None = None) -> RunPlan:
         return RunPlan("etabs_beams", path, out, workbook=excel("workbook"))
     if "design" in data and "columns" in data:
         return RunPlan("curve" if "curve" in data else "design", path, out)
-    if "combined_design" in data:
-        return RunPlan("combined_design", path, out)
-    if "pile_cap_design" in data:
-        return RunPlan("pile_cap_design", path, out)
-    return RunPlan("project", path, out)
+    designs = ("combined_design", "pile_cap_design", "retaining_wall_design")  # el diseño por la clave de su bloque
+    return RunPlan(next((key for key in designs if key in data), "project"), path, out)
 
 
 def validate_file(path: Path) -> Check:
@@ -541,7 +542,7 @@ def import_etabs_footings(
     return project, summary, validation
 
 
-def _validate_design(design: FootingDesignProject | CombinedDesignProject | PileCapDesignProject) -> Check:
+def _validate_design(design: FootingDesignProject | CombinedDesignProject | PileCapDesignProject | RetainingWallDesignProject) -> Check:
     """El perfil y el nivel sísmico, y que las barras del bloque de diseño estén en el catálogo."""
     errors = []
     profile = PROFILES.get(design.profile)
@@ -550,7 +551,9 @@ def _validate_design(design: FootingDesignProject | CombinedDesignProject | Pile
     elif design.seismic.level not in profile.seismic.seismic_levels():
         errors.append(invalid_input(f"El nivel sismico '{design.seismic.level}' no existe en {profile.id}"))
     known = {bar.designation for bar in load_engine().bars}
-    if isinstance(design, PileCapDesignProject):
+    if isinstance(design, RetainingWallDesignProject):
+        bars = set(design.retaining_wall_design.bars)
+    elif isinstance(design, PileCapDesignProject):
         bars = {*design.pile_cap_design.bars, *design.pile_cap_design.dowel_bars}
     elif isinstance(design, FootingDesignProject):
         bars = {*design.design.bars, *design.design.dowel_bars}
@@ -689,6 +692,24 @@ def design_pile_caps_file(path: Path) -> tuple[dict[str, Any] | None, pile_cap_d
         reasons = "; ".join(item.failure for _, designs in result.options for item in designs if item.failure)
         return None, result, check_from_errors(CHECK_NAME, [invalid_input(f"Sin solucion dentro de los limites: {reasons}")])
     return pile_cap_design.designed_project(ctx, result), result, validation
+
+
+def design_retaining_walls_file(path: Path) -> tuple[dict[str, Any] | None, wall_design.DesignResult | None, Check]:
+    """Diseño de muros en voladizo (D-180): el proyecto de verificación con los muros de menor costo, el resultado de la
+    búsqueda (cada f'c, cada muro y sus geometrías probadas) y la validación; sin solución, un Check con el motivo."""
+    try:
+        design = load_retaining_wall_design(path)
+    except ProjectLoadError as error:
+        return None, None, check_from_errors(CHECK_NAME, error.errors)
+    validation = _validate_design(design)
+    if validation.status is Status.FAIL:
+        return None, None, validation
+    ctx = wall_design.Context(design, PROFILES[design.profile], load_engine().bars)
+    result = wall_design.design_walls(ctx)
+    if result.fc is None:
+        reasons = "; ".join(item.failure for _, designs in result.options for item in designs if item.failure)
+        return None, result, check_from_errors(CHECK_NAME, [invalid_input(f"Sin solucion dentro de los limites: {reasons}")])
+    return wall_design.designed_project(ctx, result), result, validation
 
 
 def design_combined_file(

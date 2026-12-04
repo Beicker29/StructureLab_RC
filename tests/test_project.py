@@ -46,9 +46,10 @@ _COMBINED_NAMES = ("diseno_combinada.json", "diseno_combinada_formas.json", "dis
                    "diseno_t_invertida_formas.json")
 TEMPLATES = [path for path in _ALL if path.stem.endswith("_etabs")]
 EXAMPLES = [path for path in _ALL if path not in TEMPLATES and not path.name.startswith(("diseno_", "curva_"))]
-# Diseño por tipologías y su curva; los de cabezales (D-141) se prueban en test_pile_cap_design.py.
+# Diseño por tipologías y su curva; los de cabezales (D-141) se prueban en test_pile_cap_design.py y los de muros (D-180),
+# en test_retaining_wall_design.py.
 DESIGN_EXAMPLES = [path for path in _ALL if path not in TEMPLATES and path.name.startswith(("diseno_", "curva_"))
-                   and path.name not in _COMBINED_NAMES and _element(path) != "cabezales"]
+                   and path.name not in _COMBINED_NAMES and _element(path) not in ("cabezales", "muros")]
 COMBINED_DESIGNS = [path for path in _ALL if path.name in _COMBINED_NAMES]
 _LEVELS = {"ordinary": "DMI", "intermediate": "DMO", "special": "DES"}
 BARS = load_engine().bars

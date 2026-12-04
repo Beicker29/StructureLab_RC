@@ -277,6 +277,42 @@ Cada grupo de barras es `{"designation", "spacing" (mm), "end"}`, como en las za
 La validación revisa que las barras estén en el catálogo, que su separación deje espacio libre y que el refuerzo de las
 dos caras y los recubrimientos quepan en el espesor de la pantalla y en el de la base.
 
+## Proyecto de diseño (D-180, etapa B1)
+
+Lo reconoce `run` por el bloque `retaining_wall_design` (también `structurelab-rc design-retaining-walls <archivo>
+--output <carpeta>`). Es el proyecto de verificación con tres diferencias:
+
+- `concrete` no lleva `fc`: el diseño prueba los de `fc_options` y elige uno para todo el proyecto (el de menor costo
+  total con solución para todos los muros).
+- Cada muro de `retaining_walls[]` no declara lo que se diseña (`toe`, `heel`, `stem_thickness`, `base_thickness`,
+  `stem`, `base`). En B1 tampoco admite la pantalla variable (`stem_thickness_top`, `stem_front_batter`) ni la llave
+  (`shear_key`): quedan para B2. Con `detailing`, `length` es obligatorio.
+- El bloque `retaining_wall_design`:
+
+| Campo | Unidad | Descripción |
+| --- | --- | --- |
+| `fc_options` | MPa | f'c comerciales que se prueban, cada uno con precio |
+| `prices.concrete_per_m3` | moneda/m³ | precio del concreto por f'c (clave en MPa, como texto) |
+| `prices.steel_per_kg` | moneda/kg | precio del acero |
+| `toe`, `heel`, `stem_thickness`, `base_thickness` | mm | cada uno con `min`, `max` y `step`; la puntera o el talón pueden ir desde 0 |
+| `bars` | — | barras permitidas (del catálogo) |
+| `spacing_step` | mm | paso de las separaciones |
+| `ends.stem_foot` | — | extremo de las verticales de la cara del relleno dentro de la base: `straight`, `hook90` o `hook180` |
+| `ends.base` | — | extremo de las barras de la base; las verticales de la cara exterior y las horizontales van rectas |
+
+La búsqueda recorre las geometrías de menor a mayor concreto. Descarta primero las inestables (la estabilidad y las
+presiones de los casos de servicio). Para las demás arma el refuerzo de cada pieza por metro de muro: la opción más
+liviana que da el As requerido y el mínimo con la separación máxima del perfil, y las siguientes mientras falle algo
+de esa pieza. La corona prueba primero el gancho de 90° y luego el de 180°. La solución pasa toda la verificación
+de todos los casos declarados. Lo que no se arregla con barras (cortante, deformación neta, altura mínima, momento
+invertido de la base) descarta la geometría. El costo es concreto más acero en el largo del muro (sin `length`, en 1 m),
+sin multiplicar por `quantity`. El acero sale de la cartilla con `detailing` y, sin ella, de un estimado con barras
+rectas (D-127).
+
+Salida: `proyecto.json`, el proyecto de verificación con los muros diseñados (`run` lo verifica y deja sus entregables),
+y `resumen.json`, con el f'c elegido y, por f'c y muro, la mejor solución, cuántas geometrías se descartaron por
+estabilidad (`unstable`) y cada geometría estable probada con su costo o el motivo por el que no tiene solución.
+
 ## Salida
 
 `resultado.json` trae `retaining_soil` (el suelo en unidades de presentación) y `retaining_walls`, una entrada por muro

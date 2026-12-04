@@ -4757,8 +4757,25 @@
   - el gancho de la corona: primero el de 90° y, si no cabe, el de 180° (D-175);
   - el acero del costo: el de la cartilla si el proyecto declara despiece y, si no, el estimado (D-127);
   - un solo f'c por proyecto: gana el de menor costo total con solución para todos los muros (como los cabezales,
-    D-141).
-- **Fuera de B1:** la llave de cortante y la pantalla variable solo si vienen declaradas, sin buscarlas (B2).
+    D-141);
+  - el costo de cada muro es el de su largo (`length`; sin él, el de 1 m), sin multiplicar por `quantity`, como el
+    costo de cada cabezal (D-141).
+- **Fuera de B1:** la llave de cortante y la pantalla variable no se admiten en el proyecto de diseño (B2 las busca).
+- **Implementación:** `model/retaining_wall_design.py` (el bloque `retaining_wall_design` y los muros sin lo que se
+  diseña), `design/retaining_wall/search.py` (la búsqueda), `engine.design_retaining_walls_file` y el comando
+  `design-retaining-walls`, que deja `proyecto.json` (el proyecto de verificación con los muros diseñados) y
+  `resumen.json` (las geometrías probadas por f'c).
+- **Control (hecho como se propuso en el punto 7, 2026-12-04):**
+  - el oráculo independiente del costo, `tests/oracles/derive_wall_cost.py` → `tests/oracles/mechanics/wall_cost.json`
+    (concreto, acero estimado y costo por metro de tres muros);
+  - `tests/test_retaining_wall_design.py`: la solución diseñada verifica en PASS, y en una rejilla chica, sin poda,
+    ninguna geometría más barata pasa (consistencia con la verificación del paquete);
+  - ejemplos `diseno_muro_voladizo.json` y `diseno_muro_sismo.json` en los dos perfiles, con sus copias congeladas en
+    `pruebas/` y sus cuatro huellas nuevas (las demás no cambian).
+- **Límite conocido:** en las situaciones de construcción mayoradas de `muro_sismo.json`, el talón queda con el momento
+  invertido. La fase A lo deja en BLOCKED, así que ninguna geometría pasa. `diseno_muro_sismo.json` deja fuera esas
+  cuatro situaciones (las de servicio se quedan). Se resuelve cuando se verifique el momento invertido de la base
+  (pendiente en el ROADMAP).
 
 ## Consultas abiertas
 

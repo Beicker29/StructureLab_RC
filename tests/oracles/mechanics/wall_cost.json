@@ -1,0 +1,154 @@
+{
+  "description": "Costo del diseño del muro en voladizo (D-180): derive_wall_cost.py, sin el paquete. m³ y kg por metro de muro.",
+  "tolerance_rel": 1e-09,
+  "prices": {
+    "concrete_per_m3": 480000.0,
+    "steel_per_kg": 5200.0
+  },
+  "cases": [
+    {
+      "id": "manual",
+      "stem_height_mm": 4876.8,
+      "toe_mm": 600.0,
+      "heel_mm": 1800.0,
+      "stem_thickness_mm": 300.0,
+      "base_thickness_mm": 400.0,
+      "base_cover_mm": 76.2,
+      "bars": {
+        "back": [
+          "#6",
+          150.0
+        ],
+        "front": [
+          "#4",
+          450.0
+        ],
+        "horizontal": [
+          "#4",
+          450.0
+        ],
+        "top": [
+          "#5",
+          175.0
+        ],
+        "bottom": [
+          "#5",
+          275.0
+        ],
+        "longitudinal": [
+          "#5",
+          450.0
+        ]
+      },
+      "expected": {
+        "concrete_m3_per_m": 2.5430400000000004,
+        "steel_kg_per_m": 166.11640679365078,
+        "steel_by_piece": {
+          "back": 77.48894,
+          "front": 11.487547555555556,
+          "horizontal": 21.544618666666665,
+          "top": 22.59357257142857,
+          "bottom": 14.377728,
+          "longitudinal": 18.624000000000002
+        },
+        "cost_per_m": 2084464.5153269842
+      }
+    },
+    {
+      "id": "sin-puntera",
+      "stem_height_mm": 3000.0,
+      "toe_mm": 0.0,
+      "heel_mm": 1600.0,
+      "stem_thickness_mm": 250.0,
+      "base_thickness_mm": 450.0,
+      "base_cover_mm": 75.0,
+      "bars": {
+        "back": [
+          "#5",
+          200.0
+        ],
+        "front": [
+          "#4",
+          400.0
+        ],
+        "horizontal": [
+          "#4",
+          300.0
+        ],
+        "top": [
+          "#6",
+          250.0
+        ],
+        "bottom": [
+          "#4",
+          300.0
+        ],
+        "longitudinal": [
+          "#4",
+          350.0
+        ]
+      },
+      "expected": {
+        "concrete_m3_per_m": 1.5825,
+        "steel_kg_per_m": 85.22754166666667,
+        "steel_by_piece": {
+          "back": 26.19,
+          "front": 8.386875,
+          "horizontal": 19.880000000000003,
+          "top": 15.198,
+          "bottom": 5.632666666666667,
+          "longitudinal": 9.94
+        },
+        "cost_per_m": 1202783.2166666668
+      }
+    },
+    {
+      "id": "alto",
+      "stem_height_mm": 6500.0,
+      "toe_mm": 1200.0,
+      "heel_mm": 3000.0,
+      "stem_thickness_mm": 450.0,
+      "base_thickness_mm": 700.0,
+      "base_cover_mm": 75.0,
+      "bars": {
+        "back": [
+          "#7",
+          125.0
+        ],
+        "front": [
+          "#5",
+          375.0
+        ],
+        "horizontal": [
+          "#5",
+          300.0
+        ],
+        "top": [
+          "#7",
+          150.0
+        ],
+        "bottom": [
+          "#6",
+          200.0
+        ],
+        "longitudinal": [
+          "#5",
+          300.0
+        ]
+      },
+      "expected": {
+        "concrete_m3_per_m": 6.180000000000001,
+        "steel_kg_per_m": 461.34683333333334,
+        "steel_by_piece": {
+          "back": 173.39399999999998,
+          "front": 29.488,
+          "horizontal": 67.25333333333334,
+          "top": 91.26,
+          "bottom": 50.287499999999994,
+          "longitudinal": 49.664
+        },
+        "cost_per_m": 5365403.533333333
+      }
+    }
+  ]
+}

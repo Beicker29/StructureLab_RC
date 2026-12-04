@@ -31,7 +31,15 @@ structurelab-rc run examples/nsr_10/muros/voladizo/muro_llave.json
 structurelab-rc run examples/nsr_10/muros/voladizo/muro_lindero.json
 structurelab-rc run examples/nsr_10/muros/voladizo/muro_pantalla_variable.json
 structurelab-rc run examples/nsr_10/muros/voladizo/muro_sismo.json
+structurelab-rc run examples/nsr_10/muros/voladizo/diseno_muro_voladizo.json
+structurelab-rc run examples/nsr_10/muros/voladizo/diseno_muro_sismo.json
 ```
+
+Diseño (D-180, etapa B1): `diseno_muro_voladizo.json` y `diseno_muro_sismo.json`, los mismos de ACI 318-25. Buscan la
+puntera, el talón, los espesores y el refuerzo de menor costo y dejan `proyecto.json` (que además se verifica) y
+`resumen.json`. El de sismo deja fuera las situaciones de construcción mayoradas: en ellas el talón queda con el momento
+invertido (BLOCKED, pendiente). Con la NSR-10 la geometría que gana es la misma que con ACI (f'c 21 MPa; puntera de 600,
+talón de 1800, pantalla de 300 y base de 400 mm sin sismo; 800, 2200, 300 y 400 mm con sismo), con más acero.
 
 Con la NSR-10, el analista garantiza lo que la aplicación no verifica (D-177): el deslizamiento sin la pasiva frente al
 pie (H.6.7(b), no declarar `passive_coefficient`), los mínimos de la tabla H.6.9-1 (datos de `retaining_soil`) y kh y kv

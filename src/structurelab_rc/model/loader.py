@@ -9,6 +9,7 @@ from structurelab_rc.errors import StructuredError, invalid_input
 from structurelab_rc.model.design import CombinedDesignProject, FootingDesignProject
 from structurelab_rc.model.pile_cap_design import PileCapDesignProject
 from structurelab_rc.model.project import Project
+from structurelab_rc.model.retaining_wall_design import RetainingWallDesignProject
 from structurelab_rc.model.template import (
     EtabsCombinedDesignTemplate,
     EtabsFootingDesignTemplate,
@@ -83,3 +84,7 @@ def load_combined_design(path: Path) -> CombinedDesignProject:
 
 def load_pile_cap_design(path: Path) -> PileCapDesignProject:
     return _load(path, PileCapDesignProject, "el proyecto de diseño de cabezales")
+
+
+def load_retaining_wall_design(path: Path) -> RetainingWallDesignProject:
+    return _load(path, RetainingWallDesignProject, "el proyecto de diseño de muros")

@@ -33,7 +33,7 @@ def _expected_kind(path: Path) -> str:
             return "etabs_curve" if name.startswith("curva_") else design
         return "etabs_beams" if element_of(path) == "vigas" else "etabs_footings"
     if name.startswith("diseno_"):
-        return "pile_cap_design" if element_of(path) == "cabezales" else "design"
+        return {"cabezales": "pile_cap_design", "muros": "retaining_wall_design"}.get(element_of(path), "design")
     if name.startswith("curva_"):
         return "curve"
     return "project"

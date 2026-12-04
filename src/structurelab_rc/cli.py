@@ -17,6 +17,7 @@ from structurelab_rc.design.footing.combined import CombinedDesignResult
 from structurelab_rc.design.footing.profiling import stage_times
 from structurelab_rc.design.footing.typologies import DesignResult, Iteration, MilpInfo
 from structurelab_rc.design.pile_cap.search import summary as pile_cap_summary
+from structurelab_rc.design.retaining_wall.search import summary as wall_summary
 from structurelab_rc.domain.check import Check
 from structurelab_rc.domain.status import Status, aggregate
 from structurelab_rc.engine import (
@@ -27,6 +28,7 @@ from structurelab_rc.engine import (
     design_combined_file,
     design_footings,
     design_pile_caps_file,
+    design_retaining_walls_file,
     import_etabs,
     import_etabs_footings,
     profile_footings,
@@ -294,6 +296,26 @@ def _design_pile_caps(path: Path, output: Path) -> int:
     return 0
 
 
+def _design_retaining_walls(path: Path, output: Path) -> int:
+    project, result, check = design_retaining_walls_file(path)
+    print(f"{check.name}: {check.status}")
+    _print_errors(check)
+    if result is not None:
+        output.mkdir(parents=True, exist_ok=True)
+        (output / "resumen.json").write_text(json.dumps(wall_summary(result), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    if project is None or result is None:
+        return 1
+    (output / "proyecto.json").write_text(json.dumps(project, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(f"f'c = {result.fc:g} MPa; costo total {result.cost:.2f} (concreto y acero)")
+    for design in result.walls:
+        best = design.best
+        assert best is not None
+        toe, heel, t, hb = best.geometry
+        print(f"  {design.id}: puntera {toe:g}, talon {heel:g}, pantalla {t:g}, base {hb:g} mm; costo {best.cost:.2f}")
+    print(f"Proyecto escrito en {output / 'proyecto.json'} y geometrias probadas en {output / 'resumen.json'}")
+    return 0
+
+
 def _milp_summary(milp: MilpInfo) -> dict[str, Any]:
     return {"status": milp.status, "dp_cost": round(milp.dp_cost, 2), "dp_distinct_count": milp.dp_distinct_count,
             "milp_cost": None if milp.milp_cost is None else round(milp.milp_cost, 2), "candidates": milp.candidates,
@@ -406,6 +428,7 @@ def _run_example(plan: RunPlan, workers: int | None, full: bool) -> int:
         "design": lambda: _design_footings(path, out, workers, False, None),
         "combined_design": lambda: _design_combined(path, out, workers),
         "pile_cap_design": lambda: _design_pile_caps(path, out),
+        "retaining_wall_design": lambda: _design_retaining_walls(path, out),
     }
     if plan.kind in designs:  # diseña y verifica el proyecto diseñado (con las alertas del diseño por tipologías, D-172)
         return designs[plan.kind]() or _report(out / "proyecto.json", out, full, _alerts(out) if plan.kind == "design" else None)
@@ -516,6 +539,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     caps = commands.add_parser("design-pile-caps", help="disena cabezales sobre pilotes (D-141)")
     caps.add_argument("project", type=Path, help="proyecto de diseno en JSON (cabezales y bloque pile_cap_design)")
     caps.add_argument("--output", type=Path, required=True, help="carpeta donde escribir proyecto.json y resumen.json")
+    walls = commands.add_parser("design-retaining-walls", help="disena muros de contencion en voladizo (D-180)")
+    walls.add_argument("project", type=Path, help="proyecto de diseno en JSON (muros y bloque retaining_wall_design)")
+    walls.add_argument("--output", type=Path, required=True, help="carpeta donde escribir proyecto.json y resumen.json")
     curve = commands.add_parser("typology-curve", help="curva costo-N del diseno por tipologias (D-078)")
     curve.add_argument("project", type=Path, help="proyecto de diseno en JSON (columnas y bloque design)")
     curve.add_argument("--output", type=Path, required=True, help="carpeta de salida: resultado.json, curva.csv, curva.svg y la memoria")
@@ -534,6 +560,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "design-footings": lambda: _design_footings(args.project, args.output, args.workers, args.profile, args.method),
         "design-combined": lambda: _design_combined(args.project, args.output, args.workers),
         "design-pile-caps": lambda: _design_pile_caps(args.project, args.output),
+        "design-retaining-walls": lambda: _design_retaining_walls(args.project, args.output),
         "typology-curve": lambda: _typology_curve(args.project, args.output, args.n, args.workers, args.method),
         "import-etabs-footings": lambda: _import_etabs_footings(args.service, args.factored, args.template, args.output,
                                                                 (args.locations, args.combinations)),

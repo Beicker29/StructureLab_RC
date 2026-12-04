@@ -15,6 +15,15 @@ y de salida están en [docs/formatos/muros.md](../../../../docs/formatos/muros.m
 | `muro_pantalla_variable.json` | El ejemplo 13.1 de Das (2016): pantalla de 0.7 m en la base y 0.5 m en la corona con la cara exterior inclinada, relleno inclinado 10°, puntera de 0.7 m y talón de 2.6 m. N = 470.4 kN/m y q = 189.1 y 46.1 kPa, como Das (470.42, 189.2 y 45.9); Das usa Rankine sobre AB y aquí, con talón corto, Chu sobre AC (D-173), así que el FS al volcamiento es 3.12 (Das 2.98). El refuerzo, qa y μ son supuestos. |
 | `muro_sismo.json` | Sismo pseudoestático (D-177): el muro de `muro_voladizo.json` con kh = 0.20 y kv = 0.10 declarados (construcción: 0.10 y 0.05), FS seudoestáticos de 1.05 y 2.00 y contacto mínimo de 0.75 (e/B ≤ 1/4; NSR-10, tabla H.6.9-1) y qa × 1.33, y las nueve situaciones de servicio y mayoradas: la estática, el escenario 1 (inercias hacia afuera, 1.2D + 1.6H + 1.0E) y el escenario 2 (hacia el relleno, 0.9D + 0.9H + 1.0E) con kv arriba y abajo, y la construcción sin relleno en los cuatro sentidos. El muro del manual, sin diseño sísmico, no cumple el escenario 1 (presión, contacto, deslizamiento, volcamiento y flexión de la pantalla). En el escenario 2 el talón pasa a corto (η_s > θ_v) y el empuje va sobre AC. En la construcción mayorada sin relleno el talón queda con el momento invertido: BLOCKED (no está en la fase A). |
 
+Diseño (D-180, etapa B1): los proyectos `diseno_*.json` no traen la puntera, el talón, los espesores ni el refuerzo, y
+`run` busca los de menor costo con los límites y precios de `retaining_wall_design`. Deja `proyecto.json` (el muro
+diseñado, que además verifica) y `resumen.json` (las geometrías probadas).
+
+| Ejemplo | Qué muestra |
+| --- | --- |
+| `diseno_muro_voladizo.json` | El diseño con los datos de `muro_voladizo.json`: f'c 21 o 28 MPa, puntera de 0 a 1.4 m, talón de 0.8 a 2.6 m, pantalla de 250 a 450 mm y base de 400 a 700 mm. Gana f'c 21 MPa con puntera de 600, talón de 1800, pantalla de 300 y base de 400 mm. |
+| `diseno_muro_sismo.json` | El diseño con los datos de `muro_sismo.json`, sin las cuatro situaciones de construcción mayoradas: en ellas el talón queda con el momento invertido (BLOCKED, pendiente) y ninguna geometría pasaría. Gana f'c 21 MPa con puntera de 800, talón de 2200, pantalla de 300 y base de 400 mm. |
+
 Estos archivos son **para iterar**: se pueden cambiar libremente para probar parámetros. Las pruebas, las huellas y la CI
 leen solo la copia congelada de [`pruebas/`](pruebas/LEEME.md) (D-098).
 
@@ -30,4 +39,6 @@ structurelab-rc run examples/aci_318_25/muros/voladizo/muro_llave.json
 structurelab-rc run examples/aci_318_25/muros/voladizo/muro_lindero.json
 structurelab-rc run examples/aci_318_25/muros/voladizo/muro_pantalla_variable.json
 structurelab-rc run examples/aci_318_25/muros/voladizo/muro_sismo.json
+structurelab-rc run examples/aci_318_25/muros/voladizo/diseno_muro_voladizo.json
+structurelab-rc run examples/aci_318_25/muros/voladizo/diseno_muro_sismo.json
 ```

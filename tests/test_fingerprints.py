@@ -20,6 +20,7 @@ from structurelab_rc.engine import (
     design_combined_file,
     design_footings,
     design_pile_caps_file,
+    design_retaining_walls_file,
     import_etabs,
     import_etabs_footings,
     report_file,
@@ -69,6 +70,8 @@ def _fingerprint(name: str, work: Path) -> dict[str, str]:
         raw = json.loads(project.read_text(encoding="utf-8"))
         if "pile_cap_design" in raw:  # diseño de cabezales (D-141)
             data = design_pile_caps_file(project)[0]
+        elif "retaining_wall_design" in raw:  # diseño de muros en voladizo (D-180)
+            data = design_retaining_walls_file(project)[0]
         elif "combined_design" in raw:  # D-107, D-113
             data = design_combined_file(project, workers=2)[0]
         else:

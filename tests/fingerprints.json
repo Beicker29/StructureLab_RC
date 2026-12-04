@@ -56,6 +56,18 @@
     "memoria.txt": "0867a8c3a4eae4c1fbbc37f7a5a281529d0970694bfc22021545d4e1f3c44346",
     "cabezal_dos_columnas_drawing.json": "6611d2ec8443277b45372483a699fa85ff92c0e5faec1777969e095182f0c1a0"
   },
+  "examples/aci_318_25/muros/voladizo/pruebas/diseno_muro_sismo.json": {
+    "proyecto.json": "e71c2b596329c2578d312d8906095711056f73e164329a5cb07c2b6e7f933d7c",
+    "resultado.json": "52da203f652c6b2b5571c53aed1d80e62e56d03ef94cb2cd1e3bc6675c8b169c",
+    "memoria.txt": "93d7549b2d923dd24e9c44c0c958a8613ee6cad78c65a84969742f601eabe7a7",
+    "diseno_muro_sismo_drawing.json": "f28e9e1f438111a76abbc4824d3d0de656b010d090e714057bc59004bbb253e4"
+  },
+  "examples/aci_318_25/muros/voladizo/pruebas/diseno_muro_voladizo.json": {
+    "proyecto.json": "8bf136e30188ef3e467c3d9c59b185e4f5b03926a2184e34bc1b3c96b02ed4be",
+    "resultado.json": "13ab8118798fa83deeefcc8ab66d78f8872552c47d8f7784213bfaf06bfbd139",
+    "memoria.txt": "fe0969fb1d74e1710107065951f7e81c545f6489d3c4d74b037a58a6e00c79d0",
+    "diseno_muro_voladizo_drawing.json": "4727d69662a8fb73570d398cd41358def4f9118105a5efab1f3678b77440541f"
+  },
   "examples/aci_318_25/muros/voladizo/pruebas/muro_lindero.json": {
     "resultado.json": "c7573a628ebe601482083505de792e35aa987eab9f93c9f96a96adcbe3bbcb7b",
     "memoria.txt": "fe52b7f9bc52c9d775ac313e598fabb60cada5daa0cc6801e50242fe0380f686",
@@ -265,6 +277,18 @@
     "resultado.json": "c6bc81c6f20eb7579c21a36ecf3eac7d7ebbc363d8a87ced6a5fb4cea4b21090",
     "memoria.txt": "090053a740e9d023f4f6f2c435a08abe10fc7ccad00d2b9eaa150e777d77d494",
     "cabezal_dos_columnas_drawing.json": "6611d2ec8443277b45372483a699fa85ff92c0e5faec1777969e095182f0c1a0"
+  },
+  "examples/nsr_10/muros/voladizo/pruebas/diseno_muro_sismo.json": {
+    "proyecto.json": "1ade31361d8fdb49af28dab4f6c757b96edf6cf3814f23d311d85cdd939cf74a",
+    "resultado.json": "e4c778df3b88d8499d613ce5baae23de938a208014e6788d783ce75b2d12be39",
+    "memoria.txt": "47ba975e293eed42a642acf2743ccf1cad3e353dc53eba2e3862db6783ccd1fa",
+    "diseno_muro_sismo_drawing.json": "96c27b74ee7242c21d426b06acf4a7730538c70b9b58f2d33b20553cf635e6e7"
+  },
+  "examples/nsr_10/muros/voladizo/pruebas/diseno_muro_voladizo.json": {
+    "proyecto.json": "d601abbeae4d8eceb36d50be44d151220bc3a0b0bc45cca1202152e1165a92cd",
+    "resultado.json": "a71a6cff637e961d26d73d5abbb5bf08cf640a417c0ec855acfc762a8680550e",
+    "memoria.txt": "dbe0da8706238c706d1b1df695a86a7720e7e1ffe2f53758bb03683faed60377",
+    "diseno_muro_voladizo_drawing.json": "b2963ab8d83eaa95b391e78cf43ba310dc9c466bedcd528f37de0d0b7e7d916d"
   },
   "examples/nsr_10/muros/voladizo/pruebas/muro_lindero.json": {
     "resultado.json": "715964e96e3d36f47f388657205092c277790f4462e4c406d2fafeada2874f1c",
