@@ -79,7 +79,7 @@ o del campo, o por el tema).
    - Una regla nueva o cambiada cita numeral, ecuación, condiciones y unidades, y distingue norma de comentario.
    - Lo que la norma no resuelve inequívocamente está registrado como decisión del usuario en `docs/decisions.md`.
    - Una D-xxx que se aparta del texto de la norma lo dice con su justificación (ver la jerarquía de autoridad).
-   - Commits solo en ramas `mejora/*` o `feature/*`, nunca en `main`.
+   - Se trabaja solo en `main`, sin ramas (CLAUDE.md, decisión del usuario del 2026-12-04).
 10. **Código sustituido.** Se elimina en la misma tarea; sin fachadas sin consumidores ni clases, servicios o
     dependencias sin necesidad demostrada.
 

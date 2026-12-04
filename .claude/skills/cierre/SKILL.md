@@ -65,5 +65,5 @@ En español, con estas cinco secciones y en este orden, cortas y concretas:
 - **Riesgos:** lo que puede fallar o lo que se decidió sin respaldo normativo inequívoco.
 - **Pendientes:** lo que queda, con la referencia a la hoja de ruta (`docs/ROADMAP.md`) si corresponde.
 
-Termina preguntando si hace commit: CLAUDE.md permite commits solo en ramas `mejora/*` y `feature/*` (nunca en `main`),
-y el push, solo cuando el usuario lo pida.
+Termina preguntando si hace commit: según CLAUDE.md se trabaja solo en `main`, sin ramas, y el push, solo cuando el usuario
+lo pida.

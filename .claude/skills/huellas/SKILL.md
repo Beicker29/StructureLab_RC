@@ -79,6 +79,6 @@ Escribe el párrafo de huellas para la decisión de `docs/decisions.md` que resp
   conservan su huella»), qué cambia y por qué (p. ej. «cambia la memoria de todos los muros: la convención del sismo y
   las limitaciones») y qué entra (los ejemplos nuevos, en los dos perfiles).
 
-Muestra el párrafo y pregunta antes de pegarlo en `docs/decisions.md`. Pregunta también antes de hacer commit: CLAUDE.md
-los permite solo en ramas `mejora/*` y `feature/*` (nunca en `main`), y el push, solo cuando el usuario lo pida. Los
+Muestra el párrafo y pregunta antes de pegarlo en `docs/decisions.md`. Pregunta también antes de hacer commit: según CLAUDE.md
+van directo a `main`, sin ramas, y el push, solo cuando el usuario lo pida. Los
 ejemplos de diseño tardan cada uno hasta un minuto en `comparar.py`; avisa si vas a comparar varios.

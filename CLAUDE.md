@@ -104,8 +104,8 @@ lint-imports
 
 - Antes de trabajar, registrar rama/SHA y cambios locales. No borrar trabajo del usuario ni archivos no versionados
   desconocidos; no cambiar permisos.
-- Commits permitidos en ramas `mejora/*` y `feature/*`, nunca en `main`. Push solo cuando el usuario lo pida. Mensajes
-  de commit descriptivos.
+- Se trabaja solo en `main`, sin ramas (decisión del usuario, 2026-12-04). Los commits van directo a `main`, con la suite
+  completa (`/cierre`) antes de cada push. Push solo cuando el usuario lo pida. Mensajes de commit descriptivos.
 - Durante el trabajo, correr solo el subconjunto de pruebas afectado. La suite completa, con ruff, mypy, lint-imports y
   las huellas, se corre al cerrar (`/cierre`).
 - Avisar al usuario antes de cualquier corrida que tome más de 2 minutos (la suite completa, las huellas, los diseños
