@@ -4836,6 +4836,41 @@
 - **Regla para lo que venga:** un elemento nuevo que se importe de ETABS (vigas, columnas, muros) toma su nombre del
   Unique Name.
 
+### D-183: FS al volcamiento del muro con el empuje sísmico como una sola fuerza
+
+- **Fecha:** 2026-12-04
+- **Problema:** con sismo (D-177), cada fuerza horizontal se clasificaba por su sentido. En el escenario 2 (inercias hacia
+  el relleno) el volcamiento es alrededor del extremo del talón y el empuje estático Pa resiste. Cuando el incremento
+  ΔPae sale negativo (con Coulomb, o con el talón corto sobre AC), se clasificaba aparte y sumaba al momento volcador,
+  como si fuera otra fuerza. Pero Mononobe–Okabe da un solo Pae = Pa + ΔPae; la separación solo sirve para ubicar el
+  punto de aplicación (Seed y Whitman). El momento neto, la excentricidad y las presiones no dependen de la
+  clasificación; el FS sí. Pendiente «por definir» del ROADMAP (revisión del 2026-12-02).
+- **Norma:** ni el ACI 318-25 ni la NSR-10 (Título H) definen cómo se reparten las fuerzas entre Mr y Mo. Es criterio,
+  con Das (2016, §12.8 y §13.5) como apoyo.
+- **Decisión del usuario (alternativa B de la consulta del 2026-12-04):**
+  1. El empuje del relleno y su incremento sísmico (Pa + ΔPae) son un solo cuerpo, y lo mismo el de la sobrecarga
+     (Pq + ΔPq). Su momento horizontal neto alrededor del pivote va a Mo si vuelca y a Mr si restituye.
+  2. Las verticales siguen como en D-177: todas en Mr con su signo (equivale a W·(1 − kv), como Das).
+  3. Cada inercia horizontal kh·W se clasifica sola.
+- **Consecuencia de implementación:** cada cuerpo se clasifica por el signo de su momento horizontal alrededor del pivote,
+  no por el sentido de la fuerza. Las dos cosas coinciden salvo para una fuerza aplicada por debajo del pivote (z < 0).
+  El único caso es la inercia de la llave de cortante: hacia afuera y por debajo del borde de la puntera, restituye.
+  Antes entraba en Mo con signo negativo; ahora va a Mr. Es una corrección menor (0.15 kN·m/m en el caso del oráculo).
+- **Implementación:** `domain/retaining_wall/stability.py` (`wall_resultant`, con `_THRUST_BODY`) y el texto de método de
+  la memoria (`reporting/document.py`). Los casos sin sismo no cambian: allí Pa y Pq son cuerpos solos.
+- **Oráculo (cambio registrado de `tests/oracles/mechanics/wall_seismic.json`):** `derive_wall_seismic.py` agrupa
+  Pa + ΔPae y Pq + ΔPq con la misma regla. Cambian dos casos:
+  - «D+H+E escenario 2, kv abajo» (talón sobre AB, ΔPae < 0): FS al volcamiento de 9.37 a 10.75 (Mo de 113.74 a
+    97.58 kN·m/m);
+  - «llave», el escenario 1 con llave: de 2.9973 a 2.9966, por la inercia de la llave.
+
+  Los demás valores no cambian.
+- **Ejemplos y huellas (cambio registrado):**
+  - `muro_sismo` (los dos perfiles): el FS al volcamiento de «D+H+E escenario 2, kv arriba» pasa de 4.72 a 5.20
+    (Mr 304.5 → 297.1 y Mo 64.6 → 57.1 kN·m). La excentricidad, las presiones y los estados no cambian.
+  - `diseno_muro_sismo` (los dos perfiles): los mismos valores en su resultado; el diseño elegido no cambia.
+  - Los demás muros cambian solo en el texto de método de la memoria. Las demás huellas no cambian.
+
 ## Consultas abiertas
 
 ### C-017: presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163)

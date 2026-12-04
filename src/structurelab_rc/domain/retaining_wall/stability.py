@@ -20,8 +20,9 @@ en la NSR-10, la tabla H.6.9-1), con los mínimos declarados.
 
 Sismo (D-177): el empuje del caso (case_thrust) con su incremento ΔPae por seismic_factor, y las inercias de lo que entra
 como peso (el concreto, el suelo y la sobrecarga del lado del muro): kh·W horizontal y −kv·W vertical en su centroide, por
-seismic_factor. Cada fuerza se clasifica por su sentido: con las inercias hacia afuera, el volcamiento es alrededor del
-borde de la puntera; hacia el relleno, alrededor del extremo del talón. El deslizamiento va en el sentido de la resultante
+seismic_factor. Con las inercias hacia afuera, el volcamiento es alrededor del borde de la puntera; hacia el relleno,
+alrededor del extremo del talón. Al volcamiento, cada empuje va con su incremento como un solo cuerpo (Pa + ΔPae y
+Pq + ΔPq, D-183) y cada inercia horizontal por su sentido; las verticales, todas en Mr. El deslizamiento va en el sentido de la resultante
 horizontal (hacia el relleno, sin la pasiva ni la llave). Los casos con sismo usan los FS sísmicos y qa por
 seismic_bearing_factor (D-079).
 """
@@ -46,6 +47,7 @@ REPORT_STRIP = 1000.0  # mm: la franja de 1 m en que se reportan las revisiones,
 TOE_PIVOT, HEEL_PIVOT = "Alrededor del borde de la puntera", "Alrededor del extremo del talon"
 
 Force = tuple[str, float, float, float, float]  # nombre, H hacia afuera y V hacia abajo (N/mm), su punto x y z (mm)
+_THRUST_BODY = {"dPae": "Pa", "dPq": "Pq"}  # D-183: cada incremento sísmico va con su empuje estático al volcamiento
 
 
 @dataclass(frozen=True)
@@ -114,17 +116,23 @@ def wall_forces(wall: RetainingWall, soil: RetainingSoil, case: WallCase, thrust
 def wall_resultant(wall: RetainingWall, soil: RetainingSoil, case: WallCase, thrust: Thrust) -> WallResultant:
     """La resultante del caso con el empuje estático thrust (el del caso sale de case_thrust): N, H y los momentos
     alrededor del borde hacia el que van las inercias (la puntera sin sismo o hacia afuera; el extremo del talón hacia el
-    relleno), con cada fuerza clasificada por su sentido (D-177)."""
+    relleno), con cada cuerpo clasificado por el sentido de su momento horizontal (D-177; el empuje con su incremento,
+    D-183)."""
     own = case_thrust(wall, soil, case, thrust)
     forces = wall_forces(wall, soil, case, own)
     width = wall.base_width
     pivot = width if case.seismic is not None and case.seismic.horizontal == "in" else 0.0
-    if pivot:
-        resisting = sum(v * (width - x) for _, _, v, x, _ in forces) + sum(h * z for _, h, _, _, z in forces if h > 0)
-        overturning = sum(-h * z for _, h, _, _, z in forces if h < 0)
-    else:
-        resisting = sum(v * x for _, _, v, x, _ in forces) + sum(-h * z for _, h, _, _, z in forces if h < 0)
-        overturning = sum(h * z for _, h, _, _, z in forces if h > 0)
+    # Las verticales van todas a Mr con su signo, W·(1 − kv) (D-177). De las horizontales, el empuje del relleno y su
+    # incremento (Pa + ΔPae) son un solo cuerpo, el Pae de Mononobe–Okabe, y lo mismo el de la sobrecarga (Pq + ΔPq): su
+    # momento neto va a Mo o a Mr según su signo; cada inercia kh·W, por su sentido (D-183).
+    sense = -1.0 if pivot else 1.0
+    tipping: dict[str, float] = {}  # momento horizontal de cada cuerpo, positivo si vuelca alrededor del pivote
+    for name, h, _, _, z in forces:
+        body = _THRUST_BODY.get(name, name)
+        tipping[body] = tipping.get(body, 0.0) + sense * h * z
+    vertical = sum(v * (width - x if pivot else x) for _, _, v, x, _ in forces)
+    resisting = vertical + sum(-moment for moment in tipping.values() if moment < 0)
+    overturning = sum(moment for moment in tipping.values() if moment > 0)
     passive = 0.0
     if soil.passive_coefficient is not None and soil.unit_weight_front is not None:
         # Sobre el espesor de la base y, con llave, hasta su fondo, sin el suelo sobre la puntera (manual, ejemplo 5).

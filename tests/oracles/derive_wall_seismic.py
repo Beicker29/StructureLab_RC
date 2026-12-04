@@ -328,12 +328,19 @@ def _stability(cfg: dict, case: dict) -> dict:
     horizontal = sum(h for _, h, _, _, _ in forces)
     net_toe = sum(v * x - h * z for _, h, v, x, z in forces)
     heel_pivot = case["seismic"]["horizontal"] == "in"
+    # D-183: Pae = Pa + ΔPae (y Pq + ΔPq) es una sola fuerza al volcamiento; las inercias kh·W, cada una por su sentido.
+    pae = [f for f in forces if f[0] in ("Pa", "dPae")]
+    pqe = [f for f in forces if f[0] in ("Pq", "dPq")]
+    others = [[f] for f in forces if f[0] not in ("Pa", "dPae", "Pq", "dPq")]
+    groups = [g for g in (pae, pqe, *others) if g]
     if heel_pivot:
-        resisting = sum(v * (width - x) for _, _, v, x, _ in forces) + sum(h * z for _, h, _, _, z in forces if h > 0)
-        overturning = sum(-h * z for _, h, _, _, z in forces if h < 0)
+        arms = [sum(-h * z for _, h, _, _, z in g) for g in groups]  # positivo: vuelca alrededor del talón
+        resisting = sum(v * (width - x) for _, _, v, x, _ in forces)
     else:
-        resisting = sum(v * x for _, _, v, x, _ in forces) + sum(-h * z for _, h, _, _, z in forces if h < 0)
-        overturning = sum(h * z for _, h, _, _, z in forces if h > 0)
+        arms = [sum(h * z for _, h, _, _, z in g) for g in groups]
+        resisting = sum(v * x for _, _, v, x, _ in forces)
+    resisting += sum(-m for m in arms if m < 0)
+    overturning = sum(m for m in arms if m > 0)
     x_r = net_toe / n if n > 0 else float("nan")
     e = x_r - width / 2
     # Sin equilibrio (N ≤ 0 o la resultante fuera de la base) las cuatro revisiones fallan: no hay presión que calcular.

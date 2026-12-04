@@ -138,13 +138,6 @@ Geotechnical Engineering* SI, 8.ª ed., 2014, capítulo 13, sin simplificaciones
 
      Los FS, el contacto y qa de cada situación ya son datos declarados (tabla H.6.9-1 de la NSR-10, decisión del usuario
      en D-177).
-   - **Por definir: el FS al volcamiento con fuerzas de signo contrario** (revisión del subagente, 2026-12-02). Hoy cada
-     fuerza horizontal se clasifica por su sentido: alrededor del extremo del talón, un ΔPae horizontal negativo (Coulomb
-     en el escenario 2) suma al momento volcador mientras Pa suma al resistente, en vez de restarse del empuje. Las
-     verticales hacia arriba (kv hacia arriba) restan del resistente en lugar de sumar al volcador. El momento neto, la
-     excentricidad y las presiones no cambian, pero el FS sí. Decidir entre:
-     - clasificar por fuerza, como hoy;
-     - netear primero el empuje (Pa + ΔPae) y las verticales de cada cuerpo.
    - Relleno parcial durante la construcción (1/3 y 2/3 de la altura).
    - Sismo con Ko o K declarado (Wood, 1973); hoy BLOCKED.
    - Relleno cohesivo y sobrecarga con sismo (referencia candidata: Ayman et al., 2025, J. Eng. Appl. Sci. 72:160, en

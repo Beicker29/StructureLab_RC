@@ -1459,7 +1459,8 @@ _WALL_CONVENTIONS = (
     "2016, §12.8), con kh > 0 hacia afuera y kv > 0 hacia arriba; el talón se clasifica con η_s = η(α + θ', φ') − θ'. Kae "
     "por Mononobe–Okabe con Coulomb y por Chu rotado con Rankine (factor de Seed y Whitman); Pae = ½·γ·H²·(1 − kv)·Kae. "
     "Pa con el factor de H a H/3 y ΔPae = Pae − Pa con el factor de E a 0.6 de la altura del plano. Inercias kh·W y −kv·W "
-    "de lo que entra como peso, con el factor de E. Volcamiento alrededor del borde hacia el que van las inercias; FS y qa "
+    "de lo que entra como peso, con el factor de E. Volcamiento alrededor del borde hacia el que van las inercias, con "
+    "Pa + ΔPae (y Pq + ΔPq) como una sola fuerza: su momento neto va a Mo o a Mr según su signo (D-183); FS y qa "
     "sísmicos. En la pantalla, ΔPae lineal con la resultante a 0.6·H, la presión neta negativa en cero y la inercia de la "
     "pantalla; con el momento invertido, la cara exterior.",
 )
