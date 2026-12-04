@@ -1,17 +1,17 @@
 {
   "description": "Plantilla de importación de zapatas para 'Joint Reactions - Servicio.xlsx' y 'Joint Reactions - Ultimas.xlsx' (73 apoyos en 4 niveles de cimentación). DATOS DE EJEMPLO: dimensiones, columnas, mallas, suelo, relleno y sobrecargas son supuestos para probar la importación; reemplazar por los del proyecto. Unidades: mm, MPa, kPa, kN/m2 y kN/m3.",
   "etabs_files": {
-    "service": "../../../etabs/zapatas/Joint Reactions - Servicio.xlsx",
-    "factored": "../../../etabs/zapatas/Joint Reactions - Ultimas.xlsx",
-    "combinations": "../../../etabs/zapatas/Combinaciones.xlsx"
+    "service": "../../../etabs/zapatas/Joint Reactions - Servicio1.xlsx",
+    "factored": "../../../etabs/zapatas/Joint Reactions - Ultimas1.xlsx",
+    "combinations": "../../../etabs/zapatas/Combinaciones1.xlsx"
   },
   "profile": "nsr-10",
   "seismic": {
-    "level": "DES",
+    "level": "DMI",
     "justification": "Capacidad especial de disipación de energía (DES) declarada por el ingeniero para este ejemplo."
   },
   "concrete": {
-    "fc": 28.0,
+    "fc": 21.0,
     "type": "normalweight",
     "max_aggregate": 19.0,
     "unit_weight_kNm3": 24.0
@@ -23,7 +23,7 @@
   },
   "soil": {
     "allowable_pressure_kPa": 250.0,
-    "min_contact_fraction": 0.5,
+    "min_contact_fraction": 0.85,
     "unit_weight_fill_kNm3": 18.0,
     "friction_coefficient": 0.45,
     "adhesion_kPa": 0.0,
@@ -40,17 +40,17 @@
     {
       "id": "Z1",
       "quantity": 1,
-      "lx": 3600.0,
-      "ly": 3600.0,
-      "h": 800.0,
+      "lx": 1500,
+      "ly": 1500.0,
+      "h": 550.0,
       "cover": 75.0,
-      "fill_height": 1500.0,
+      "fill_height": 300.0,
       "pedestal_height": 0.0,
-      "surcharge_dead_kNm2": 2.0,
+      "surcharge_dead_kNm2": 6.0,
       "surcharge_live_kNm2": 5.0,
       "column": {
-        "cx": 600.0,
-        "cy": 600.0,
+        "cx": 400.0,
+        "cy": 400.0,
         "offset_x": 0.0,
         "offset_y": 0.0,
         "dowels": {
@@ -59,199 +59,73 @@
           "end": "hook90"
         },
         "etabs_unique_names": [
-          "1657",
-          "150",
           "6",
-          "1655",
-          "1659",
-          "28",
-          "1641",
-          "1637",
-          "1656",
-          "1670",
-          "1672",
-          "1671",
-          "1273",
-          "1636",
-          "1658"
+          "38",
+          "39",
+          "18",
+          "40"
         ]
       },
       "bottom": {
         "first": "x",
         "x": {
-          "designation": "#6",
-          "spacing": 150.0,
-          "end": "straight"
+          "designation": "#5",
+          "spacing": 180.0,
+          "end": "hook90"
         },
         "y": {
-          "designation": "#6",
-          "spacing": 150.0,
-          "end": "straight"
+          "designation": "#5",
+          "spacing": 180.0,
+          "end": "hook90"
         }
       },
-      "top": {
-        "first": "x",
-        "x": {
-          "designation": "#5",
-          "spacing": 250.0,
-          "end": "straight"
-        },
-        "y": {
-          "designation": "#5",
-          "spacing": 250.0,
-          "end": "straight"
-        }
-      }
+      "top": null
     },
     {
       "id": "Z2",
       "quantity": 1,
-      "lx": 3900.0,
-      "ly": 3900.0,
-      "h": 900.0,
+      "lx": 1500,
+      "ly": 1500,
+      "h": 600,
       "cover": 75.0,
-      "fill_height": 1500.0,
-      "pedestal_height": 0.0,
-      "surcharge_dead_kNm2": 2.0,
+      "fill_height": 300.0,
+      "pedestal_height": 400,
+      "surcharge_dead_kNm2": 6.0,
       "surcharge_live_kNm2": 5.0,
       "column": {
-        "cx": 600.0,
-        "cy": 600.0,
+        "cx": 400.0,
+        "cy": 400.0,
         "offset_x": 0.0,
-        "offset_y": 0.0,
+        "offset_y": 300,
         "dowels": {
           "designation": "#6",
           "count": 8,
           "end": "hook90"
         },
         "etabs_unique_names": [
-          "1601",
-          "19",
-          "1225",
-          "1599",
-          "161",
-          "157",
-          "1619",
-          "971",
-          "1604",
-          "1621",
-          "1614",
-          "1606",
-          "1616",
-          "1603",
-          "21",
-          "1612",
-          "1626",
-          "1631"
+          "12"
         ]
       },
       "bottom": {
         "first": "x",
         "x": {
-          "designation": "#6",
-          "spacing": 150.0,
-          "end": "straight"
-        },
-        "y": {
-          "designation": "#6",
-          "spacing": 150.0,
-          "end": "straight"
-        }
-      },
-      "top": {
-        "first": "x",
-        "x": {
           "designation": "#5",
-          "spacing": 250.0,
-          "end": "straight"
-        },
-        "y": {
-          "designation": "#5",
-          "spacing": 250.0,
-          "end": "straight"
-        }
-      }
-    },
-    {
-      "id": "Z3",
-      "quantity": 1,
-      "lx": 4200.0,
-      "ly": 4200.0,
-      "h": 1000.0,
-      "cover": 75.0,
-      "fill_height": 1500.0,
-      "pedestal_height": 0.0,
-      "surcharge_dead_kNm2": 2.0,
-      "surcharge_live_kNm2": 5.0,
-      "column": {
-        "cx": 600.0,
-        "cy": 600.0,
-        "offset_x": 0.0,
-        "offset_y": 0.0,
-        "dowels": {
-          "designation": "#6",
-          "count": 8,
+          "spacing": 180.0,
           "end": "hook90"
         },
-        "etabs_unique_names": [
-          "1618",
-          "1610",
-          "1600",
-          "1629",
-          "1608",
-          "1624",
-          "1620",
-          "1642",
-          "1602",
-          "1613",
-          "1633",
-          "1615",
-          "1605",
-          "1617",
-          "1611",
-          "1607",
-          "1609",
-          "1625",
-          "1630",
-          "1622",
-          "1632",
-          "1627",
-          "1628",
-          "1623"
-        ]
-      },
-      "bottom": {
-        "first": "x",
-        "x": {
-          "designation": "#6",
-          "spacing": 150.0,
-          "end": "straight"
-        },
-        "y": {
-          "designation": "#6",
-          "spacing": 150.0,
-          "end": "straight"
-        }
-      },
-      "top": {
-        "first": "x",
-        "x": {
-          "designation": "#5",
-          "spacing": 250.0,
-          "end": "straight"
-        },
         "y": {
           "designation": "#5",
-          "spacing": 250.0,
-          "end": "straight"
+          "spacing": 180.0,
+          "end": "hook90"
         }
-      }
+      },
+      "top": null
     }
   ],
   "detailing": {
     "stock_length_mm": 12000.0
   },
   "drawing": {
-    "scale": 50.0
+    "scale": 25.0
   }
 }
