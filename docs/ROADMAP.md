@@ -11,8 +11,15 @@ neutras que después reutilizan las vigas.
 
 ## Siguiente
 
-Hecha la fase B1 del diseño del muro en voladizo (D-180, ver [Muros de contención](#muros-de-contención-d-173)), con la
-revisión del usuario pendiente. El usuario elige entre:
+Hecha y cerrada la fase B1 del diseño del muro en voladizo (D-180, ver
+[Muros de contención](#muros-de-contención-d-173)): suite completa 2221 passed y 6 skipped (2026-12-04), en
+`feature/muro-diseno` sin push.
+
+En curso: **el momento invertido de la base del muro** (ver
+[Pendientes del voladizo](#pendientes-del-voladizo-después-de-las-fases-a-a-d)). Está propuesta la consulta y falta la
+respuesta del usuario. Libera el diseño con las situaciones de construcción mayoradas.
+
+Después, el usuario elige entre:
 
 1. Las etapas B2 y B3 del diseño del muro.
 2. Cerrar lo pendiente de cabezales (ver [Cabezales](#cabezales-sobre-pilotes)).
@@ -48,6 +55,12 @@ revisión del usuario pendiente. El usuario elige entre:
 8. Sismo del muro (D-177), con `muros/voladizo/muro_sismo.json`: la tabla del empuje sísmico por caso, las flechas de
    ΔPae y de la inercia en las figuras de cada caso, los diagramas de la pantalla con la inversión y los valores contra
    un cálculo propio (p. ej. una hoja de Mononobe–Okabe).
+9. Diseño del muro, etapa B1 (D-180), con `muros/voladizo/diseno_muro_voladizo.json` y `diseno_muro_sismo.json`:
+   - dos convenciones tomadas sin respuesta explícita:
+     - el costo de cada muro en su largo, sin multiplicar por `quantity`;
+     - el control del punto 7, implementado como se propuso;
+   - si los resultados son razonables: el refuerzo elegido, `resumen.json` con las geometrías probadas, y el `proyecto.json`
+     diseñado con su memoria.
 
 ## Cimentaciones
 
@@ -127,8 +140,17 @@ Geotechnical Engineering* SI, 8.ª ed., 2014, capítulo 13, sin simplificaciones
 
      Los FS, el contacto y qa de cada situación ya son datos declarados (tabla H.6.9-1 de la NSR-10, decisión del usuario
      en D-177).
-   - El talón con el momento invertido (tracción abajo) en la construcción sin relleno: hoy BLOCKED. Lo mismo cualquier
-     momento invertido de la base (fase A).
+   - **En curso: el momento invertido de la base.** El talón queda con tracción abajo en la construcción sin relleno, y
+     cualquier momento invertido de la base (fase A) da hoy BLOCKED. Por eso el diseño B1 no tiene solución con las
+     situaciones de construcción mayoradas, y `diseno_muro_sismo.json` las deja fuera.
+     - Propuesta (alternativa A, como la pantalla en D-177): el talón con M < 0 se revisa con `base.bottom` y la puntera
+       con M < 0 con `base.top` («Flexion talon, cara inferior» y «Flexion puntera, cara superior», con su deformación
+       neta), sin mínimo ni separación nuevos.
+     - Sin puntera, las barras inferiores se desarrollan del lado de la pantalla.
+     - Va con un oráculo en `derive_wall_base.py`, `diseno_muro_sismo.json` con las nueve situaciones, el cambio de
+       huellas de `muro_sismo` y una D-181.
+     - Alternativas: B, A más el agrietamiento con el momento de servicio invertido; C, dejarlo BLOCKED (contradice el
+       punto 5 de D-180).
    - **Por definir: el FS al volcamiento con fuerzas de signo contrario** (revisión del subagente, 2026-12-02). Hoy cada
      fuerza horizontal se clasifica por su sentido: alrededor del extremo del talón, un ΔPae horizontal negativo (Coulomb
      en el escenario 2) suma al momento volcador mientras Pa suma al resistente, en vez de restarse del empuje. Las
