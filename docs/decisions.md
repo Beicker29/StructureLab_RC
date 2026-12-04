@@ -4772,10 +4772,48 @@
     ninguna geometría más barata pasa (consistencia con la verificación del paquete);
   - ejemplos `diseno_muro_voladizo.json` y `diseno_muro_sismo.json` en los dos perfiles, con sus copias congeladas en
     `pruebas/` y sus cuatro huellas nuevas (las demás no cambian).
-- **Límite conocido:** en las situaciones de construcción mayoradas de `muro_sismo.json`, el talón queda con el momento
-  invertido. La fase A lo deja en BLOCKED, así que ninguna geometría pasa. `diseno_muro_sismo.json` deja fuera esas
-  cuatro situaciones (las de servicio se quedan). Se resuelve cuando se verifique el momento invertido de la base
-  (pendiente en el ROADMAP).
+- **Límite conocido (resuelto por D-181):** en las situaciones de construcción mayoradas de `muro_sismo.json` el talón
+  quedaba con el momento invertido, que la fase A dejaba en BLOCKED, y ninguna geometría pasaba. Con D-181
+  `diseno_muro_sismo.json` lleva sus nueve situaciones.
+
+### D-181: momento invertido de la base del muro en voladizo
+
+- **Fecha:** 2026-12-04
+- **Problema:** en la construcción sin relleno el talón solo carga su concreto y la presión del suelo lo flexiona hacia
+  arriba: la tracción queda abajo. Lo mismo puede pasarle a la puntera, con la tracción arriba. La fase A (D-173) dejaba
+  todo momento de signo contrario de la base en BLOCKED, y el diseño B1 (D-180) no tenía solución con esos casos.
+- **Norma:** la flexión es la de siempre (ACI 22.3; NSR-10 C.10) en la cara de la pantalla (ACI 13.2.7.1; NSR-10
+  C.15.4.2). Es criterio qué barras toman ese momento y qué revisiones se agregan.
+- **Decisión del usuario (alternativa B de la consulta del 2026-12-04):** como la pantalla en D-177, punto 10, el momento
+  invertido se revisa con las barras transversales de la otra cara, que van de la puntera al talón (D-175):
+  1. El talón con M < 0, con `base.bottom` («talon, cara inferior»). La puntera con M < 0, con `base.top` («puntera, cara
+     superior»).
+  2. Con esos casos mayorados se revisan la flexión, la deformación neta y el cortante. Cada caso va con la cara que
+     tracciona según el signo de su momento: en la cara de la pantalla para la flexión y en la sección del cortante para
+     el cortante.
+  3. El agrietamiento de esas barras con el mayor momento invertido de servicio (la regla de D-174).
+  4. El desarrollo de esas barras a cada lado de la cara de la pantalla, con el lado más corto menos el recubrimiento.
+     En el muro sin puntera queda el espesor de la pantalla menos el recubrimiento.
+  5. No hay mínimo ni separación nuevos: esas barras ya los cumplen en su propia pieza.
+- **Observación del usuario:** la construcción sin relleno puede tener sismo. Esa combinación ya existe desde D-177
+  (`kh_construction` y `kv_construction`, en los cuatro sentidos, de servicio y mayorada), y la revisión nueva aplica a
+  todas las situaciones sin relleno, con sismo y sin él.
+- **Implementación:** `domain/retaining_wall/base.py` (`HEEL_BOTTOM`, `TOE_TOP`, `inverted_moments` y las verificaciones
+  nuevas en `_strength_checks`, `_detailing_checks` y `_development_checks`). En el diseño
+  (`design/retaining_wall/search.py`), las verificaciones nuevas avanzan la opción de las barras inferiores o superiores.
+- **Oráculo:** `derive_wall_seismic.py` calcula el talón y la puntera en la construcción sin relleno (solo el concreto,
+  con el kv de construcción). Agrega la sección `base_construction` con dos situaciones mayoradas, ambas con el talón
+  invertido (−1.24 y −23.74 kN·m/m). Los valores anteriores no cambian. Las pruebas, en `test_retaining_wall_seismic.py`:
+  el talón contra el oráculo, las verificaciones nuevas con el As de `base.bottom` y sin BLOCKED, y el desarrollo sin
+  puntera.
+- **Ejemplos y huellas (cambio registrado):**
+  - `muro_sismo.json`: el talón invertido de las tres situaciones de construcción mayoradas que lo invierten pasa de
+    BLOCKED a PASS («Flexion talon, cara inferior», con φMn = 320.8 kN·m/m frente a Mu de hasta 20.6). Se suman el
+    cortante, el agrietamiento con el momento de servicio invertido y el desarrollo de las barras inferiores (599.5 ≤
+    1066.8 mm).
+  - `diseno_muro_sismo.json`, de iterar y su copia congelada: vuelve a llevar las nueve situaciones. La solución no
+    cambia (f'c 21 MPa; puntera de 800, talón de 2200, pantalla de 300 y base de 400 mm).
+  - Cambian las huellas de `muro_sismo` y `diseno_muro_sismo` en los dos perfiles; las demás no cambian.
 
 ## Consultas abiertas
 

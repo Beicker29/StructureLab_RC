@@ -138,7 +138,11 @@ presión del suelo es la de Bellos y Bakas con la resultante mayorada.
   y cortante en la cara de la pantalla (la junta se abre); barras superiores (`base.top`).
 - Puntera: la presión − su concreto (el suelo sobre ella no cuenta). Momento en la cara exterior de la pantalla y cortante a d
   de ella; barras inferiores (`base.bottom`).
-- Un momento de signo contrario (tracción en la otra cara) queda BLOCKED: no está en la fase A.
+- Momento invertido (D-181), por ejemplo el del talón en la construcción sin relleno (tracción abajo): se revisa con las
+  barras de la otra cara, que van de la puntera al talón. El talón usa `base.bottom` («Flexion talon, cara inferior») y la
+  puntera usa `base.top` («Flexion puntera, cara superior»). Se revisan la flexión, la deformación neta, el cortante de
+  esos casos, el agrietamiento con el mayor momento invertido de servicio y el desarrollo de esas barras a cada lado de
+  la pantalla. En el muro sin puntera, el desarrollo usa el espesor de la pantalla menos el recubrimiento.
 
 | Verificación | ACI 318-25 | NSR-10 |
 | --- | --- | --- |
@@ -304,8 +308,8 @@ La búsqueda recorre las geometrías de menor a mayor concreto. Descarta primero
 presiones de los casos de servicio). Para las demás arma el refuerzo de cada pieza por metro de muro: la opción más
 liviana que da el As requerido y el mínimo con la separación máxima del perfil, y las siguientes mientras falle algo
 de esa pieza. La corona prueba primero el gancho de 90° y luego el de 180°. La solución pasa toda la verificación
-de todos los casos declarados. Lo que no se arregla con barras (cortante, deformación neta, altura mínima, momento
-invertido de la base) descarta la geometría. El costo es concreto más acero en el largo del muro (sin `length`, en 1 m),
+de todos los casos declarados, también la del momento invertido de la base (D-181), que avanza las barras de la otra
+cara. Lo que no se arregla con barras (cortante, deformación neta y altura mínima) descarta la geometría. El costo es concreto más acero en el largo del muro (sin `length`, en 1 m),
 sin multiplicar por `quantity`. El acero sale de la cartilla con `detailing` y, sin ella, de un estimado con barras
 rectas (D-127).
 

@@ -4,7 +4,7 @@ Generado por `tools/make_decisions_index.py` a partir de [decisions.md](decision
 actualizarlo: `python tools/make_decisions_index.py`. El tema sale de palabras clave del título: es una guía para
 buscar, no una clasificación oficial. La línea es la del encabezado en decisions.md.
 
-180 decisiones y 2 consultas abiertas.
+181 decisiones y 2 consultas abiertas.
 
 ## Decisiones por número
 
@@ -190,10 +190,11 @@ buscar, no una clasificación oficial. La línea es la del encabezado en decisio
 | [D-178](decisions.md#d-178-limit-de-bar_options-por-designación) | `limit` de `bar_options` por designación | General y arquitectura | 4671 |
 | [D-179](decisions.md#d-179-el-contacto-del-muro-cita-aci-318-25-13261-bearing-effects) | el contacto del muro cita ACI 318-25 13.2.6.1 («bearing effects») | Muro de contención | 4708 |
 | [D-180](decisions.md#d-180-diseño-del-muro-en-voladizo-fase-b1) | diseño del muro en voladizo, fase B1 | Muro de contención | 4730 |
+| [D-181](decisions.md#d-181-momento-invertido-de-la-base-del-muro-en-voladizo) | momento invertido de la base del muro en voladizo | Muro de contención | 4779 |
 
 ## Decisiones por tema
 
-- **Muro de contención** (6): D-173, D-175, D-176, D-177, D-179, D-180
+- **Muro de contención** (7): D-173, D-175, D-176, D-177, D-179, D-180, D-181
 - **Cabezal sobre pilotes** (7): D-138, D-140, D-141, D-143, D-145, D-152, D-166
 - **Diseño por tipologías** (12): D-069, D-074, D-075, D-077, D-078, D-111, D-146, D-153, D-155, D-157, D-171, D-172
 - **Zapata combinada y T invertida** (45): D-036, D-080, D-081, D-082, D-084, D-085, D-088, D-091, D-093, D-094, D-095, D-099, D-101, D-103, D-104, D-106, D-107, D-108, D-109, D-110, D-112, D-113, D-114, D-115, D-116, D-117, D-118, D-119, D-120, D-122, D-131, D-136, D-142, D-148, D-149, D-151, D-154, D-156, D-158, D-163, D-164, D-165, D-167, D-169, D-170
@@ -208,5 +209,5 @@ buscar, no una clasificación oficial. La línea es la del encabezado en decisio
 
 | Consulta | Título | Elemento o tema | Línea |
 | --- | --- | --- | --- |
-| [C-017](decisions.md#c-017-presión-del-suelo-bajo-una-combinada-trapezoidal-o-en-planta-t-fase-b-de-d-163) | presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163) | Zapata combinada y T invertida | 4782 |
-| [C-016](decisions.md#c-016-páginas-restantes-de-la-fe-de-erratas-del-aci-318-25-si) | páginas restantes de la fe de erratas del ACI 318-25 (SI) | General y arquitectura | 4803 |
+| [C-017](decisions.md#c-017-presión-del-suelo-bajo-una-combinada-trapezoidal-o-en-planta-t-fase-b-de-d-163) | presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163) | Zapata combinada y T invertida | 4820 |
+| [C-016](decisions.md#c-016-páginas-restantes-de-la-fe-de-erratas-del-aci-318-25-si) | páginas restantes de la fe de erratas del ACI 318-25 (SI) | General y arquitectura | 4841 |

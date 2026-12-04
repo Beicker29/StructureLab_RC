@@ -57,9 +57,9 @@
     "cabezal_dos_columnas_drawing.json": "6611d2ec8443277b45372483a699fa85ff92c0e5faec1777969e095182f0c1a0"
   },
   "examples/aci_318_25/muros/voladizo/pruebas/diseno_muro_sismo.json": {
-    "proyecto.json": "e71c2b596329c2578d312d8906095711056f73e164329a5cb07c2b6e7f933d7c",
-    "resultado.json": "52da203f652c6b2b5571c53aed1d80e62e56d03ef94cb2cd1e3bc6675c8b169c",
-    "memoria.txt": "93d7549b2d923dd24e9c44c0c958a8613ee6cad78c65a84969742f601eabe7a7",
+    "proyecto.json": "943fec98ac052d140ea75a2acb4fa33096e8c54c7ecdf9f7a63af88a093f0068",
+    "resultado.json": "f9b2e60fa72ebf38f422c8258ccfa7ac01b2c42443651b8eeb5596dcf9dc704f",
+    "memoria.txt": "56f4e87501dd262f06e151180dc28e60a212bcc4c334ed8269755d6243eec6c6",
     "diseno_muro_sismo_drawing.json": "f28e9e1f438111a76abbc4824d3d0de656b010d090e714057bc59004bbb253e4"
   },
   "examples/aci_318_25/muros/voladizo/pruebas/diseno_muro_voladizo.json": {
@@ -84,8 +84,8 @@
     "muro_pantalla_variable_drawing.json": "fbdf76448c69b10da2f23f0ea0e45cd49fd1b402e023b9432e043b696832e8f3"
   },
   "examples/aci_318_25/muros/voladizo/pruebas/muro_sismo.json": {
-    "resultado.json": "8fe5b4b2b9c0ff4c32d7ba3e4584eb49eea6ce440279795e543d98c3abae148e",
-    "memoria.txt": "ea7f4527bd03de6c6da1bdedbf58ef7dc0983b5bbd6de8e87d002e05d99884fa",
+    "resultado.json": "568ea2a0ee926a26d47730be665f2f75c430794f80480e79d25472bdc35bd2bc",
+    "memoria.txt": "cdbb8fc1f96b16932a0431779cdf4fde1339fd87b6be7079042255d881d9967f",
     "muro_sismo_drawing.json": "b3a099217709c84ff48bb6882a2dd43c63445befa705af84f306fe7c4630e944"
   },
   "examples/aci_318_25/muros/voladizo/pruebas/muro_sobrecarga.json": {
@@ -279,9 +279,9 @@
     "cabezal_dos_columnas_drawing.json": "6611d2ec8443277b45372483a699fa85ff92c0e5faec1777969e095182f0c1a0"
   },
   "examples/nsr_10/muros/voladizo/pruebas/diseno_muro_sismo.json": {
-    "proyecto.json": "1ade31361d8fdb49af28dab4f6c757b96edf6cf3814f23d311d85cdd939cf74a",
-    "resultado.json": "e4c778df3b88d8499d613ce5baae23de938a208014e6788d783ce75b2d12be39",
-    "memoria.txt": "47ba975e293eed42a642acf2743ccf1cad3e353dc53eba2e3862db6783ccd1fa",
+    "proyecto.json": "bbf75e57a866cbfcea6e30076d749e570bb7394b68172325bc456b282fc548d6",
+    "resultado.json": "7fd41a03cd6548d9cb51ee0a5471a27b79991eb8000073dcd26525afd81edd18",
+    "memoria.txt": "53026b7b9374537fb63f6e8be41f9f7320b585155ada99aff620f4fd684300d6",
     "diseno_muro_sismo_drawing.json": "96c27b74ee7242c21d426b06acf4a7730538c70b9b58f2d33b20553cf635e6e7"
   },
   "examples/nsr_10/muros/voladizo/pruebas/diseno_muro_voladizo.json": {
@@ -306,8 +306,8 @@
     "muro_pantalla_variable_drawing.json": "fbdf76448c69b10da2f23f0ea0e45cd49fd1b402e023b9432e043b696832e8f3"
   },
   "examples/nsr_10/muros/voladizo/pruebas/muro_sismo.json": {
-    "resultado.json": "33d261fd6c5b6a720ba39b334d9e207f279305a072e4838358d94e5fa8d9eef0",
-    "memoria.txt": "3f37d5d7d4a35d350b27f452f759ad7452cd6815e7baead2b372e3c7b6987c13",
+    "resultado.json": "7ea85fc2874f08ae850163219263a66432b1c10f13662eadb0c207fb6fba9fbc",
+    "memoria.txt": "1a8f43b387097244612f5bd73448d038d6332c29da998604313a06b137c88329",
     "muro_sismo_drawing.json": "b3a099217709c84ff48bb6882a2dd43c63445befa705af84f306fe7c4630e944"
   },
   "examples/nsr_10/muros/voladizo/pruebas/muro_sobrecarga.json": {

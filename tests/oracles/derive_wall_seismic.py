@@ -410,20 +410,25 @@ def _beyond(load: tuple[float, float, float, float], section: float) -> tuple[fl
 
 
 def _heel_toe(cfg: dict, case: dict) -> dict:
-    """(V, M) del talón en la cara del relleno (tracción arriba) y de la puntera en la cara exterior (tracción abajo)."""
+    """(V, M) del talón en la cara del relleno (tracción arriba) y de la puntera en la cara exterior (tracción abajo). En la
+    construcción sin relleno (D-177) solo pesa el concreto, con el kv de construcción; el talón puede quedar con el
+    momento invertido (M < 0, tracción abajo)."""
     forces, thrust = _forces(cfg, case)
     g = _geometry(cfg)
     width, back, toe, hb, z_c = g["width"], g["back"], g["toe"], g["hb"], g["z_c"]
     n = sum(v for _, _, v, _, _ in forces)
     e = sum(v * x - h * z for _, h, v, x, z in forces) / n - width / 2
     q_toe, _, _, slope = _pressure(n, e, width)
-    kv = SIGNS[case["seismic"]["vertical"]] * KV
+    backfill = case.get("backfill", True)
+    kv = SIGNS[case["seismic"]["vertical"]] * (KV if backfill else KV_BUILD)
     factor_e, earth = case["seismic_factor"], case["earth_factor"]
     dead, fill = case["dead_factor"] - kv * factor_e, case["fill_factor"] - kv * factor_e
     concrete = GAMMA_C * hb * dead  # por m², uniforme en la base
     loads = [(back, width, concrete, concrete)]
     span = width - back
-    if thrust["plane"] == "AB":
+    if not backfill:
+        point = (0.0, width)
+    elif thrust["plane"] == "AB":
         h0, h1 = g["hf"], g["hf"] + span * g["tan_a"]  # la altura del relleno sobre la cara superior del talón
         loads.append((back, width, GAMMA_S * h0 * fill, GAMMA_S * h1 * fill))
         point = (thrust["pa"][1] * earth + thrust["delta"][1] * factor_e, width)  # Pv y ΔPv en A
@@ -443,7 +448,7 @@ def _heel_toe(cfg: dict, case: dict) -> dict:
     reaction, first = _clipped(q_toe, slope, 0.0, toe)
     toe_v = reaction - concrete * toe
     toe_m = reaction * toe - first - concrete * toe**2 / 2
-    return {"heel_V_kN": heel_v, "heel_M_kNm": heel_m, "toe_V_kN": toe_v, "toe_M_kNm": toe_m, "plane": thrust["plane"]}
+    return {"heel_V_kN": heel_v, "heel_M_kNm": heel_m, "toe_V_kN": toe_v, "toe_M_kNm": toe_m, "plane": thrust.get("plane")}
 
 
 SERVICE = [
@@ -461,6 +466,13 @@ FACTORED = [
      "seismic": {"horizontal": "out", "vertical": "up"}, "seismic_factor": 1.0},
     {"case": "0.9D+0.9H+1.0E escenario 2", "kind": "factored", "dead_factor": 0.9, "fill_factor": 0.9, "earth_factor": 0.9,
      "seismic": {"horizontal": "in", "vertical": "down"}, "seismic_factor": 1.0},
+]
+# Construcción mayorada sin relleno (D-181): el talón queda con el momento invertido (tracción abajo).
+CONSTRUCTION = [
+    {"case": "1.2D+1.0E construccion, afuera, kv abajo", "kind": "factored", "dead_factor": 1.2, "fill_factor": 1.2,
+     "earth_factor": 1.2, "seismic": {"horizontal": "out", "vertical": "down"}, "seismic_factor": 1.0, "backfill": False},
+    {"case": "0.9D+1.0E construccion, adentro, kv arriba", "kind": "factored", "dead_factor": 0.9, "fill_factor": 0.9,
+     "earth_factor": 0.9, "seismic": {"horizontal": "in", "vertical": "up"}, "seismic_factor": 1.0, "backfill": False},
 ]
 # La pantalla con Coulomb en el escenario 2: M–O reduce el empuje y la parte alta se invierte (cara exterior).
 COULOMB_STEM = {**FACTORED[1], "case": "0.9D+0.9H+1.0E escenario 2, Coulomb", "method": "coulomb"}
@@ -503,6 +515,7 @@ def main() -> None:
         "stability_extra": [{"id": name, "config": cfg, "case": case, "expected": _stability(cfg, case)}
                             for name, cfg, case in EXTRA_STABILITY],
         "base_ac": {"case": FACTORED[1], "expected": _heel_toe({}, FACTORED[1])},
+        "base_construction": [{"case": case, "expected": _heel_toe({}, case)} for case in CONSTRUCTION],
         "stem_tapered": {"config": TAPERED, "case": FACTORED[0],
                          "expected": [{"z_m": z, "V_kN": v, "M_kNm": m} for z in STEM_HEIGHTS
                                       for v, m in [_stem(TAPERED, FACTORED[0], z)]]},

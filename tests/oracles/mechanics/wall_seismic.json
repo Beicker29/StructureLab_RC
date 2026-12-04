@@ -1087,6 +1087,52 @@
       "plane": "AC"
     }
   },
+  "base_construction": [
+    {
+      "case": {
+        "case": "1.2D+1.0E construccion, afuera, kv abajo",
+        "kind": "factored",
+        "dead_factor": 1.2,
+        "fill_factor": 1.2,
+        "earth_factor": 1.2,
+        "seismic": {
+          "horizontal": "out",
+          "vertical": "down"
+        },
+        "seismic_factor": 1.0,
+        "backfill": false
+      },
+      "expected": {
+        "heel_V_kN": -19.86752186588921,
+        "heel_M_kNm": -1.241632653061103,
+        "toe_V_kN": 30.54275956446717,
+        "toe_M_kNm": 16.053339679895274,
+        "plane": null
+      }
+    },
+    {
+      "case": {
+        "case": "0.9D+1.0E construccion, adentro, kv arriba",
+        "kind": "factored",
+        "dead_factor": 0.9,
+        "fill_factor": 0.9,
+        "earth_factor": 0.9,
+        "seismic": {
+          "horizontal": "in",
+          "vertical": "up"
+        },
+        "seismic_factor": 1.0,
+        "backfill": false
+      },
+      "expected": {
+        "heel_V_kN": -20.645597667638484,
+        "heel_M_kNm": -23.737959183673453,
+        "toe_V_kN": 15.089655500684227,
+        "toe_M_kNm": 7.833850181472,
+        "plane": null
+      }
+    }
+  ],
   "stem_tapered": {
     "config": {
       "stem_top": 250.0,

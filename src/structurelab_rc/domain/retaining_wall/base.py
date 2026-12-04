@@ -19,7 +19,12 @@ produce la resultante mayorada (como las zapatas, D-057).
 - Desarrollo, como el manual: las barras de la pantalla dentro de la base (espesor − recubrimiento); las superiores del
   talón y las inferiores de la puntera a cada lado de la cara de la pantalla (el lado más corto, menos el recubrimiento).
 
-Un momento de signo contrario al de la pieza (tracción en la otra cara) queda BLOCKED: no está en la fase A.
+Momento invertido (D-181, como la pantalla en D-177): un momento de signo contrario al de la pieza, como el del talón en
+la construcción sin relleno (tracción abajo), se revisa con las barras transversales de la otra cara, que van de la
+puntera al talón (D-175): el talón con las inferiores ("talon, cara inferior") y la puntera con las superiores ("puntera,
+cara superior"). Se revisan la flexión, la deformación neta y el cortante de esos casos, el agrietamiento con el mayor
+momento invertido de servicio y el desarrollo de esas barras a cada lado de la pantalla. No hay mínimo ni separación
+nuevos: esas barras ya los cumplen en su propia pieza.
 """
 
 from dataclasses import replace
@@ -41,13 +46,15 @@ from structurelab_rc.domain.retaining_wall.stability import STRIP as UNIT
 from structurelab_rc.domain.retaining_wall.stability import wall_resultant
 from structurelab_rc.domain.retaining_wall.thrust import SEISMIC_SHAPE, Thrust, case_thrust
 from structurelab_rc.domain.status import Status
-from structurelab_rc.errors import blocked, incomplete, invalid_input
+from structurelab_rc.errors import incomplete, invalid_input
 from structurelab_rc.mechanics.materials import NoEquilibrium
 from structurelab_rc.mechanics.soil_pressure import SoilPressure, footing_pressure
 from structurelab_rc.model.footing import BarSet
 from structurelab_rc.model.retaining_wall import RetainingSoil, RetainingWall, WallCase
 
 HEEL, TOE, KEY = "talon", "puntera", "llave"
+HEEL_BOTTOM, TOE_TOP = f"{HEEL}, cara inferior", f"{TOE}, cara superior"  # D-181: el momento invertido
+INVERTED_NOTE = "momento invertido: traccion en la otra cara (D-181)"
 KEY_NOTE = "Llave en la cara inferior de la base"
 KEY_DEVELOPMENT = "Desarrollo barras de la llave en la base"
 HEEL_NOTE = "Talon en la cara de la pantalla (lado del relleno)"
@@ -59,6 +66,8 @@ DEPTH = "Altura minima base"
 DOWEL = "Desarrollo barras de la pantalla en la base"
 HEEL_DEVELOPMENT = "Desarrollo barras superiores talon"
 TOE_DEVELOPMENT = "Desarrollo barras inferiores puntera"
+HEEL_BOTTOM_DEVELOPMENT = "Desarrollo barras inferiores talon"  # D-181
+TOE_TOP_DEVELOPMENT = "Desarrollo barras superiores puntera"  # D-181
 LOADS = "Cargas de la base"
 
 
@@ -70,7 +79,8 @@ def base_checks(basis: Basis, wall: RetainingWall, soil: RetainingSoil, thrust: 
         checks = [Check(LOADS, Status.INCOMPLETE, (error,), basis.profile.footing.clauses()["strength"], member=wall.id)]
     else:
         checks = _strength_checks(basis, wall, soil, (thrust, cases))
-    return checks + _detailing_checks(basis, wall, base_moments(wall, soil, thrust, "service")) + key_checks(basis, wall, soil)
+    moments = {kind: _moments(wall, soil, thrust, kind) for kind in ("service", "factored")}
+    return checks + _detailing_checks(basis, wall, moments) + key_checks(basis, wall, soil)
 
 
 def key_section(wall: RetainingWall, soil: RetainingSoil, factor: float) -> tuple[float, float]:
@@ -122,6 +132,18 @@ def base_moments(wall: RetainingWall, soil: RetainingSoil, thrust: Thrust, kind:
     """El mayor momento del talón y de la puntera en la cara de la pantalla (N·mm por franja de 1 m) en los casos de
     ese tipo: los de servicio para el agrietamiento y los mayorados para la clase de los empalmes del despiece (D-175);
     None si no hay casos de ese tipo con equilibrio."""
+    return {part: max(values, default=None) for part, values in _moments(wall, soil, thrust, kind).items()}
+
+
+def inverted_moments(moments: dict[str, list[float]]) -> dict[str, float | None]:
+    """El mayor momento invertido (en valor absoluto, N·mm por franja) del talón y de la puntera en la cara de la pantalla,
+    o None si ninguno de esos casos lo invierte (D-181)."""
+    return {part: -min(values) if values and min(values) < 0 else None for part, values in moments.items()}
+
+
+def _moments(wall: RetainingWall, soil: RetainingSoil, thrust: Thrust, kind: str) -> dict[str, list[float]]:
+    """Los momentos del talón y de la puntera en la cara de la pantalla (N·mm por franja, positivos con la tracción de la
+    pieza) de cada caso de ese tipo con equilibrio."""
     heel: list[float] = []
     toe: list[float] = []
     for case in wall.cases:
@@ -133,7 +155,7 @@ def base_moments(wall: RetainingWall, soil: RetainingSoil, thrust: Thrust, kind:
             continue
         heel.append(_heel(wall, soil, case, thrust, pressure)[1] * STRIP)
         toe.append(toe_section(wall, soil, case, pressure, wall.toe)[1] * STRIP)
-    return {HEEL: max(heel, default=None), TOE: max(toe, default=None)}
+    return {HEEL: heel, TOE: toe}
 
 
 def case_pressure(wall: RetainingWall, soil: RetainingSoil, case: WallCase, thrust: Thrust) -> SoilPressure:
@@ -287,28 +309,34 @@ def _strength_checks(basis: Basis, wall: RetainingWall, soil: RetainingSoil, giv
         demands["toe"].append((case.case, *toe_section(wall, soil, case, pressure, wall.toe)))
         demands["toe shear"].append((case.case, *toe_section(wall, soil, case, pressure, at_d)))
     flexure = (clauses["base_strength"], clauses["base_net_tensile_strain"])
+    inverted = {HEEL: replace(heel, part=HEEL_BOTTOM, bars=wall.base.bottom, note=f"{HEEL_NOTE}; {INVERTED_NOTE}"),
+                TOE: replace(toe, part=TOE_TOP, bars=wall.base.top, note=f"{TOE_NOTE}; {INVERTED_NOTE}")}
     parts = [(heel, "heel", "heel", clauses["heel_shear"])] if wall.heel > 0 else []  # sin talón o sin puntera (D-176)
     parts += [(toe, "toe", "toe shear", footing["one_way_shear"])] if wall.toe > 0 else []
     for slab, key, shear_key, shear_clause in parts:
-        positive = [(case, v * STRIP, m * STRIP) for case, v, m in demands[key] if m >= 0]
-        checks += [Check(f"Flexion {slab.part}", Status.BLOCKED,
-                         (blocked(f"momento de signo contrario en {slab.part} (traccion en la otra cara): no esta en la "
-                                  "fase A (D-173)", member=wall.id, case=case),), flexure[0], member=wall.id, case=case)
-                   for case, _, m in demands[key] if m < 0]
-        if positive:
-            checks += flexure_checks(basis, slab, [(case, m) for case, _, m in positive], flexure)
-        shears = [(case, abs(v) * STRIP, abs(m) * STRIP) for case, v, m in demands[shear_key]]
-        note = TOE_SHEAR_NOTE if slab.part == TOE else slab.note
-        checks += shear_checks(basis, replace(slab, note=note), shears, (profile.footing.one_way_concrete_shear, shear_clause))
+        other = inverted[slab.part]
+        note = TOE_SHEAR_NOTE if slab.part == TOE else HEEL_NOTE
+        # D-181: cada caso con la cara en tracción según el signo de su momento (en la cara y en la sección del cortante).
+        for own, sign in ((slab, 1.0), (other, -1.0)):
+            bending = [(case, sign * m * STRIP) for case, _, m in demands[key] if sign * m > 0 or (sign > 0 and m == 0)]
+            if bending:
+                checks += flexure_checks(basis, own, bending, flexure)
+            shears = [(case, abs(v) * STRIP, abs(m) * STRIP) for case, v, m in demands[shear_key] if (m >= 0) == (sign > 0)]
+            if shears:
+                shear_note = note if own is slab else f"{note}; {INVERTED_NOTE}"
+                checks += shear_checks(basis, replace(own, note=shear_note), shears,
+                                       (profile.footing.one_way_concrete_shear, shear_clause))
     return checks
 
 
-def _detailing_checks(basis: Basis, wall: RetainingWall, service: dict[str, float | None]) -> list[Check]:
+def _detailing_checks(basis: Basis, wall: RetainingWall, moments: dict[str, dict[str, list[float]]]) -> list[Check]:
     """Mínimos y separaciones de las barras de flexión (el agrietamiento con el momento de servicio de cada pieza), el
-    longitudinal, la altura mínima y el desarrollo."""
+    agrietamiento de la otra cara con el mayor momento invertido de servicio (D-181), el longitudinal, la altura mínima y
+    el desarrollo; moments son los de cada caso de servicio y mayorado."""
     profile, materials = basis.profile, basis.materials
     clauses, footing = profile.retaining_wall.clauses(), profile.footing.clauses()
     thickness, cover, member = wall.base_thickness, wall.base_cover, wall.id
+    service = {part: max(values, default=None) for part, values in moments["service"].items()}
     rules = (profile.footing.min_reinforcement_ratio(materials.fy), profile.footing.combined_max_bar_spacing(thickness))
     rule_clauses = (footing["combined_min_reinforcement"], footing["combined_spacing"], clauses["base_crack_spacing"])
     present = [(HEEL, wall.base.top, HEEL_NOTE)] if wall.heel > 0 else []  # sin talón o sin puntera (D-176)
@@ -316,6 +344,16 @@ def _detailing_checks(basis: Basis, wall: RetainingWall, service: dict[str, floa
     checks = [check for part, bars, note in present
               for check in reinforcement_checks(basis, Slab(part, thickness, cover, bars, member, note),
                                                 (*rules, service[part]), rule_clauses)]
+    reversed_service = inverted_moments(moments["service"])
+    other = {HEEL: (HEEL_BOTTOM, wall.base.bottom, HEEL_NOTE), TOE: (TOE_TOP, wall.base.top, TOE_NOTE)}
+    for part, _, _ in present:
+        moment = reversed_service[part]
+        if moment is None:
+            continue
+        name, bars, note = other[part]
+        slab = Slab(name, thickness, cover, bars, member, f"{note}; {INVERTED_NOTE}")
+        checks += [check for check in reinforcement_checks(basis, slab, (*rules, moment), rule_clauses)
+                   if check.name.startswith("Separacion por agrietamiento")]
     bar_area, _ = per_strip(basis, wall.base.longitudinal)
     provided = 2 * bar_area / STRIP * wall.base_width  # en cada cara, a lo ancho de la base
     required = profile.footing.shrinkage_temperature_ratio(materials.fy) * thickness * wall.base_width
@@ -330,7 +368,7 @@ def _detailing_checks(basis: Basis, wall: RetainingWall, service: dict[str, floa
         Check(DEPTH, status(depth >= profile.footing.min_depth()), clause=footing["min_depth"], demand=profile.footing.min_depth(),
               capacity=depth, unit="mm", note="Sobre las barras inferiores", member=member),
     ]
-    return checks + _development_checks(basis, wall)
+    return checks + _development_checks(basis, wall, inverted_moments(moments["factored"]))
 
 
 def _anchorage(basis: Basis, bars: BarSet, cover: float, concrete_below: float) -> BarAnchorage:
@@ -342,21 +380,27 @@ def _anchorage(basis: Basis, bars: BarSet, cover: float, concrete_below: float) 
                         clear_cover=cover, clear_spacing=bars.spacing - diameter, side_cover=cover, extension_cover=cover)
 
 
-def _development_checks(basis: Basis, wall: RetainingWall) -> list[Check]:
-    """Desarrollo de las barras de la pantalla en la base y de las de flexión de la base a cada lado de la pantalla."""
+def _development_checks(basis: Basis, wall: RetainingWall, inverted: dict[str, float | None]) -> list[Check]:
+    """Desarrollo de las barras de la pantalla en la base y de las de flexión de la base a cada lado de la pantalla; con el
+    momento invertido mayorado (D-181), también las de la otra cara a cada lado de la cara de la pantalla de su pieza."""
     profile, materials, level = basis.profile, basis.materials, basis.seismic_level
     cover, thickness, member = wall.base_cover, wall.base_thickness, wall.id
     _, top_db = per_strip(basis, wall.base.top)
+    shortest = "A cada lado de la cara de la pantalla: el lado mas corto menos el recubrimiento"
     rows = (
         (DOWEL, _anchorage(basis, wall.stem.back, cover, 0.0), thickness - cover,
          "Dentro de la base, hasta la malla inferior: espesor menos recubrimiento"),
         (HEEL_DEVELOPMENT, _anchorage(basis, wall.base.top, cover, thickness - cover - top_db / 2),
-         min(wall.heel, wall.toe + wall.stem_thickness) - cover,
-         "A cada lado de la cara de la pantalla: el lado mas corto menos el recubrimiento"),
+         min(wall.heel, wall.toe + wall.stem_thickness) - cover, shortest),
         (TOE_DEVELOPMENT, _anchorage(basis, wall.base.bottom, cover, 0.0),
-         min(wall.toe, wall.stem_thickness + wall.heel) - cover,
-         "A cada lado de la cara de la pantalla: el lado mas corto menos el recubrimiento"),
+         min(wall.toe, wall.stem_thickness + wall.heel) - cover, shortest),
+        (HEEL_BOTTOM_DEVELOPMENT, _anchorage(basis, wall.base.bottom, cover, 0.0),
+         min(wall.heel, wall.toe + wall.stem_thickness) - cover, f"{shortest}; {INVERTED_NOTE}"),
+        (TOE_TOP_DEVELOPMENT, _anchorage(basis, wall.base.top, cover, thickness - cover - top_db / 2),
+         min(wall.toe, wall.stem_thickness + wall.heel) - cover, f"{shortest}; {INVERTED_NOTE}"),
     )
-    present = {DOWEL: True, HEEL_DEVELOPMENT: wall.heel > 0, TOE_DEVELOPMENT: wall.toe > 0}  # D-176
+    present = {DOWEL: True, HEEL_DEVELOPMENT: wall.heel > 0, TOE_DEVELOPMENT: wall.toe > 0,  # D-176
+               HEEL_BOTTOM_DEVELOPMENT: wall.heel > 0 and inverted[HEEL] is not None,  # D-181
+               TOE_TOP_DEVELOPMENT: wall.toe > 0 and inverted[TOE] is not None}
     return [replace(development_check(name, required_length(profile, materials, bar, level), available, note), member=member)
             for name, bar, available, note in rows if present[name]]

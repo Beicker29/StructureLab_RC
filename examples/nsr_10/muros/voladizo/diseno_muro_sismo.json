@@ -1,5 +1,5 @@
 {
-  "description": "Diseño del muro en voladizo con sismo pseudoestático (D-180, etapa B1): los datos y las situaciones de muro_sismo.json (D-177) sin las cuatro de construcción mayoradas, en las que el talón queda con el momento invertido (BLOCKED, pendiente); se buscan la puntera, el talón, los espesores, el refuerzo y f'c de menor costo. Unidades: mm, kPa y kN/m3; ángulos en grados; precios por m3 y por kg.",
+  "description": "Diseño del muro en voladizo con sismo pseudoestático (D-180, etapa B1): los datos y las situaciones de muro_sismo.json (D-177), con la construcción sin relleno, en la que el talón queda con el momento invertido (D-181); se buscan la puntera, el talón, los espesores, el refuerzo y f'c de menor costo. Unidades: mm, kPa y kN/m3; ángulos en grados; precios por m3 y por kg.",
   "profile": "nsr-10",
   "seismic": {
     "level": "DES",
@@ -246,6 +246,58 @@
             "vertical": "down"
           },
           "seismic_factor": 1.0
+        },
+        {
+          "case": "0.9D+1.0E construccion, afuera, kv arriba",
+          "kind": "factored",
+          "dead_factor": 0.9,
+          "fill_factor": 0.9,
+          "earth_factor": 0.9,
+          "seismic": {
+            "horizontal": "out",
+            "vertical": "up"
+          },
+          "seismic_factor": 1.0,
+          "backfill": false
+        },
+        {
+          "case": "1.2D+1.0E construccion, afuera, kv abajo",
+          "kind": "factored",
+          "dead_factor": 1.2,
+          "fill_factor": 1.2,
+          "earth_factor": 1.2,
+          "seismic": {
+            "horizontal": "out",
+            "vertical": "down"
+          },
+          "seismic_factor": 1.0,
+          "backfill": false
+        },
+        {
+          "case": "0.9D+1.0E construccion, hacia el relleno, kv arriba",
+          "kind": "factored",
+          "dead_factor": 0.9,
+          "fill_factor": 0.9,
+          "earth_factor": 0.9,
+          "seismic": {
+            "horizontal": "in",
+            "vertical": "up"
+          },
+          "seismic_factor": 1.0,
+          "backfill": false
+        },
+        {
+          "case": "1.2D+1.0E construccion, hacia el relleno, kv abajo",
+          "kind": "factored",
+          "dead_factor": 1.2,
+          "fill_factor": 1.2,
+          "earth_factor": 1.2,
+          "seismic": {
+            "horizontal": "in",
+            "vertical": "down"
+          },
+          "seismic_factor": 1.0,
+          "backfill": false
         }
       ],
       "seismic": {

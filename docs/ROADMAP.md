@@ -15,11 +15,10 @@ Hecha y cerrada la fase B1 del diseño del muro en voladizo (D-180, ver
 [Muros de contención](#muros-de-contención-d-173)): suite completa 2221 passed y 6 skipped (2026-12-04), en
 `feature/muro-diseno` sin push.
 
-En curso: **el momento invertido de la base del muro** (ver
-[Pendientes del voladizo](#pendientes-del-voladizo-después-de-las-fases-a-a-d)). Está propuesta la consulta y falta la
-respuesta del usuario. Libera el diseño con las situaciones de construcción mayoradas.
+Hecho también el momento invertido de la base del muro (D-181, 2026-12-04): el diseño con sismo lleva ahora las nueve
+situaciones.
 
-Después, el usuario elige entre:
+El usuario elige entre:
 
 1. Las etapas B2 y B3 del diseño del muro.
 2. Cerrar lo pendiente de cabezales (ver [Cabezales](#cabezales-sobre-pilotes)).
@@ -111,9 +110,8 @@ Geotechnical Engineering* SI, 8.ª ed., 2014, capítulo 13, sin simplificaciones
 3. Fase B: diseño de menor costo, cada solución verificada (D-180), por etapas:
    - **B1, hecha (2026-12-04):** puntera, talón, espesor de la base y espesor de la pantalla (constante), y el refuerzo
      de cada pieza por metro, con los casos declarados (estáticos, sísmicos y de construcción); concreto más acero con
-     los precios declarados; verticales continuas. Ejemplos `diseno_muro_voladizo.json` y `diseno_muro_sismo.json`. Este
-     último deja fuera las situaciones de construcción mayoradas porque en ellas el talón queda con el momento invertido
-     (BLOCKED). Mientras ese momento no se verifique, un muro con esos casos no tiene solución.
+     los precios declarados; verticales continuas. Ejemplos `diseno_muro_voladizo.json` y `diseno_muro_sismo.json`, este
+     con las nueve situaciones desde D-181.
    - **B2:** el corte de las barras de la pantalla (verticales no continuas, con ℓd y las extensiones del perfil); la
      pantalla de espesor variable como variable de la búsqueda (espesor en la corona y retiro de la cara exterior); la
      llave de cortante como variable (posición, ancho y profundidad) cuando el deslizamiento gobierne.
@@ -140,17 +138,6 @@ Geotechnical Engineering* SI, 8.ª ed., 2014, capítulo 13, sin simplificaciones
 
      Los FS, el contacto y qa de cada situación ya son datos declarados (tabla H.6.9-1 de la NSR-10, decisión del usuario
      en D-177).
-   - **En curso: el momento invertido de la base.** El talón queda con tracción abajo en la construcción sin relleno, y
-     cualquier momento invertido de la base (fase A) da hoy BLOCKED. Por eso el diseño B1 no tiene solución con las
-     situaciones de construcción mayoradas, y `diseno_muro_sismo.json` las deja fuera.
-     - Propuesta (alternativa A, como la pantalla en D-177): el talón con M < 0 se revisa con `base.bottom` y la puntera
-       con M < 0 con `base.top` («Flexion talon, cara inferior» y «Flexion puntera, cara superior», con su deformación
-       neta), sin mínimo ni separación nuevos.
-     - Sin puntera, las barras inferiores se desarrollan del lado de la pantalla.
-     - Va con un oráculo en `derive_wall_base.py`, `diseno_muro_sismo.json` con las nueve situaciones, el cambio de
-       huellas de `muro_sismo` y una D-181.
-     - Alternativas: B, A más el agrietamiento con el momento de servicio invertido; C, dejarlo BLOCKED (contradice el
-       punto 5 de D-180).
    - **Por definir: el FS al volcamiento con fuerzas de signo contrario** (revisión del subagente, 2026-12-02). Hoy cada
      fuerza horizontal se clasifica por su sentido: alrededor del extremo del talón, un ΔPae horizontal negativo (Coulomb
      en el escenario 2) suma al momento volcador mientras Pa suma al resistente, en vez de restarse del empuje. Las

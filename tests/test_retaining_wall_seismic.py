@@ -15,11 +15,20 @@ from wall_inputs import bars, basis, internal_soil, project, wall
 from structurelab_rc.codes.registry import PROFILES
 from structurelab_rc.domain.footing.service import BEARING, CONTACT
 from structurelab_rc.domain.footing.stability import OVERTURNING, SLIDING
-from structurelab_rc.domain.retaining_wall.base import case_pressure, heel_section, toe_section
+from structurelab_rc.domain.retaining_wall.base import (
+    HEEL_BOTTOM,
+    HEEL_BOTTOM_DEVELOPMENT,
+    base_checks,
+    case_pressure,
+    heel_section,
+    toe_section,
+)
 from structurelab_rc.domain.retaining_wall.checks import THRUST, retaining_wall_checks
+from structurelab_rc.domain.retaining_wall.slab import Slab, steel
 from structurelab_rc.domain.retaining_wall.stability import HEEL_PIVOT, TOE_PIVOT, stability_checks
 from structurelab_rc.domain.retaining_wall.stem import FRONT_FLEXURE, stem_checks, stem_section
 from structurelab_rc.domain.retaining_wall.thrust import case_thrust, stability_thrust, stem_thrust
+from structurelab_rc.domain.status import Status
 from structurelab_rc.mechanics.earth_pressure import mononobe_okabe_coefficient, seismic_inclination
 from structurelab_rc.model.project import Project
 from structurelab_rc.model.retaining_wall import RetainingSoil, RetainingWall
@@ -223,6 +232,51 @@ def test_the_seismic_base_matches_the_oracle() -> None:
     assert heel[1] == pytest.approx(expected["heel_M_kNm"] * 1e3, rel=TOLERANCE)
     assert toe[0] == pytest.approx(expected["toe_V_kN"], rel=TOLERANCE)
     assert toe[1] == pytest.approx(expected["toe_M_kNm"] * 1e3, rel=TOLERANCE)
+
+
+@pytest.mark.parametrize("item", ORACLE["base_construction"], ids=[item["case"]["case"] for item in ORACLE["base_construction"]])
+def test_the_construction_base_matches_the_oracle(item: dict[str, Any]) -> None:
+    """Construcción sin relleno (D-177): solo el concreto, con el kv de construcción; el talón con el momento invertido."""
+    own, soil = _wall([item["case"]]), _soil()
+    case, thrust = own.cases[0], stability_thrust(own, soil)
+    pressure = case_pressure(own, soil, case, thrust)
+    heel = heel_section(own, soil, (case, thrust, pressure), own.toe + own.stem_thickness)
+    toe = toe_section(own, soil, case, pressure, own.toe)
+    expected = item["expected"]
+    assert expected["heel_M_kNm"] < 0
+    assert heel[0] == pytest.approx(expected["heel_V_kN"], rel=TOLERANCE)
+    assert heel[1] == pytest.approx(expected["heel_M_kNm"] * 1e3, rel=TOLERANCE)
+    assert toe[0] == pytest.approx(expected["toe_V_kN"], rel=TOLERANCE)
+    assert toe[1] == pytest.approx(expected["toe_M_kNm"] * 1e3, rel=TOLERANCE)
+
+
+def test_the_inverted_heel_is_checked_with_the_bottom_bars() -> None:
+    """D-181: el talón con el momento invertido se revisa con las barras inferiores (base.bottom): flexión con su φMn,
+    deformación neta, cortante, agrietamiento con el momento invertido de servicio y desarrollo; sin BLOCKED. Las de la
+    cara superior del talón no se revisan con esos casos."""
+    item = ORACLE["base_construction"][1]
+    service = {**item["case"], "case": "D+E construccion, servicio", "kind": "service", "dead_factor": 1.0,
+               "fill_factor": 1.0, "earth_factor": 1.0}
+    own, soil = _wall([item["case"], service]), _soil()
+    checks = base_checks(basis(), own, soil, stability_thrust(own, soil))
+    names = {check.name for check in checks}
+    assert not [check for check in checks if check.status is Status.BLOCKED]
+    expected = {f"Flexion {HEEL_BOTTOM}", f"Deformacion neta de traccion {HEEL_BOTTOM}", f"Cortante {HEEL_BOTTOM}",
+                f"Separacion por agrietamiento {HEEL_BOTTOM}", HEEL_BOTTOM_DEVELOPMENT}
+    assert expected <= names and "Flexion talon" not in names
+    flexure = next(check for check in checks if check.name == f"Flexion {HEEL_BOTTOM}")
+    assert flexure.demand == pytest.approx(-item["expected"]["heel_M_kNm"] * KNM, rel=TOLERANCE)
+    bottom = Slab(HEEL_BOTTOM, own.base_thickness, own.base_cover, own.base.bottom, own.id, "")
+    assert dict(flexure.values)["As"] == pytest.approx(steel(basis(), bottom).area)
+
+
+def test_without_toe_the_inverted_heel_bars_develop_in_the_stem() -> None:
+    """D-181, muro sin puntera: las barras inferiores se desarrollan del lado de la pantalla en su espesor menos el
+    recubrimiento."""
+    own, soil = _wall([ORACLE["base_construction"][1]["case"]], toe=0.0), _soil()
+    checks = base_checks(basis(), own, soil, stability_thrust(own, soil))
+    development = next(check for check in checks if check.name == HEEL_BOTTOM_DEVELOPMENT)
+    assert development.capacity == pytest.approx(own.stem_thickness - own.base_cover)
 
 
 def test_without_seismic_the_case_thrust_is_the_static_one() -> None:
