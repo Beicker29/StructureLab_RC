@@ -125,9 +125,9 @@
     "memoria.txt": "399061b5afdde31af2409f07b6cfa110dccb54423d7eb9879990b56846407b4c"
   },
   "examples/aci_318_25/zapatas/aislada/pruebas/diseno_centrica_etabs.json": {
-    "proyecto.json": "05b8e382fb673ad46c805243c183cc6dda090615606090b932621a320a95d7d9",
-    "resultado.json": "91375f838c5f96836ada88b02420ce8653323e206db7b082061428bb0e5b5f4c",
-    "memoria.txt": "993cef3a927ea8bca6300f03c3fda6c9f601df8ee844406b86fc8c3ccd7003c3"
+    "proyecto.json": "19ffdfee15bca0eee082c3a2358b032c77077bad03ee019f8befb86c462b0f4e",
+    "resultado.json": "3fd831a0a37af5efe9d47819343a22cbc1fe050997b4b8bc1671e54f27354b40",
+    "memoria.txt": "db60555cf60d070ab2b645f488eb982ba1957cf2d3f6bb6d37e588dd8f011905"
   },
   "examples/aci_318_25/zapatas/aislada/pruebas/zapata_centrica.json": {
     "resultado.json": "234aa3d283204fbede2cdf2e34ee429e8e00af2ef9ac6d56fbfa6b981978ad3a",
@@ -135,9 +135,9 @@
     "zapata_centrica_drawing.json": "7a380bd8c19ac4cff6ccf4c602182c9581c655b9ba3a4c2cbf646a028bd61aa1"
   },
   "examples/aci_318_25/zapatas/aislada/pruebas/zapata_centrica_etabs.json": {
-    "resultado.json": "be2f3bf4cd156d3cc4aed720acd25947361e538842823b118c1ed8fdbed07c1c",
-    "memoria.txt": "792ae38efd8e4bc5018c37ee31228d347690f3ad3a9dd7f4800a40c75bfa4ca4",
-    "zapata_centrica_etabs_drawing.json": "95844b04987736ee850e4795ceb703933f9f7a5e5aec4c88203046acdbb6741c"
+    "resultado.json": "fcf166176becfb44fd7fd57e20f1dcd94329412cf839be3ad380e927491a70c8",
+    "memoria.txt": "cfd7b77253a23087ae8a9c721f209024304e9999d5a24faea8c9f06ab9a054d9",
+    "zapata_centrica_etabs_drawing.json": "14b471511bfcafd8cbe9d86dcfecb98e79a58b8db132431ce269c3c56bfd69fc"
   },
   "examples/aci_318_25/zapatas/combinada/pruebas/diseno_combinada.json": {
     "proyecto.json": "7d7f3f663033a4574aad1aacb795a593033cb7b4bb26106444186b741e62d145",
@@ -217,9 +217,9 @@
     "memoria.txt": "14bb3729c38f96cbf547173d43316779ff6ad0f87ba98f4dbe93b16ee34598a3"
   },
   "examples/aci_318_25/zapatas/tipologias/pruebas/diseno_tipologias_etabs.json": {
-    "proyecto.json": "6a67a9e9243b53952fd19a053149a76de0336f6105d90ab7656ae083905b91d5",
-    "resultado.json": "d1aebd217e1cda7e449d9e1d30b9d730853fb2229b5fa4066395f40b5b08a992",
-    "memoria.txt": "997dc62290a86db0daa4a00fb8692d3ed3436421481d09f84ab1e01686a988db"
+    "proyecto.json": "6b69964704b225b33648aced2b32bec8afa85a8182354a2258ffc8a3445dec52",
+    "resultado.json": "70550d00629be727f4ce1dab11a3668020e286d6659882c20559bcff4bfd0412",
+    "memoria.txt": "e9fa6c4e2235a6ad4d64136a9fd8f6e8aac0d1789882c7402235252ccb57b82e"
   },
   "examples/nsr_10/cabezales/una_columna/pruebas/cabezal_columna.json": {
     "resultado.json": "d42c2e24e5f19c51432c1c5f91feed06d03f24c3a27ab5e0798a5629c34dad89",
@@ -347,9 +347,9 @@
     "memoria.txt": "940f7031f9443384fcb7c1567d9ec53b48f972ed225e672c9388a89bdbba3228"
   },
   "examples/nsr_10/zapatas/aislada/pruebas/diseno_centrica_etabs.json": {
-    "proyecto.json": "872c5d485752d3981d8100543d8077ec0ba5d694950746c02b7630d11fd052ef",
-    "resultado.json": "1c2e7debfd83a243bc273e0bca3966171ad46ba6b70488dd1fc70df910d6c354",
-    "memoria.txt": "204ddab8b293928e4fb5a2211bc4c31d14a176cab8aee468105cb577444a80cd"
+    "proyecto.json": "f805018a72e5a8e32b7bf519f9b3a90b98b58e54bf617caa76a19b8837f8cb65",
+    "resultado.json": "ce2b3ca8b2cb3fcb346f0584faf06a189cf6cfcfc1f249de8d9a4ff25f3c9327",
+    "memoria.txt": "63cee3be0c8902c7889a3930b4a42afa7666f60e460da4764fc6dd6ea51e5d36"
   },
   "examples/nsr_10/zapatas/aislada/pruebas/zapata_centrica.json": {
     "resultado.json": "021c3eea1e604a55b3762404821e622b6e2660711ffe6a44265c64c5e94dc807",
@@ -357,9 +357,9 @@
     "zapata_centrica_drawing.json": "7a380bd8c19ac4cff6ccf4c602182c9581c655b9ba3a4c2cbf646a028bd61aa1"
   },
   "examples/nsr_10/zapatas/aislada/pruebas/zapata_centrica_etabs.json": {
-    "resultado.json": "1c0d0dfd56cfc73a8b33ab0fe7e3f7091c5687f0bcb072e9ca16ec76f2e187f9",
-    "memoria.txt": "456ddb5b39227408f04aaa64a5759526e17c23c28a8f9e2b8fb4c8004ce22e25",
-    "zapata_centrica_etabs_drawing.json": "95844b04987736ee850e4795ceb703933f9f7a5e5aec4c88203046acdbb6741c"
+    "resultado.json": "bcec383de4b57142a8c43e97b4cfb6b7621832b56d3181374468debc5d40e2fb",
+    "memoria.txt": "4fe6bb88a78dfe82c38f5b51ee9e17f9f1479d338a672dcc09eac58a1fe411f2",
+    "zapata_centrica_etabs_drawing.json": "14b471511bfcafd8cbe9d86dcfecb98e79a58b8db132431ce269c3c56bfd69fc"
   },
   "examples/nsr_10/zapatas/combinada/pruebas/diseno_combinada.json": {
     "proyecto.json": "4d0bb5970043fdec341de1f08328cf27f08739cf1fbed9d8910f9525be9d7fa2",
@@ -439,8 +439,8 @@
     "memoria.txt": "d0453d16bb3d7e4e835847caf9a27aaba83a0099453a3cf165bbac4d3473f3e6"
   },
   "examples/nsr_10/zapatas/tipologias/pruebas/diseno_tipologias_etabs.json": {
-    "proyecto.json": "91f68e9c7a5a63d371c0bc28d88a5235f50f24fbdfba6bc08f66d67ac7853f5b",
-    "resultado.json": "37f81e02486953cb7271876c32ee19b2c1f1b514fb5c289a95cdfcadc56e5039",
-    "memoria.txt": "321ba1b65ee972fb7e2a3e2c315de878f3b90fefe5c00dbe6c6e418aa5f1af82"
+    "proyecto.json": "2dd023efc63848d1ca6a95ecf91b2a204832052ef8973f49bc7f00a53bf948f9",
+    "resultado.json": "0c09bff456c9a73a94d001f3c5c27f78e14435970845f779d4c58b564ff6906d",
+    "memoria.txt": "1d133896057462569a865315fdc98f7f981b8d98a92073b632b20a05e27eafa4"
   }
 }

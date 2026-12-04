@@ -450,7 +450,7 @@
   1. La presión admisible se declara en kPa y los pesos unitarios en kN/m³; se convierten a MPa y N/mm³ al cargar.
   2. Las filas Max y Min de una combinación con envolvente son estados de carga distintos, como en vigas (D-042).
   3. lx va a lo largo de X global y ly a lo largo de Y global; las zapatas rotadas quedan pendientes.
-  4. La plantilla agrupa los nudos en tipos de zapata: cada tipo lista sus Unique Name y declara dimensiones, columna, relleno, pedestal y mallas. El importador crea una zapata por nudo, con id `<tipo>-<Label de ETABS>`.
+  4. La plantilla agrupa los nudos en tipos de zapata: cada tipo lista sus Unique Name y declara dimensiones, columna, relleno, pedestal y mallas. El importador crea una zapata por nudo, con id `<tipo>-<Label de ETABS>` (reemplazado por D-182: `<tipo>-<Unique Name>`).
   5. Las propiedades que se derivan de las dimensiones (área, inercias, módulos de sección, núcleo central, volúmenes y pesos) se calculan y se reportan; nunca se declaran.
 - **Implementación:**
   - Las tablas "Joint Reactions" dan la fuerza del apoyo sobre la estructura; la acción sobre la zapata es la opuesta: P = FZ, Vx = −FX, Vy = −FY, Mx = −MX y My = −MY, en la base de la columna.
@@ -4814,6 +4814,27 @@
   - `diseno_muro_sismo.json`, de iterar y su copia congelada: vuelve a llevar las nueve situaciones. La solución no
     cambia (f'c 21 MPa; puntera de 800, talón de 2200, pantalla de 300 y base de 400 mm).
   - Cambian las huellas de `muro_sismo` y `diseno_muro_sismo` en los dos perfiles; las demás no cambian.
+
+### D-182: los nudos de ETABS se nombran por su Unique Name, no por su Label
+
+- **Fecha:** 2026-12-04
+- **Problema:** la importación de zapatas nombraba cada zapata aislada `<tipo>-<Label>` (D-055) y cada columna del
+  diseño por tipologías (y de sus pares en combinada) con el Label del nudo. En ETABS el Label puede repetirse entre
+  pisos (el mismo punto en dos niveles), así que dos apoyos de un mismo tipo podían salir con el mismo nombre. El Unique
+  Name no se repite, y es con el que el importador ya busca las cargas.
+- **Decisión del usuario (criterio del repo):** todo nombre que salga de un nudo de ETABS usa su Unique Name; el Label
+  no se usa. Las zapatas aisladas importadas se llaman `<tipo>-<Unique Name>` (reemplaza el id de D-055), y las columnas
+  del diseño por tipologías y de los pares en combinada (D-153), `<Unique Name>`. La columna `Label` deja de ser
+  obligatoria en los Excel de *Joint Reactions*. Las plantillas ya ligaban los nudos por Unique Name
+  (`etabs_unique_names`, `etabs_unique_name`, `column_unique_name`) y los cabezales nombran sus pilotes y columnas
+  con lo declarado, así que no cambian.
+- **Implementación:** `io/etabs/footings.py` (`_Joint` sin `label`; los tres nombres con `unique_name`;
+  `REQUIRED_COLUMNS` sin `Label`). Pruebas: `test_footings_input.py` (la zapata del nudo con Unique Name 10 y Label 7 se
+  llama `Z1-10`) y `test_footing_design.py` (las columnas `10` y `11`). Formato: `docs/formatos/etabs.md`.
+- **Huellas (cambio registrado):** cambian solo en los ejemplos que importan zapatas de ETABS: los nombres de las
+  zapatas y las columnas en la memoria, la cartilla, el dibujo y la planta de localización. No cambia ningún cálculo.
+- **Regla para lo que venga:** un elemento nuevo que se importe de ETABS (vigas, columnas, muros) toma su nombre del
+  Unique Name.
 
 ## Consultas abiertas
 

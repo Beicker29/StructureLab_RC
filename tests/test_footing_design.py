@@ -408,7 +408,7 @@ def test_etabs_design_template_builds_a_design_project() -> None:
               "U": Combination("U", "factored", LoadFactors(dead=1.2, live=1.6))}  # D-137
     project, summary = build_footing_design_project(template, (service, factored), combos)
     design = FootingDesignProject.model_validate(project)
-    assert [column.id for column in design.columns] == ["A1", "A2"]
+    assert [column.id for column in design.columns] == ["10", "11"]  # D-182: el Unique Name, no el Label
     assert (design.columns[1].cy, design.columns[1].loads[1].p) == (450.0, 950e3)
     assert summary.footings == 2
     assert summary.omitted == ()
@@ -416,7 +416,7 @@ def test_etabs_design_template_builds_a_design_project() -> None:
     extra = Table(headers, units, (*service.rows, row("12", "A3", "S", 400.0)))
     excluding = template.model_copy(update={"exclude_unique_names": ("11",)})
     project, summary = build_footing_design_project(excluding, (extra, factored), combos)
-    assert [column["id"] for column in project["columns"]] == ["A1"]
+    assert [column["id"] for column in project["columns"]] == ["10"]
     assert summary.omitted == ("11", "12")
     assert project["description"].endswith("(no listados o excluidos): 11, 12.")
     for excluded, message in ((["99"], "no estan en columns"), (["10", "11"], "quita todos")):

@@ -37,7 +37,8 @@ Group = tuple[str, tuple[str, ...], tuple[str, ...]]
 
 SHEET = "Joint Reactions"
 REQUIRED_UNITS = {"FX": "kN", "FY": "kN", "FZ": "kN", "MX": "kN-m", "MY": "kN-m"}
-REQUIRED_COLUMNS = ("Label", "Unique Name", "Output Case", "Case Type", "Step Type", *REQUIRED_UNITS)
+# Los nudos se nombran por su Unique Name, que ETABS no repite; el Label puede repetirse entre pisos y no se usa (D-182).
+REQUIRED_COLUMNS = ("Unique Name", "Output Case", "Case Type", "Step Type", *REQUIRED_UNITS)
 
 
 LOCATION_SHEET = "Point Object Connectivity"  # tabla de coordenadas de los nudos de ETABS (D-130)
@@ -125,7 +126,6 @@ JOINT_REACTIONS = TableSpec(REQUIRED_COLUMNS, REQUIRED_UNITS, _load)
 class _Joint:
     group: str
     unique_name: str
-    label: str
     loads: list[dict[str, Any]]
 
 
@@ -166,8 +166,7 @@ def joint_loads(
             if not all(own.values()):
                 continue
             loads = [spec.convert(row, kind, combinations[row["Output Case"]].factors) for kind, rows in own.items() for row in rows]
-            label = next(rows[0].get("Label", unique_name) for rows in own.values()) if own else unique_name
-            joints.append(_Joint(group, unique_name, label, loads))
+            joints.append(_Joint(group, unique_name, loads))
     if errors:
         raise EtabsImportError(tuple(errors))
     return joints, skipped, tuple(sorted(ignored))
@@ -219,7 +218,7 @@ def build_footing_project(
     isolated = {footing.id for footing in template.footings}
     bases = {footing.id: footing.model_dump(mode="json", exclude={"id": True, "column": {"etabs_unique_names"}})
              for footing in template.footings}
-    footings = [{"id": f"{joint.group}-{joint.label}", **bases[joint.group], "loads": joint.loads,
+    footings = [{"id": f"{joint.group}-{joint.unique_name}", **bases[joint.group], "loads": joint.loads,  # D-182
                  "typology": joint.group, **_located(locations, joint.unique_name)}
                 for joint in joints if joint.group in isolated]
     combined = _combined_footings(template, [joint for joint in joints if joint.group not in isolated], locations)
@@ -248,7 +247,7 @@ def build_footing_design_project(
     locations = locations_by_joint(coordinates, [joint.unique_name for joint in joints])
     sections = {str(index): group for index, group in enumerate(template.columns)}
     paired = {name for pair in template.combined_pairs for name in pair.etabs_unique_names}
-    columns = [{"id": joint.label, "cx": sections[joint.group].cx, "cy": sections[joint.group].cy,
+    columns = [{"id": joint.unique_name, "cx": sections[joint.group].cx, "cy": sections[joint.group].cy,  # D-182
                 **_located(locations, joint.unique_name), "loads": joint.loads} for joint in joints if joint.unique_name not in paired]
     # D-172: typology_alerts pasa solo si se declara, para que sin él el proyecto de diseño quede igual que antes.
     absent = {"typology_alerts"} if template.typology_alerts is None else set()
@@ -286,7 +285,7 @@ def _design_pairs(template: EtabsFootingDesignTemplate, joints: dict[str, _Joint
             joint, location = joints[name], locations[name]
             section = sections[joint.group]
             lines = pair.property_lines.get(name)
-            columns.append({"id": joint.label, "cx": section.cx, "cy": section.cy, "x": location["x"], "y": location["y"],
+            columns.append({"id": joint.unique_name, "cx": section.cx, "cy": section.cy, "x": location["x"], "y": location["y"],  # D-182
                             "location": location, **({} if lines is None else {"property_lines": lines}), "loads": joint.loads})
         design: dict[str, Any] = {**template.combined_design, **pair.design, **shared}
         pairs.append({"id": pair.id, "principal_direction": pair.principal_direction, "combined_design": design, "columns": columns})

@@ -168,7 +168,7 @@ def test_reactions_become_actions_on_the_footing() -> None:
     project, summary = build_footing_project(_template(), (service, factored), COMBOS)
 
     footing = project["footings"][0]
-    assert footing["id"] == "Z1-7"
+    assert footing["id"] == "Z1-10"  # D-182: el tipo y el Unique Name del nudo (su Label es 7)
     loads = {load["case"]: load for load in footing["loads"]}
     assert loads["S1"] == {"case": "S1", "kind": "service", "dead_factor": 1.0, "live_factor": 1.0, "seismic": False, "P_kN": 500.0,
                            "Vx_kN": -10.0, "Vy_kN": 20.0, "Mx_kNm": -30.0, "My_kNm": 40.0}

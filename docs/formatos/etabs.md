@@ -34,7 +34,7 @@ dos estados de carga distintos. P cambia de signo para que la compresión sea po
 Con una plantilla que trae el bloque `design` (ver [zapatas](zapatas.md), diseño por tipologías), el importador genera el
 proyecto de diseño en lugar del de verificación: cada Unique Name es una columna; `columns[]` agrupa los de igual sección
 (`etabs_unique_names`, `cx` a lo largo de X y `cy` a lo largo de Y, en mm) y cada nudo se vuelve una columna con id igual
-a su Label de ETABS. Las cargas de cada columna salen de los dos Excel; el diseño centra la zapata bajo la columna.
+a su Unique Name de ETABS (D-182: el Label puede repetirse entre pisos y no se usa). Las cargas de cada columna salen de los dos Excel; el diseño centra la zapata bajo la columna.
 Solo entran los Unique Name listados en `columns[]`: los demás nudos de los Excel (por ejemplo, apoyos que no son
 zapatas céntricas) se ignoran. `exclude_unique_names` (lista, opcional) quita nudos listados sin borrarlos de su grupo;
 cada uno debe estar en `columns[]` y no puede quitarlos todos. Los Unique Name de los Excel que no entran, por no estar
@@ -74,7 +74,7 @@ genera la memoria de la zapata diseñada (`diseno.json`, `proyecto.json`, `resum
 
 ### Tablas de ETABS
 
-Columnas requeridas: `Label`, `Unique Name`, `Output Case`, `Case Type`, `Step Type`, `FX`, `FY`, `FZ` (kN), `MX`,
+Columnas requeridas: `Unique Name`, `Output Case`, `Case Type`, `Step Type`, `FX`, `FY`, `FZ` (kN), `MX`,
 `MY` (kN-m). Solo se importan las filas de tipo `Combination`; las filas Max y Min son estados distintos.
 
 ETABS reporta la fuerza del apoyo sobre la estructura. Sobre la zapata actúa la opuesta:

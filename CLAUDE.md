@@ -155,6 +155,8 @@ Una fuente de verdad por concepto ([arquitectura](docs/architecture.md)).
 - Las fuerzas llegan mayoradas (JSON o ETABS). No se generan combinaciones. En zapatas llegan además las cargas de
   servicio, en un Excel aparte, para la presión admisible y el contacto (D-052). En muros, cada caso declara sus
   factores (D-173, D-177).
+- Lo que se importa de ETABS se liga y se nombra por el Unique Name, nunca por el Label, que puede repetirse entre pisos
+  (D-182).
 - Las propiedades que se derivan de las dimensiones (área, inercias, módulos, pesos) se calculan; nunca se declaran.
 - Tablas (barras, ganchos, materiales) en `src/structurelab_rc/data/` como CSV o TOML, cargadas por
   `setup.load_engine()`. Nada de Excel versionado en `data/`; la excepción son los ejemplos reales de ETABS en
