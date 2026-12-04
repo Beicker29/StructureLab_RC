@@ -4871,6 +4871,35 @@
   - `diseno_muro_sismo` (los dos perfiles): los mismos valores en su resultado; el diseño elegido no cambia.
   - Los demás muros cambian solo en el texto de método de la memoria. Las demás huellas no cambian.
 
+### D-184: módulo de bielas y tirantes (STM): método, alcance y fases
+
+- **Fecha:** 2026-12-04
+- **Contexto:** módulo nuevo que genera el modelo de bielas y tirantes automáticamente (ground structure y LP), a partir
+  de los artículos de `references/stm/`, resumidos en `docs/stm/NOTES.md`. Plan, API y criterios de aceptación en
+  `docs/stm/SPEC.md`.
+- **Decisiones del usuario:**
+  1. Método: ground structure con el LP de volumen mínimo (Xia et al. 2024, ec. 1; He, Gilbert y Song 2019). Varias
+     combinaciones en un solo LP (aᵢ ≥ |qᵢ,k|/σ para toda combinación k); MOST (Xia et al. 2022) solo para comparar.
+  2. Solver: `highspy` detrás de una interfaz `solve_lp()`, con `scipy.optimize.linprog` de respaldo. HiGHS también
+     para el MILP opcional (F4c).
+  3. Objetivo: el de Xia et al. (2024), Σ l·(q⁺/σt + q⁻/σc), con `w_steel` (1 por omisión) solo para sensibilidad. Sin
+     precios en el LP; el costo, en una fase F8 (ciclo externo sobre las dimensiones, con el acero real del despiece y
+     las verificaciones de F5), con prioridad en cabezales.
+  4. Tensiones del LP: σc = φ·0.85·βs·f'c con βs = 0.75 por omisión (supone el refuerzo distribuido de ACI 23.5),
+     σt = φ·fy, φ = 0.75, todo parametrizable. Las verificaciones normativas (F5) siguen siendo obligatorias.
+  5. Fases: F1 ground structure, F2 LP con una carga (con *member adding*), F3 combinaciones, F4a costo por nudo, F4b
+     optimización geométrica, F4c MILP sin cruces (opcional), F5 verificaciones ACI 318-25 cap. 23 y NSR-10 Apéndice
+     C-A, F6 SVG y memoria, F7 3D y cabezales, F8 costo. Primero 2D; F1–F3 son la prioridad actual.
+  6. Cargas distribuidas y placas como tramos repartidos en varios nudos desde F2; el ancho de placa, para los nudos en F5.
+  7. Nombres: carpeta `stm/` y tipo de proyecto `strut_and_tie`.
+  8. Sin NLFEA; validación contra lo publicado. NOTES.md versionado con palabras propias; los PDF, solo en `references/`.
+  9. Reglas de trabajo del módulo en CLAUDE.md («Módulo STM»).
+- **Norma:** los valores de βs, βn, φ y las demás reglas del capítulo 23 del ACI 318-25 y del Apéndice C-A de la NSR-10
+  se leen de los PDF de cada perfil en F5; [M-3] usa los de ACI como valores por omisión del LP y se revisan entonces
+  por perfil.
+- **Abiertas (SPEC):** el respaldo de scipy en `pyproject.toml`, la formulación de `w_steel` con una o dos áreas por
+  barra y el solver de F4b.
+
 ## Consultas abiertas
 
 ### C-017: presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163)

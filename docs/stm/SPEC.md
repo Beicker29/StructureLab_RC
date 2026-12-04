@@ -1,0 +1,297 @@
+# Especificación del módulo de bielas y tirantes (STM)
+
+Estado: **aprobada por el usuario con ajustes** (2026-12-04, D-184). Fase en curso: F1, en modo plan.
+
+Fuente de las ecuaciones y los casos: [NOTES.md](NOTES.md) (claves `[X20-k]`, `[X22-k]`, `[X24-k]`, `[LG23-k]`,
+`[HGS19-k]`, `[HG15-k]`, `[FG20-k]` y `[M-k]` para lo propio del módulo). Las normas: ACI CODE-318-25, capítulo 23, y
+NSR-10, Apéndice C-A, leídas de los PDF de `references/` en la fase F5.
+
+## Checklist de fases
+
+- [x] F0: exploración, NOTES.md, esta SPEC y la sección de CLAUDE.md (aprobada con ajustes, 2026-12-04).
+- [ ] F1: dominio y ground structure.
+- [ ] F2: LP de volumen mínimo con una carga (con *member adding* evaluado desde aquí).
+- [ ] F3: varias combinaciones (LP conjunto; MOST para comparar).
+- [ ] F4a: costo por nudo (longitudes de nudo de Parkes).
+- [ ] F4b: optimización geométrica.
+- [ ] F4c: sin cruces con MILP y restricciones perezosas (opcional).
+- [ ] F5: verificaciones ACI 318-25 cap. 23 y NSR-10 Apéndice C-A.
+- [ ] F6: dibujo SVG y memoria.
+- [ ] F7: 3D y cabezales de pilotes.
+- [ ] F8: optimización de costo (dimensiones), con prioridad en cabezales.
+
+Prioridad en el ROADMAP (decisión del usuario): F1–F3 (2D) ahora; F7 alineada con el módulo de cabezales.
+
+## Decisiones del usuario
+
+Registradas en D-184 (`docs/decisions.md`); las que se tomen en cada fase se registran igual.
+
+1. Método principal: ground structure con el LP de volumen mínimo [X24-1], [HGS19-1].
+2. Varias combinaciones: un solo LP con aᵢ ≥ |qᵢ,k|/σ para toda combinación k [M-1]; MOST [X22-3] solo como
+   alternativa de comparación.
+3. Solver: `highspy` (ya fijado en el extra `opt`, `highspy==1.15.1`) detrás de una interfaz `solve_lp()`, con
+   `scipy.optimize.linprog` como respaldo. HiGHS también resuelve el MILP de F4c.
+4. Objetivo del LP: el de X24, Σ l·(q⁺/σt + q⁻/σc) [M-2], con un parámetro `w_steel` (1 por omisión) solo para análisis
+   de sensibilidad. Sin precios en el LP: el costo va en F8.
+5. Tensiones del LP [M-3]: σc = φ·0.85·βs·f'c con βs = 0.75 por omisión (supone el refuerzo distribuido de ACI 23.5);
+   σt = φ·fy; φ = 0.75. Todo parametrizable. F5 sigue siendo obligatoria (ancho de bielas y nudos con el espesor real).
+6. Referencias de F1–F4: HGS19 como implementación de referencia de F1–F4a (se reescribe con esta arquitectura y sus
+   ejemplos son pruebas de validación; no se copia el script); HG15 (resumen del usuario) para F4a y F4b; FG20 para
+   F4c. Liu et al. (2023) descartado.
+7. Nombres: carpeta `stm/` y tipo de proyecto `strut_and_tie`.
+8. Cargas distribuidas y placas: desde F2, tramos que se reparten automáticamente en varios nudos; el ancho de placa se
+   usa en F5 para el nudo.
+9. Primero 2D (vigas de gran altura, extremos rebajados, ménsulas); después 3D (cabezales de pilotes).
+10. Verificaciones: ACI 318-25 cap. 23 y NSR-10 Apéndice C-A (βs, βn, nudos CCC/CCT/CTT, área y anclaje de tirantes).
+11. Interno en SI (N, mm, MPa). SVG con bielas azules y tirantes rojos, con grosor proporcional a la fuerza.
+12. Sin NLFEA. La validación se hace contra lo publicado en los artículos.
+13. NOTES.md versionado en `docs/stm/`, con palabras propias (sin texto ni figuras copiadas). Los PDF se quedan en
+    `references/`.
+
+## Cómo encaja en el repo
+
+El repo ya tiene capas fijadas por lint-imports (`cli → engine → reporting | io | setup → domain : design : detailing :
+drawing → codes | mechanics → model → errors`) y reglas (CLAUDE.md): fórmulas normativas solo en `codes/<perfil>/`;
+`mechanics/` neutro, sin φ ni numerales; `domain/` arma cada `Check`; `engine.py` solo orquesta; unidades convertidas
+solo al cargar y al presentar. Los módulos pedidos (geometry/domain, ground_structure, layout_lp, multiload, simplify,
+checks_aci, plot, report) se reparten así, sin un paquete `stm/` aparte dentro de `src/`, que rompería las capas:
+
+| Módulo pedido | Ubicación en el repo | Capa | Contenido |
+|---|---|---|---|
+| entrada | `model/strut_and_tie.py` | model | Proyecto STM validado con pydantic (dominio, aberturas, apoyos, cargas puntuales y repartidas, placas, combinaciones, materiales, espesor); conversión kN → N al cargar. |
+| geometry / domain | `mechanics/stm/domain.py` | mechanics | Polígono del dominio con aberturas, retranqueo del recubrimiento (X24), malla de nudos, prueba de barra dentro del dominio. Reutiliza `mechanics/polygon.py`. |
+| ground_structure | `mechanics/stm/ground.py` | mechanics | Barras potenciales (completa o por nivel de conectividad), filtro de dominio, barras solapadas, matriz B [HGS19-6]. |
+| solver | `mechanics/stm/solver.py` | mechanics | `solve_lp()`: interfaz única; highspy por omisión y `scipy.optimize.linprog` de respaldo; devuelve primal y duales. |
+| layout_lp | `mechanics/stm/layout.py` | mechanics | LP [M-1] con el objetivo [M-2]; *member adding* [HGS19-5, HGS19-7]. |
+| multiload | `mechanics/stm/combinations.py` | mechanics | RREF de Ψ y vectores base [X22-3 a X22-5]; MOST con GS para comparar. |
+| simplify | `mechanics/stm/simplify.py` | mechanics | F4a (longitudes de nudo), F4b (optimización geométrica), F4c (MILP). |
+| métricas | `mechanics/stm/metrics.py` | mechanics | v, s, c, número de tirantes y nudos, error frente al exacto [X24-5 a X24-9]. |
+| checks_aci | `codes/aci_318_25/strut_and_tie.py` y `codes/nsr_10/strut_and_tie.py` | codes | βs, βn, fce, φ, resistencias de bielas, nudos y tirantes, con el nombre de su numeral; mismos nombres públicos en los dos perfiles (prueba de conformidad). Aquí también la σc y la σt del LP [M-3], que dependen del perfil. |
+| armado de las verificaciones | `domain/strut_and_tie/` | domain | Clasificación de nudos (CCC/CCT/CTT), anchos de bielas y nudos, `Check` por elemento y estado agregado en `domain/status.py`. |
+| costo (F8) | `design/strut_and_tie/` | design | Ciclo externo sobre las dimensiones, cada solución verificada por `domain/`. |
+| plot | `drawing/` (vista nueva en `drawing/views.py`, salida en `drawing/svg.py`) | drawing | Modelo de dibujo neutro y SVG: bielas azules, tirantes rojos, grosor ∝ fuerza. |
+| report | `reporting/` | reporting | `resultado.json`, memoria (texto y PDF) y glosario de los nombres de las verificaciones. |
+| orquestación | `engine.py` y `cli.py` | engine, cli | Un `RUN_KINDS["strut_and_tie"]` y el subcomando `structurelab-rc run`. |
+
+Otras piezas que pide el repo: ejemplos en `examples/<perfil>/stm/` con su `LEEME.md` y la copia congelada `pruebas/`;
+formato en `docs/formatos/stm.md`; oráculos en `tests/oracles/mechanics/` (sin importar el paquete); huellas al tener
+ejemplos; la entrada en el ROADMAP.
+
+## API pública propuesta
+
+Entrada (pydantic en `model/`, valores internos en N y mm):
+
+```python
+class StmDomain(BaseModel):          # polígono exterior y aberturas, en mm
+    outline: list[tuple[float, float]]
+    openings: list[list[tuple[float, float]]] = []
+    thickness: float                 # mm (2D)
+    cover: float                     # mm: retranqueo del dominio (X24)
+
+class StmSupport(BaseModel):         # puntual o placa (tramo repartido en varios nudos)
+    id: str
+    start: tuple[float, float]
+    end: tuple[float, float] | None = None    # None: apoyo puntual
+    fixed: tuple[bool, bool]         # restringe x, y
+
+class StmLoad(BaseModel):            # una carga Lj (X22-1)
+    id: str
+    points: list[tuple[tuple[float, float], tuple[float, float]]] = []          # (punto mm, (Fx, Fy) N)
+    segments: list[tuple[tuple[float, float], tuple[float, float], tuple[float, float]]] = []
+                                     # (inicio, fin, (Fx, Fy) total N), repartida en los nudos del tramo
+
+class StmCombination(BaseModel):     # Ci = Σ ψij·Lj, ya mayorada (no se generan combinaciones)
+    id: str
+    factors: dict[str, float]
+
+class StmProject(BaseModel):
+    profile: Literal["aci-318-25", "nsr-10"]
+    domain: StmDomain
+    supports: list[StmSupport]
+    loads: list[StmLoad]
+    combinations: list[StmCombination]
+    concrete: Concrete               # f'c (los del repo)
+    steel: Steel                     # fy
+    layout: LayoutOptions            # separación de la malla, conectividad, βs, φ, w_steel, member adding
+    simplification: SimplifyOptions | None = None    # F4
+```
+
+Salida (dataclasses congeladas en `mechanics/stm/`):
+
+```python
+@dataclass(frozen=True)
+class GroundStructure:
+    nodes: tuple[tuple[float, float], ...]      # mm
+    bars: tuple[tuple[int, int], ...]
+    lengths: tuple[float, ...]                  # mm
+
+@dataclass(frozen=True)
+class LpSolution:                               # lo que devuelve solve_lp()
+    status: Literal["optimal", "infeasible", "unbounded", "error"]
+    x: tuple[float, ...]
+    objective: float
+    duals: tuple[float, ...]                    # de las restricciones de igualdad (desplazamientos virtuales)
+
+@dataclass(frozen=True)
+class Member:
+    nodes: tuple[int, int]
+    area: float                                 # mm² (del LP: cubre todas las combinaciones)
+    forces: tuple[float, ...]                   # N por combinación; + tracción, − compresión
+    kind: Literal["strut", "tie", "mixed"]      # "mixed": cambia de signo entre combinaciones
+
+@dataclass(frozen=True)
+class StmLayout:
+    nodes: tuple[tuple[float, float], ...]
+    members: tuple[Member, ...]
+    volume: float                               # mm³, objetivo del LP (sin las longitudes de nudo)
+    steel_volume: float                         # mm³, v [X24-6]
+    status: Literal["optimal", "infeasible", "unbounded", "error"]
+```
+
+Las verificaciones salen como `Check` del repo (nombre en español sin tildes, numeral, demanda, capacidad, estado y
+valores), como en los demás elementos.
+
+## Plan de fases y criterios de aceptación
+
+Regla de cada fase (CLAUDE.md, «Módulo STM»): plan → pruebas que fallan → implementación, sin cambiar las pruebas para
+que pasen. Cada fase cierra con sus pruebas, ruff, mypy y lint-imports limpios, el checklist de esta SPEC al día y la
+aprobación del usuario.
+
+### F1: dominio y ground structure
+
+- Dominio poligonal con aberturas y retranqueo del recubrimiento (cover = distancia de la cara al centroide del tirante);
+  los puntos de carga y apoyo declarados en una cara se proyectan `cover` perpendicularmente a esa cara (en una esquina,
+  al vértice retranqueado), guardando el original, el proyectado y el desplazamiento.
+- Malla con origen en la esquina inferior izquierda de la caja del dominio retranqueado, ajustada por eje
+  (n = ⌈L_ef/spacing⌉, s = L_ef/n): `spacing` es la separación máxima y las filas extremas caen en las líneas de tirante.
+  Los puntos extra a menos de la tolerancia (1e-9·spacing) de un nudo se ajustan a él. Tipos extensibles a 3D.
+- Barras potenciales con conectividad completa: n(n − 1)/2 antes del filtro. Se descartan las que salen del dominio o
+  cruzan una abertura; las solapadas (con un nudo intermedio de la malla) se descartan salvo que se pidan, como en
+  HGS19 sin costo por nudo y como pide FG20 para F4c.
+- Matriz de equilibrio B [HGS19-6], dispersa, con los grados de libertad de los apoyos anulados.
+- **Aceptación:**
+  - exactos de HGS-1: 231 / 861 / 1891 nudos y 16 290 / 225 848 / 1 086 938 barras para 20 × 10, 40 × 20 y 60 × 30;
+  - malla de 3 × 3 nudos: 36 pares, 28 sin solapes;
+  - ninguna barra cruza el hueco de HGS-6 ni la abertura de X24-1;
+  - cada columna de B tiene los cosenos directores de su barra con signos opuestos en sus dos nudos.
+
+### F2: LP con una carga
+
+- [M-1] con K = 1 y el objetivo [M-2], resuelto con `solve_lp()`. Tensiones [M-3] tomadas del perfil.
+- *Member adding* [HGS19-5, HGS19-7]: se evalúa aquí (decisión del usuario) y se adopta si reduce el tiempo sin cambiar
+  el volumen.
+- Cargas y apoyos en tramos, repartidos en los nudos del tramo.
+- **Aceptación:**
+  - HGS-1: 7.0747 / 7.0454 / 7.0376 P·L/σ0 con 20 × 10 / 40 × 20 / 60 × 30, a 4 cifras; el mismo volumen con y sin
+    *member adding*;
+  - FG-2: 40.45·Q·d con 99 nudos **[VERIFICAR]** la malla;
+  - oráculos analíticos propios en `tests/oracles/mechanics/` (barra única, ménsula de dos barras, viga con dos cargas
+    simétricas);
+  - equilibrio B·q = f con residuo < 10⁻⁶·‖f‖; cada barra con a > 0 trabaja a σt o σc;
+  - el mismo resultado con highspy y con el respaldo de scipy (si está instalado).
+
+### F3: varias combinaciones
+
+- LP conjunto [M-1]; RREF de Ψ y vectores base [X22-3]; MOST con GS como alternativa.
+- **Aceptación:**
+  - RREF exacta de los dos ejemplos de X22 (ec. 9–10, rango 3; ec. 12, rango 4 con B = {L1 + L2}, {L3}, {L4 + L5}, {L6});
+  - FG-1 sin límite de complejidad (2.121 / 2.072 / 2 d·Q/σ) y FG-3 (V_T = 3.44363·Q·d/σ; LP a +2.3 % con 90 nudos);
+  - con K = 1, el mismo resultado que F2; con combinaciones proporcionales, el volumen de la mayor;
+  - volumen del LP conjunto ≤ MOST ≤ un LP por combinación.
+
+### F4a: costo por nudo
+
+- [HG15-1]: l̃ = l + s en el objetivo; el volumen se reporta sin s.
+- **Aceptación:** HG15, columna «con longitud de nudo» (Hemp 4.3863 con s = 0.006L; Michell 2.5856 con s = 0.01L; arco
+  de Hemp 3.2044; Chan 5.2712 con s = 0.015L) **[VERIFICAR]** la geometría de los casos; menos tirantes al subir s.
+
+### F4b: optimización geométrica
+
+- [HG15-2 a HG15-4]: extracción del layout (umbral y re-solución), fusión de colineales, límites de movimiento,
+  restricciones de dominio, fusión de nudos, cruces y apoyos virtuales. Derivadas analíticas (las ec. 4–7 de HG15 se
+  derivan aquí y se prueban contra diferencias finitas).
+- Solver: se propone en el plan de F4b. Candidatos: `scipy.optimize.minimize(method="trust-constr")` (no agrega
+  dependencias si scipy ya entró como respaldo) o `cyipopt` (IPOPT, el del artículo; dependencia nueva). Recomendación
+  inicial: trust-constr.
+- **Aceptación:** volumen tras F4b ≤ volumen del LP; HG15, columna «con optimización geométrica» (Hemp 4.3318; Michell
+  2.5740; arco de Hemp 3.1550; Chan 5.2344) y FG-2 (+0.8 % sobre V_T).
+
+### F4c: sin cruces con MILP (opcional)
+
+- [FG20-2 a FG20-8] con HiGHS: banderas de barra y de nudo, límite de nudos, restricciones de no cruce y de ángulo
+  mínimo como perezosas. Si highspy no admite agregarlas en un *callback*, se iteran (resolver, agregar las violadas,
+  volver a resolver), con el mismo óptimo.
+- **Aceptación:** FG-1 con 3 nudos (2.553, 2.158 y 2.000 d·Q/σ) y FG-2 con límite de nudos (Tabla 2 de FG20).
+
+### F5: verificaciones ACI 318-25 cap. 23 y NSR-10 Apéndice C-A
+
+- En `codes/<perfil>/strut_and_tie.py`: resistencia efectiva de bielas y nudos (βs, βn y los demás factores del
+  capítulo), φ, resistencia de los tirantes y su anclaje en la zona nodal extendida, con el numeral de cada función. Los
+  valores se leen de los PDF de cada perfil en esta fase; nada se copia de un perfil al otro.
+- En `domain/strut_and_tie/`: clasificación de nudos (CCC, CCT, CTT) por los signos de las barras que llegan; anchos de
+  bielas y caras de nudos a partir de las fuerzas, del espesor y del ancho de las placas; geometría de las zonas
+  nodales.
+- Lo que la norma deja al criterio (p. ej., el ancho de un nudo interno sin placa, una barra que cambia de signo entre
+  combinaciones) se consulta y se registra antes de implementarlo.
+- **Aceptación:** oráculos con ejemplos resueltos (MNL-17 o Wight; el EC2 de X20 no aplica a los perfiles del repo); los
+  dos perfiles con la prueba de conformidad; estados PASS/FAIL/INCOMPLETE/BLOCKED según CLAUDE.md.
+
+### F6: dibujo SVG y memoria
+
+- Vista en el modelo de dibujo neutro y salida SVG: bielas azules, tirantes rojos, grosor ∝ |fuerza| (la mayor
+  combinación), gris para las barras que cambian de signo, nudos, apoyos y cargas; una figura por combinación más la
+  envolvente.
+- `resultado.json`, memoria en texto y PDF, glosario. Ejemplos en `examples/<perfil>/stm/`, `docs/formatos/stm.md` y
+  huellas.
+- **Aceptación:** huellas estables sobre el resultado, la memoria y el `_drawing.json` (nunca sobre el SVG ni el PDF);
+  la memoria lee φ del resultado.
+
+### F7: 3D y cabezales de pilotes
+
+- Ground structure 3D (nudos en un volumen, barras dentro del sólido), el mismo LP con 3 ecuaciones por nudo, X24-3
+  como referencia y casos analíticos (cabezal de 4 pilotes con su pirámide de bielas).
+- Integración con `domain/pile_cap/`: el STM como verificación adicional del cabezal (hoy D-138 deja el puntal-tensor
+  fuera de alcance), sin cambiar las verificaciones por secciones existentes salvo decisión del usuario.
+- **Aceptación:** por definir al abrir la fase.
+
+### F8: optimización de costo
+
+- Ciclo externo sobre las dimensiones (altura h y espesor; en cabezales, las de la planta y la altura) en
+  `design/strut_and_tie/`, como los diseños existentes: costo = P_concreto·m³ + P_acero·kg [+ P_formaleta·m²], con el
+  acero real del despiece (anclajes, ganchos, mínimos y desperdicio), sujeto a que pasen las verificaciones de F5.
+- Precios como entrada, como en los demás diseños del repo. El LP no lleva precios.
+- Prioridad: cabezales (después de F7).
+- **Aceptación:** por definir al abrir la fase; como en los diseños existentes, oráculo del costo y huella del ejemplo.
+
+## Riesgos
+
+1. **Tamaño del LP.** Con conectividad completa, n nudos dan ~n²/2 barras (HGS-1 con 60 × 30: más de un millón).
+   Mitigación: *member adding* desde F2; separación nodal mínima en la entrada.
+2. **Validación con datos de figuras.** Las conectividades y algunas cotas de X20, X22, X24 y LG23 están solo en
+   figuras (ver los **[VERIFICAR]** de NOTES.md). La validación numérica fuerte sale de HGS19, HG15, FG20 y de casos
+   analíticos propios.
+3. **σc del LP frente a la verificación normativa.** El LP usa βs = 0.75 [M-3]; F5 puede dar un βs menor (biela sin el
+   refuerzo de ACI 23.5) y fallar. Se reporta en F5; no cambia el LP salvo decisión del usuario.
+4. **Barras que cambian de signo** entre combinaciones: se verifican como biela y como tirante.
+5. **Modelos poco construibles:** el óptimo del LP tiende a muchas barras finas. F4a–F4c son necesarias para un modelo de
+   diseño.
+6. **Dependencias:** `scipy` no está instalado ni en `pyproject.toml`; F4b puede pedir `cyipopt`.
+7. **HiGHS y las restricciones perezosas** (F4c): highspy 1.15.1 expone `cbMipDefineLazyConstraints`; por probar.
+8. **Caras interiores fuera de la malla:** en contornos no rectangulares, las caras interiores (esquinas entrantes,
+   escalones, aberturas) pueden no coincidir con filas o columnas de la malla ajustada por eje; se revisa con la
+   optimización geométrica de F4b (pendiente registrado en F1, decisión del usuario).
+9. **STM y el extra `opt`:** decisión preliminar, el STM requiere `opt` (aviso como en la asignación de tipologías); se
+   confirma en F2. En F2, anular f en los grados restringidos (o quitar esas filas de B) para que una carga sobre un
+   nudo apoyado no vuelva infactible el LP.
+
+## Preguntas abiertas
+
+1. **Respaldo de scipy:** hay que agregar `scipy==<versión>` al extra `opt` de `pyproject.toml` e instalarlo en el
+   `.venv`. ¿Se agrega en F2, o el respaldo queda opcional (se usa solo si está instalado, sin fijarlo)? Recomendación:
+   fijarlo en `opt` en F2, porque además sirve a F4b (trust-constr).
+2. **`w_steel` con una sola área:** con −σc·a ≤ q ≤ σt·a, la barra tiene una sola área y el peso no puede aplicarse solo
+   a la parte de acero. Opciones: (a) dos áreas por barra, a_t para tracción (acero) y a_c para compresión (concreto),
+   con q_k ≤ σt·a_t y −q_k ≤ σc·a_c y objetivo l·(w_steel·a_t + a_c); con una carga equivale a X24, y con varias
+   combinaciones dimensiona por separado el acero de la mayor tracción y el concreto de la mayor compresión, que es lo
+   que pide el STM; (b) una sola área, como X24, y `w_steel` solo con K = 1. Recomendación: (a), a decidir en F2/F3.
+3. **Solver de F4b:** trust-constr o cyipopt; se propone en el plan de F4b.

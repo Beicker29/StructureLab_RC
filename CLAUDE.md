@@ -121,6 +121,18 @@ lint-imports
   - `/huellas`: regenera, clasifica y explica las huellas.
   - Subagente `revisor-normativo`: revisa un diff contra estas reglas.
 
+## Módulo STM (bielas y tirantes)
+
+Plan y estado en [docs/stm/SPEC.md](docs/stm/SPEC.md); decisiones en D-184. Además de las reglas generales:
+
+- Por fases (F1 a F7 de la SPEC). No se pasa a la siguiente sin que pasen las pruebas de la anterior y sin aprobación
+  del usuario.
+- En cada fase: plan → pruebas (verificar que fallen) → implementación. No se modifican las pruebas para que pasen.
+- Cada función con docstring que cite la ecuación y el artículo o la norma de donde sale.
+- Fuente de verdad de los artículos: [docs/stm/NOTES.md](docs/stm/NOTES.md). No releer los PDF de `references/stm/`
+  salvo que el usuario lo pida.
+- Al cerrar cada fase, actualizar el checklist de la SPEC.
+
 ## Convenciones de código
 
 - Python ≥ 3.12, tipado completo. mypy estricto en `codes/`, `mechanics/` y `domain/`.

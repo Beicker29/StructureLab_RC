@@ -18,7 +18,11 @@ Hecha y cerrada la fase B1 del diseño del muro en voladizo (D-180, ver
 Hecho también el momento invertido de la base del muro (D-181, 2026-12-04): el diseño con sismo lleva ahora las nueve
 situaciones.
 
-El usuario elige entre:
+**Prioridad actual (decisión del usuario, 2026-12-04): módulo de bielas y tirantes (STM), fases F1–F3 en 2D** (D-184;
+plan, fases y criterios en [docs/stm/SPEC.md](stm/SPEC.md)). F1 (dominio y ground structure) en modo plan. F7 (3D y
+cabezales) se alinea con el módulo de cabezales y F8 (optimización de costo) prioriza los cabezales.
+
+Después, el usuario elige entre:
 
 1. Las etapas B2 y B3 del diseño del muro.
 2. Cerrar lo pendiente de cabezales (ver [Cabezales](#cabezales-sobre-pilotes)).
