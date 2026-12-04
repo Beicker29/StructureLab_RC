@@ -1,0 +1,69 @@
+{
+  "description": "Nudos y barras potenciales de mallas regulares de separación 1, sin recubrimiento (cover = 0); bars: sin solapes (mcd = 1); bars_with_overlaps: todos los pares válidos.",
+  "published_hgs1": {
+    "20x10": [
+      231,
+      16290
+    ],
+    "40x20": [
+      861,
+      225848
+    ],
+    "60x30": [
+      1891,
+      1086938
+    ]
+  },
+  "cases": [
+    {
+      "id": "malla-3x3",
+      "width": 2,
+      "height": 2,
+      "hole": null,
+      "nodes": 9,
+      "bars_with_overlaps": 36,
+      "bars": 28
+    },
+    {
+      "id": "hgs1-20x10",
+      "width": 20,
+      "height": 10,
+      "hole": null,
+      "nodes": 231,
+      "bars_with_overlaps": 26565,
+      "bars": 16290
+    },
+    {
+      "id": "hgs1-40x20",
+      "width": 40,
+      "height": 20,
+      "hole": null,
+      "nodes": 861,
+      "bars_with_overlaps": 370230,
+      "bars": 225848
+    },
+    {
+      "id": "hgs1-60x30",
+      "width": 60,
+      "height": 30,
+      "hole": null,
+      "nodes": 1891,
+      "bars_with_overlaps": 1786995,
+      "bars": 1086938
+    },
+    {
+      "id": "hgs6-40x20",
+      "width": 40,
+      "height": 20,
+      "hole": [
+        10,
+        5,
+        30,
+        15
+      ],
+      "nodes": 690,
+      "bars_with_overlaps": 114448,
+      "bars": 69450
+    }
+  ]
+}

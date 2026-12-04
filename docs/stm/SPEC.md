@@ -1,6 +1,6 @@
 # Especificación del módulo de bielas y tirantes (STM)
 
-Estado: **aprobada por el usuario con ajustes** (2026-12-04, D-184). Fase en curso: F1, en modo plan.
+Estado: **aprobada por el usuario con ajustes** (2026-12-04, D-184). F1 cerrada (D-185); F2 espera aprobación.
 
 Fuente de las ecuaciones y los casos: [NOTES.md](NOTES.md) (claves `[X20-k]`, `[X22-k]`, `[X24-k]`, `[LG23-k]`,
 `[HGS19-k]`, `[HG15-k]`, `[FG20-k]` y `[M-k]` para lo propio del módulo). Las normas: ACI CODE-318-25, capítulo 23, y
@@ -9,7 +9,7 @@ NSR-10, Apéndice C-A, leídas de los PDF de `references/` en la fase F5.
 ## Checklist de fases
 
 - [x] F0: exploración, NOTES.md, esta SPEC y la sección de CLAUDE.md (aprobada con ajustes, 2026-12-04).
-- [ ] F1: dominio y ground structure.
+- [x] F1: dominio y ground structure (D-185, 2026-12-04; pendiente la aprobación del usuario para abrir F2).
 - [ ] F2: LP de volumen mínimo con una carga (con *member adding* evaluado desde aquí).
 - [ ] F3: varias combinaciones (LP conjunto; MOST para comparar).
 - [ ] F4a: costo por nudo (longitudes de nudo de Parkes).

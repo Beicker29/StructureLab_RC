@@ -4900,6 +4900,37 @@
 - **Abiertas (SPEC):** el respaldo de scipy en `pyproject.toml`, la formulación de `w_steel` con una o dos áreas por
   barra y el solver de F4b.
 
+### D-185: STM, fase F1: dominio efectivo, malla y ground structure
+
+- **Fecha:** 2026-12-04
+- **Alcance:** `mechanics/stm/domain.py` y `mechanics/stm/ground.py` (sin entrada, engine ni LP todavía); plan aprobado
+  con ajustes del usuario.
+- **Criterios (decisiones del usuario en el plan y en la consulta de F1):**
+  1. Recubrimiento: `cover` es la distancia de la cara al centroide del tirante (recubrimiento libre + estribo + db/2).
+     El dominio efectivo es el contorno corrido `cover` hacia adentro y las aberturas corridas `cover` hacia afuera
+     (Xia et al. 2024). Error claro si el contorno degenera o si una abertura ampliada toca o sale del contorno
+     retranqueado.
+  2. Puntos de carga y apoyo: el declarado en una cara se proyecta `cover` perpendicular a esa cara (no al punto más
+     cercano); en una esquina, al vértice retranqueado; uno interior no se mueve. Se guardan el original, el proyectado
+     y el desplazamiento; F5 revisa el nudo en la cara real con el original y el ancho de placa.
+  3. Malla: origen en la esquina inferior izquierda de la caja del dominio retranqueado, ajustada por eje
+     (n = ⌈L/spacing⌉, s = L/n; `spacing` es la separación máxima), para que las filas y columnas extremas caigan en las
+     líneas de tirante. Con cover = 0 y dimensiones múltiplos de `spacing`, es la malla de He, Gilbert y Song (2019).
+  4. Tolerancia geométrica explícita: 1e-9 × la separación de la malla (o el tamaño del dominio) en colinealidad,
+     coincidencias y «sobre el borde».
+  5. Barras: todos los pares dentro del dominio (pueden ir por el borde de una abertura); sin solapes por omisión (mcd de
+     los índices de la malla, más las barras que pasan por un punto extra); un punto extra a menos de la tolerancia de un
+     nudo se ajusta a él; `overlapping=True` conserva los solapes (F4a, F4c).
+  6. B genérica en `dim` (forma dim·n × m) y tipos con coordenadas en tuplas, para F7.
+- **Oráculo:** `tests/oracles/derive_stm_ground.py` → `tests/oracles/mechanics/stm_ground.json`, conteos por fuerza
+  bruta que reproducen los publicados por He, Gilbert y Song (2019, Tabla 1): 231 / 861 / 1891 nudos y 16 290 / 225 848
+  / 1 086 938 barras; HGS-6 (40 × 20 con hueco): 690 nudos y 69 450 barras (114 448 con solapes).
+- **Pruebas:** `tests/test_stm_ground.py` (20). 60 × 30 en 1.9 s en Python puro: no hace falta numpy en F1.
+- **Pendientes registrados:** en contornos no rectangulares, las caras interiores pueden no coincidir con filas o
+  columnas de la malla (se revisa con F4b). Para F2: el STM requiere el extra `opt` (decisión preliminar) y hay que
+  anular f en los grados restringidos (o quitar esas filas de B) para que una carga sobre un nudo apoyado no vuelva
+  infactible el LP.
+
 ## Consultas abiertas
 
 ### C-017: presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163)
