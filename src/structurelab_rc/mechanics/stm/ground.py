@@ -25,13 +25,15 @@ Coordinates = tuple[float, ...]
 @dataclass(frozen=True)
 class GroundStructure:
     """Nudos (mm), barras potenciales (pares de índices de nudo) y sus longitudes (mm). `extra_nodes`: el nudo de cada
-    punto extra, en el orden dado (el de la malla si se ajustó a él)."""
+    punto extra, en el orden dado (el de la malla si se ajustó a él). `overlapping`: si se conservaron las barras
+    solapadas (el LP con costo por nudo la exige, F4a, D-188)."""
 
     dim: int
     nodes: tuple[Coordinates, ...]
     bars: tuple[tuple[int, int], ...]
     lengths: tuple[float, ...]
     extra_nodes: tuple[int, ...] = ()
+    overlapping: bool = False
 
 
 @dataclass(frozen=True)
@@ -107,7 +109,8 @@ def ground_structure(domain: Domain, spacing: float, extra_points: tuple[Coordin
                 continue
             bars.append((a, b))
             lengths.append(length)
-    return GroundStructure(len(nodes[0]) if nodes else 2, tuple(nodes), tuple(bars), tuple(lengths), tuple(extra_nodes))
+    return GroundStructure(len(nodes[0]) if nodes else 2, tuple(nodes), tuple(bars), tuple(lengths), tuple(extra_nodes),
+                           overlapping)
 
 
 def equilibrium_matrix(gs: GroundStructure, restraints: Mapping[int, tuple[bool, ...]]) -> SparseMatrix:

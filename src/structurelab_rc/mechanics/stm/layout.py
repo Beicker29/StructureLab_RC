@@ -1,5 +1,5 @@
-"""LP de volumen mínimo del modelo de bielas y tirantes con member adding y varias combinaciones (fases F2 y F3,
-D-186 y D-187).
+"""LP de volumen mínimo del modelo de bielas y tirantes con member adding, varias combinaciones y costo por nudo
+(fases F2, F3 y F4a; D-186, D-187 y D-188).
 
 Formulación de diseño, two_areas (D-186): dos áreas por barra, sobre las barras activas de la ground structure y las K
 combinaciones de carga (un solo LP conjunto, D-187):
@@ -8,9 +8,13 @@ combinaciones de carga (un solo LP conjunto, D-187):
     B_libre·q_k = f_k,libre                  (equilibrio en los grados libres; f se anula en los restringidos)
     q_i,k − σt·a_t,i ≤ 0,  −q_i,k − σc·a_c,i ≤ 0,  a_t, a_c ≥ 0, q libre
 
-con l̃ = l en F2 (el costo por nudo entra en F4a). Con una carga y w_steel = 1 es el LP de un área de Xia et al. (2024),
-ec. 1, y el de He, Gilbert y Song (2019), ec. 1–2. a_t es el área de acero del tirante y a_c la de concreto de la biela.
-σt y σc llegan como números: las tensiones del perfil normativo se calculan en F5.
+con l̃ = l + s, s la longitud de nudo (costo por nudo de Parkes; He y Gilbert 2015; He, Gilbert y Song 2019, parte 3;
+D-188): s = joint_fraction × la mayor dimensión de la caja de los nudos, 0 por omisión (F2 y F3). s penaliza las barras
+cortas y simplifica el modelo; exige la ground structure con barras solapadas (con s > 0 la barra larga ya no equivale
+a las cortas alineadas). El volumen reportado es Σ l·(a_t + a_c), sin s; el objetivo, el del LP. Con s = 0, una carga y
+w_steel = 1 es el LP de un área de Xia et al. (2024), ec. 1, y el de He, Gilbert y Song (2019), ec. 1–2. a_t es el
+área de acero del tirante y a_c la de concreto de la biela. σt y σc llegan como números: las tensiones del perfil
+normativo se calculan en F5.
 
 Formulación single_area (D-187), solo para validar contra lo publicado (FG-1, Chan, HGS19): un área por barra,
 q_i,k − σt·a_i ≤ 0 y −q_i,k − σc·a_i ≤ 0, con objetivo Σ l̃·a (He, Gilbert y Song 2019, ec. 2–4; Xia et al. 2024,
@@ -34,8 +38,9 @@ ec. 4). Se agregan las Δm más violadas, ec. 7 con α = β = 0.05 y m_P = las b
 potenciales fuera del conjunto; se para sin violaciones o tras max_iterations, con aviso. Las iteraciones usan el
 punto interior sin crossover (más rápido; su óptimo puede no ser un vértice): sus duales, centrales, certifican el
 óptimo cuando ninguna barra viola el criterio (los de un vértice, extremos, marcan violaciones espurias). Se cierra con
-el LP del mismo conjunto activo con crossover, para que la solución sea un vértice, y se comprueba que su volumen sea
-el del punto interior (tolerancia relativa 10⁻⁶; si no, aviso) (D-186).
+el LP del mismo conjunto activo con crossover, para que la solución sea un vértice, y se comprueba que su objetivo sea
+el del punto interior (tolerancia relativa 10⁻⁶; si no, aviso) (D-186). Es el objetivo y no el volumen: con s > 0 o
+w_steel ≠ 1, dos óptimos del LP pueden tener distinto volumen real (D-188); con s = 0 y w_steel = 1 son lo mismo.
 """
 
 import math
@@ -59,8 +64,9 @@ TWO_AREAS, SINGLE_AREA = "two_areas", "single_area"
 class LayoutOptions:
     """σt y σc (tensiones límite de tirante y biela, números en F2), peso del acero en el objetivo, largo del conjunto
     inicial del member adding (None: todas las barras, sin member adding), umbral de área de los miembros (fracción del
-    máximo, HGS19), backend del LP, tope de iteraciones y formulación (two_areas, la de diseño, o single_area, solo para
-    validar, D-187)."""
+    máximo, HGS19), backend del LP, tope de iteraciones, formulación (two_areas, la de diseño, o single_area, solo para
+    validar, D-187) y joint_fraction, la longitud de nudo s como fracción de la mayor dimensión de la caja de los nudos
+    (0: sin costo por nudo, D-188)."""
 
     sigma_t: float
     sigma_c: float
@@ -70,6 +76,7 @@ class LayoutOptions:
     backend: str = "highspy"
     max_iterations: int = 100
     formulation: str = TWO_AREAS
+    joint_fraction: float = 0.0
 
     @property
     def blocks(self) -> int:
@@ -101,7 +108,10 @@ class LayoutResult:
     (two_areas) o areas (single_area; las otras en None, sin duplicar, D-187) y forces (una tupla por combinación).
     displacements: los desplazamientos virtuales u_k (dim·n, cero en los grados restringidos). reactions: por
     combinación, nudo restringido → reacción por eje. volume = Σ l·(a_t + a_c) o Σ l·a; steel_volume = Σ l·a_t (sin
-    w_steel; None en single_area); objective, el del LP. mixed: las barras que trabajan a tracción y a compresión."""
+    w_steel; None en single_area), sin la longitud de nudo; objective, el del LP (con l + s y w_steel). mixed: las barras
+    que trabajan a tracción y a compresión. Métricas de construibilidad (D-188): joint_length (s, en las unidades de la
+    entrada), active_bars (los miembros), active_nodes (los nudos que tocan algún miembro) y ties (los miembros que
+    trabajan a tracción: tie o mixed)."""
 
     status: str
     formulation: str
@@ -119,23 +129,30 @@ class LayoutResult:
     iterations: int
     mixed: tuple[int, ...] = ()
     warnings: tuple[str, ...] = ()
+    joint_length: float = 0.0
+    active_bars: int = 0
+    active_nodes: int = 0
+    ties: int = 0
 
 
 @dataclass(frozen=True)
 class _Problem:
-    """La ground structure en arreglos de numpy: nudos de cada barra, longitudes (divididas por length_scale), cosenos
-    directores y los grados libres. El LP se resuelve adimensional, con las fuerzas divididas por force_scale (máx|f|) y
-    las longitudes por length_scale (la barra más larga): el criterio ε no cambia (B_iᵀu/l es invariante) y, con
-    fuerzas en N y longitudes en mm, el punto interior converge en la mitad del tiempo (D-187)."""
+    """La ground structure en arreglos de numpy: nudos de cada barra, longitudes reales y costos l + s (los dos divididos
+    por length_scale; D-188), cosenos directores y los grados libres. El LP se resuelve adimensional, con las fuerzas
+    divididas por force_scale (máx|f|) y las longitudes por length_scale (la barra más larga): el criterio ε no cambia
+    (B_iᵀu/l̃ es invariante) y, con fuerzas en N y longitudes en mm, el punto interior converge en la mitad del tiempo
+    (D-187)."""
 
     start: Any
     end: Any
     lengths: Any
+    costs: Any  # l + s: el objetivo y el criterio ε (D-188)
     cosines: Any
     free: Any  # índice de fila de cada grado libre, −1 en los restringidos
     free_dofs: Any
     force_scale: float = 1.0
     length_scale: float = 1.0
+    joint_length: float = 0.0  # s, en las unidades de la entrada
 
 
 def _problem(gs: GroundStructure, restraints: Mapping[int, tuple[bool, ...]]) -> _Problem:
@@ -153,7 +170,7 @@ def _problem(gs: GroundStructure, restraints: Mapping[int, tuple[bool, ...]]) ->
     free_dofs = np.flatnonzero(~fixed)
     free = np.full(fixed.size, -1, dtype=np.int64)
     free[free_dofs] = np.arange(free_dofs.size)
-    return _Problem(bars[:, 0], bars[:, 1], lengths, cosines, free, free_dofs)
+    return _Problem(bars[:, 0], bars[:, 1], lengths, lengths, cosines, free, free_dofs)
 
 
 def _lp_matrix(problem: _Problem, active: Any, combinations: int, options: LayoutOptions) -> SparseMatrix:
@@ -191,15 +208,16 @@ def _lp_matrix(problem: _Problem, active: Any, combinations: int, options: Layou
 
 def _solve(problem: _Problem, active: Any, loads: Any, options: LayoutOptions, crossover: bool) -> solver.LpSolution:
     """El LP sobre las barras activas en la formulación de las opciones; loads: K × dim·n. crossover=False: óptimo del
-    punto interior (no necesariamente un vértice), para las iteraciones intermedias del member adding."""
+    punto interior (no necesariamente un vértice), para las iteraciones intermedias del member adding. El costo de cada
+    área es l + s (D-188)."""
     import numpy as np
 
     s = active.size
     blocks = options.blocks
     combinations = loads.shape[0]
-    lengths = problem.lengths[active]
+    costs = problem.costs[active]
     matrix = _lp_matrix(problem, active, combinations, options)
-    areas = [options.w_steel * lengths, lengths] if options.formulation == TWO_AREAS else [lengths]
+    areas = [options.w_steel * costs, costs] if options.formulation == TWO_AREAS else [costs]
     cost = np.concatenate([*areas, np.zeros(combinations * s)])
     rhs = loads[:, problem.free_dofs].ravel()  # f se anula en los grados restringidos (D-186): solo entran los libres
     inequalities = 2 * combinations * s
@@ -219,16 +237,17 @@ def _elongations(problem: _Problem, displacements: Any) -> Any:
 
 
 def _violations(problem: _Problem, displacements: Any, options: LayoutOptions) -> Any:
-    """ε de cada barra: máx(ε_t, ε_c) con two_areas (D-186); Σ_k máx(σt·B_iᵀu_k, −σc·B_iᵀu_k) / l_i con single_area
-    (HGS19, ec. 4)."""
+    """ε de cada barra: máx(ε_t, ε_c) con two_areas (D-186); Σ_k máx(σt·B_iᵀu_k, −σc·B_iᵀu_k) / l̃_i con single_area
+    (HGS19, ec. 4); l̃ = l + s, el costo de la barra en el objetivo (D-188)."""
     import numpy as np
 
     elongation = _elongations(problem, displacements)
+    costs = problem.costs
     if options.formulation == SINGLE_AREA:
-        return np.maximum(options.sigma_t * elongation, -options.sigma_c * elongation).sum(axis=0) / problem.lengths
+        return np.maximum(options.sigma_t * elongation, -options.sigma_c * elongation).sum(axis=0) / costs
     tension = np.clip(elongation, 0.0, None).sum(axis=0)
     compression = np.clip(-elongation, 0.0, None).sum(axis=0)
-    return np.maximum(options.sigma_t * tension / (options.w_steel * problem.lengths), options.sigma_c * compression / problem.lengths)
+    return np.maximum(options.sigma_t * tension / (options.w_steel * costs), options.sigma_c * compression / costs)
 
 
 def _additions(violated: int, potential: int) -> int:
@@ -246,20 +265,28 @@ def optimize_layout(gs: GroundStructure, restraints: Mapping[int, tuple[bool, ..
                     options: LayoutOptions) -> LayoutResult:
     """El LP de volumen mínimo de dos áreas sobre la ground structure (sus barras son las potenciales), con las
     restricciones (nudo → un booleano por eje) y una fuerza nodal f_k (dim·n) por combinación. Con initial_length, member
-    adding desde las barras de largo ≤ initial_length. SolverUnavailable si falta el extra opt; ValueError si la
-    formulación no existe o si single_area lleva w_steel ≠ 1."""
+    adding desde las barras de largo ≤ initial_length (la longitud real, sin s). SolverUnavailable si falta el extra
+    opt; ValueError si la formulación no existe, si single_area lleva w_steel ≠ 1, si joint_fraction es negativa o si
+    hay longitud de nudo sin barras solapadas (D-188)."""
     if options.formulation not in {TWO_AREAS, SINGLE_AREA}:
         raise ValueError(f"Formulación desconocida: {options.formulation}")
     if options.formulation == SINGLE_AREA and options.w_steel != 1.0:
         raise ValueError("w_steel solo aplica a two_areas: con single_area el área única no separa el acero (D-187)")
+    if options.joint_fraction < 0:
+        raise ValueError(f"La fracción de longitud de nudo no puede ser negativa: {options.joint_fraction}")
+    if options.joint_fraction > 0 and not gs.overlapping:
+        raise ValueError("El costo por nudo exige la ground structure con barras solapadas (overlapping=True): con s > 0 la "
+                         "barra larga ya no equivale a las cortas alineadas (D-188)")
     solver.require(options.backend)
     import numpy as np
 
     forces = np.asarray(loads, dtype=np.float64).reshape(len(loads), gs.dim * len(gs.nodes))
     problem = _problem(gs, restraints)
+    joint = options.joint_fraction * characteristic_length(gs)
     force_scale = float(np.abs(forces).max()) if forces.size and np.abs(forces).max() > 0 else 1.0
     length_scale = float(problem.lengths.max()) if problem.lengths.size else 1.0
-    problem = replace(problem, lengths=problem.lengths / length_scale, force_scale=force_scale, length_scale=length_scale)
+    problem = replace(problem, lengths=problem.lengths / length_scale, costs=(problem.lengths + joint) / length_scale,
+                      force_scale=force_scale, length_scale=length_scale, joint_length=joint)
     scaled = forces / force_scale
     limit = math.inf if options.initial_length is None else options.initial_length / length_scale * (1 + TOLERANCE_FACTOR)
     active = np.flatnonzero(problem.lengths <= limit)
@@ -269,7 +296,7 @@ def optimize_layout(gs: GroundStructure, restraints: Mapping[int, tuple[bool, ..
         iterations += 1
         solution = _solve(problem, active, scaled, options, crossover=vertex)
         if solution.status != solver.OPTIMAL:
-            return _failed(gs, solution.status, iterations, options)
+            return _failed(gs, solution.status, iterations, options, joint)
         displacements = _displacements(problem, solution, forces.shape[0])
         outside = np.setdiff1d(np.arange(problem.lengths.size), active, assume_unique=True)
         epsilon = _violations(problem, displacements, options)[outside]
@@ -285,25 +312,25 @@ def optimize_layout(gs: GroundStructure, restraints: Mapping[int, tuple[bool, ..
         active = np.sort(np.concatenate([active, outside[chosen]]))
     if not vertex:  # los duales del punto interior certificaron el óptimo; el vértice, del mismo conjunto activo
         iterations += 1
-        interior = _volume(problem, active, solution, options.blocks)
+        interior = solution.objective
         solution = _solve(problem, active, scaled, options, crossover=True)
         if solution.status != solver.OPTIMAL:
-            return _failed(gs, solution.status, iterations, options)
+            return _failed(gs, solution.status, iterations, options, joint)
         displacements = _displacements(problem, solution, forces.shape[0])
-        final = _volume(problem, active, solution, options.blocks)
+        final = solution.objective
         if abs(final - interior) > VERTEX_TOLERANCE * abs(interior):
-            warnings.append(f"El volumen del LP final con crossover ({final:.6g}) difiere del del punto interior ({interior:.6g}) "
-                            f"en más de {VERTEX_TOLERANCE:g} relativo")
+            scale = problem.force_scale * problem.length_scale
+            warnings.append(f"El objetivo del LP final con crossover ({final * scale:.6g}) difiere del del punto interior "
+                            f"({interior * scale:.6g}) en más de {VERTEX_TOLERANCE:g} relativo")
     return _result(gs, problem, (active, solution, displacements, forces), options, (iterations, tuple(warnings)))
 
 
-def _volume(problem: _Problem, active: Any, solution: solver.LpSolution, blocks: int) -> float:
-    """Σ l·(a_t + a_c), o Σ l·a, de una solución del LP sobre las barras activas."""
-    import numpy as np
-
-    s = active.size
-    x = np.asarray(solution.x[: blocks * s], dtype=np.float64).reshape(blocks, s)
-    return float(problem.lengths[active] @ x.sum(axis=0))
+def characteristic_length(gs: GroundStructure) -> float:
+    """La longitud característica de la longitud de nudo: la mayor dimensión de la caja de los nudos de la ground
+    structure, la del dominio efectivo (decisión del usuario, D-188)."""
+    if not gs.nodes:
+        return 0.0
+    return max(max(node[axis] for node in gs.nodes) - min(node[axis] for node in gs.nodes) for axis in range(gs.dim))
 
 
 def _displacements(problem: _Problem, solution: solver.LpSolution, combinations: int) -> Any:
@@ -317,11 +344,12 @@ def _displacements(problem: _Problem, solution: solver.LpSolution, combinations:
     return u
 
 
-def _failed(gs: GroundStructure, status: str, iterations: int, options: LayoutOptions) -> LayoutResult:
+def _failed(gs: GroundStructure, status: str, iterations: int, options: LayoutOptions, joint: float) -> LayoutResult:
     zeros = (0.0,) * len(gs.bars)
     two = options.formulation == TWO_AREAS
     return LayoutResult(status, options.formulation, gs.nodes, (), math.nan, math.nan if two else None, math.nan,
-                        zeros if two else None, zeros if two else None, None if two else zeros, (), (), (), iterations)
+                        zeros if two else None, zeros if two else None, None if two else zeros, (), (), (), iterations,
+                        joint_length=joint)
 
 
 def _reactions(gs: GroundStructure, problem: _Problem, q: Any, forces: Any) -> tuple[dict[int, tuple[float, ...]], ...]:
@@ -388,4 +416,7 @@ def _result(gs: GroundStructure, problem: _Problem, state: tuple[Any, solver.LpS
         forces=tuple(tuple(row) for row in q.tolist()),
         displacements=tuple(tuple(row) for row in (displacements * problem.length_scale).tolist()),
         reactions=_reactions(gs, problem, q, forces), iterations=iterations,
-        mixed=tuple(member.bar for member in members if member.kind == MIXED), warnings=warnings)
+        mixed=tuple(member.bar for member in members if member.kind == MIXED), warnings=warnings,
+        joint_length=problem.joint_length,
+        active_bars=len(members), active_nodes=len({node for member in members for node in member.nodes}),
+        ties=sum(member.kind in {TIE, MIXED} for member in members))

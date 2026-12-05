@@ -1,7 +1,8 @@
 # Especificación del módulo de bielas y tirantes (STM)
 
 Estado: **aprobada por el usuario con ajustes** (2026-12-04, D-184). F1 cerrada (D-185); F2 cerrada (D-186); F3 cerrada
-(D-187), pendiente la aprobación del usuario para abrir F4a.
+(D-187); F4a cerrada (D-188),
+pendiente la aprobación del usuario para abrir F4b.
 
 Fuente de las ecuaciones y los casos: [NOTES.md](NOTES.md) (claves `[X20-k]`, `[X22-k]`, `[X24-k]`, `[LG23-k]`,
 `[HGS19-k]`, `[HG15-k]`, `[FG20-k]` y `[M-k]` para lo propio del módulo). Las normas: ACI CODE-318-25, capítulo 23, y
@@ -12,9 +13,9 @@ NSR-10, Apéndice C-A, leídas de los PDF de `references/` en la fase F5.
 - [x] F0: exploración, NOTES.md, esta SPEC y la sección de CLAUDE.md (aprobada con ajustes, 2026-12-04).
 - [x] F1: dominio y ground structure (D-185, 2026-12-04).
 - [x] F2: LP de volumen mínimo con una carga, dos áreas por barra y *member adding* (D-186, 2026-12-05).
-- [x] F3: varias combinaciones (LP conjunto; MOST para comparar; `single_area` solo para validar) (D-187, 2026-12-05;
-  pendiente la aprobación del usuario para abrir F4a).
-- [ ] F4a: costo por nudo (longitudes de nudo de Parkes).
+- [x] F3: varias combinaciones (LP conjunto; MOST para comparar; `single_area` solo para validar) (D-187, 2026-12-05).
+- [x] F4a: costo por nudo (longitudes de nudo de Parkes) (D-188, 2026-12-05; pendiente la aprobación del usuario para
+  abrir F4b).
 - [ ] F4b: optimización geométrica.
 - [ ] F4c: sin cruces con MILP y restricciones perezosas (opcional).
 - [ ] F5: verificaciones ACI 318-25 cap. 23 y NSR-10 Apéndice C-A.
@@ -215,9 +216,16 @@ aprobación del usuario.
 
 ### F4a: costo por nudo
 
-- [HG15-1]: l̃ = l + s en el objetivo; el volumen se reporta sin s.
-- **Aceptación:** HG15, columna «con longitud de nudo» (Hemp 4.3863 con s = 0.006L; Michell 2.5856 con s = 0.01L; arco
-  de Hemp 3.2044; Chan 5.2712 con s = 0.015L) **[VERIFICAR]** la geometría de los casos; menos tirantes al subir s.
+- [HG15-1]: l̃ = l + s en el objetivo y en el ε del *member adding*; el volumen se reporta sin s; s =
+  `joint_fraction` × la mayor dimensión de la caja de los nudos, 0 por omisión; con s > 0, ground structure con
+  barras solapadas.
+- **Aceptación** (corregida en D-188): con `single_area`, HG15 columna «con longitud de nudo»: Hemp 4.3863 con
+  s = 0.006L (y 4.3541 sin s), Chan 5.2712 con s = 0.015L y Michell 2.5856 con s = 0.01L (medio dominio antisimétrico;
+  sin s da 2.57704 frente a 2.5771, diferencia reportada); el arco de Hemp queda fuera (geometría sin verificar). Por
+  propiedades: s = 0 da F2/F3; V no decrece con s; con s grande, menos barras y nudos activos y no más tirantes;
+  `two_areas` con s > 0 en equilibrio en todas las combinaciones.
+- **Cerrada (D-188):** `joint_fraction` y las métricas en `layout.py`, la bandera `overlapping` en `ground.py`; Michell
+  con tolerancia relativa de 10⁻⁴ (decisión del usuario).
 
 ### F4b: optimización geométrica
 

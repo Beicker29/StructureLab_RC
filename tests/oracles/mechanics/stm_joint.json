@@ -1,0 +1,537 @@
+{
+  "description": "Óptimo del LP de volumen mínimo con costo por nudo (objetivo Σ (l + s)·|q|/σ) de ground structures pequeñas con barras solapadas y una carga, por enumeración de vértices; volumen real sin s (D-188).",
+  "tolerance_rel": 1e-09,
+  "cases": [
+    {
+      "id": "colineal-sin-costo",
+      "description": "tres nudos alineados A, M, B con las barras A–M, M–B y la solapada A–B; A fijo, M y B restringidos en y; carga horizontal en B. Sin costo por nudo, A–M + M–B y A–B empatan (no única)",
+      "joint_length": 0.0,
+      "nodes": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          1.0,
+          0.0
+        ],
+        [
+          2.0,
+          0.0
+        ]
+      ],
+      "bars": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          0,
+          2
+        ]
+      ],
+      "supports": {
+        "0": [
+          true,
+          true
+        ],
+        "1": [
+          false,
+          true
+        ],
+        "2": [
+          false,
+          true
+        ]
+      },
+      "load": {
+        "2": [
+          1.0,
+          0.0
+        ]
+      },
+      "sigma_t": 1.0,
+      "sigma_c": 1.0,
+      "objective": 2.0,
+      "volume": 2.0,
+      "forces": [
+        1.0,
+        1.0,
+        0.0
+      ],
+      "unique": false
+    },
+    {
+      "id": "colineal-con-costo",
+      "description": "el mismo con s = 0.5: solo la barra larga A–B (única); volumen real 2 y objetivo 2.5",
+      "joint_length": 0.5,
+      "nodes": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          1.0,
+          0.0
+        ],
+        [
+          2.0,
+          0.0
+        ]
+      ],
+      "bars": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          0,
+          2
+        ]
+      ],
+      "supports": {
+        "0": [
+          true,
+          true
+        ],
+        "1": [
+          false,
+          true
+        ],
+        "2": [
+          false,
+          true
+        ]
+      },
+      "load": {
+        "2": [
+          1.0,
+          0.0
+        ]
+      },
+      "sigma_t": 1.0,
+      "sigma_c": 1.0,
+      "objective": 2.5,
+      "volume": 2.0,
+      "forces": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "unique": true
+    },
+    {
+      "id": "viga-solapada-sin-costo",
+      "description": "la viga de dos cargas del oráculo de F2 con las barras solapadas de la base (A–F, E–D, A–D), sin costo por nudo",
+      "joint_length": 0.0,
+      "nodes": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          2.0,
+          0.0
+        ],
+        [
+          4.0,
+          0.0
+        ],
+        [
+          6.0,
+          0.0
+        ],
+        [
+          2.0,
+          2.0
+        ],
+        [
+          4.0,
+          2.0
+        ]
+      ],
+      "bars": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          4,
+          5
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          2,
+          5
+        ],
+        [
+          0,
+          4
+        ],
+        [
+          0,
+          5
+        ],
+        [
+          1,
+          5
+        ],
+        [
+          2,
+          4
+        ],
+        [
+          3,
+          4
+        ],
+        [
+          3,
+          5
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          0,
+          3
+        ]
+      ],
+      "supports": {
+        "0": [
+          true,
+          true
+        ],
+        "3": [
+          false,
+          true
+        ]
+      },
+      "load": {
+        "4": [
+          0.0,
+          -10.0
+        ],
+        "5": [
+          0.0,
+          -10.0
+        ]
+      },
+      "sigma_t": 1.0,
+      "sigma_c": 1.0,
+      "objective": 160.0,
+      "volume": 160.0,
+      "forces": [
+        10.0,
+        10.0,
+        10.0,
+        -10.0,
+        -0.0,
+        -0.0,
+        -14.142135623730951,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        -14.142135623730951,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "unique": false
+    },
+    {
+      "id": "viga-solapada-con-costo",
+      "description": "la misma con s = 1: las barras solapadas de la base reemplazan a las cortas",
+      "joint_length": 1.0,
+      "nodes": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          2.0,
+          0.0
+        ],
+        [
+          4.0,
+          0.0
+        ],
+        [
+          6.0,
+          0.0
+        ],
+        [
+          2.0,
+          2.0
+        ],
+        [
+          4.0,
+          2.0
+        ]
+      ],
+      "bars": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          4,
+          5
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          2,
+          5
+        ],
+        [
+          0,
+          4
+        ],
+        [
+          0,
+          5
+        ],
+        [
+          1,
+          5
+        ],
+        [
+          2,
+          4
+        ],
+        [
+          3,
+          4
+        ],
+        [
+          3,
+          5
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          0,
+          3
+        ]
+      ],
+      "supports": {
+        "0": [
+          true,
+          true
+        ],
+        "3": [
+          false,
+          true
+        ]
+      },
+      "load": {
+        "4": [
+          0.0,
+          -10.0
+        ],
+        "5": [
+          0.0,
+          -10.0
+        ]
+      },
+      "sigma_t": 1.0,
+      "sigma_c": 1.0,
+      "objective": 208.2842712474619,
+      "volume": 160.0,
+      "forces": [
+        0.0,
+        0.0,
+        0.0,
+        -10.0,
+        -0.0,
+        -0.0,
+        -14.142135623730951,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        -14.142135623730951,
+        0.0,
+        0.0,
+        10.0
+      ],
+      "unique": true
+    },
+    {
+      "id": "viga-solapada-costo-grande",
+      "description": "la misma con s = 10, σt = 2 y σc = 1",
+      "joint_length": 10.0,
+      "nodes": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          2.0,
+          0.0
+        ],
+        [
+          4.0,
+          0.0
+        ],
+        [
+          6.0,
+          0.0
+        ],
+        [
+          2.0,
+          2.0
+        ],
+        [
+          4.0,
+          2.0
+        ]
+      ],
+      "bars": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          4,
+          5
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          2,
+          5
+        ],
+        [
+          0,
+          4
+        ],
+        [
+          0,
+          5
+        ],
+        [
+          1,
+          5
+        ],
+        [
+          2,
+          4
+        ],
+        [
+          3,
+          4
+        ],
+        [
+          3,
+          5
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          0,
+          3
+        ]
+      ],
+      "supports": {
+        "0": [
+          true,
+          true
+        ],
+        "3": [
+          false,
+          true
+        ]
+      },
+      "load": {
+        "4": [
+          0.0,
+          -10.0
+        ],
+        "5": [
+          0.0,
+          -10.0
+        ]
+      },
+      "sigma_t": 2.0,
+      "sigma_c": 1.0,
+      "objective": 562.842712474619,
+      "volume": 130.0,
+      "forces": [
+        0.0,
+        0.0,
+        0.0,
+        -10.0,
+        -0.0,
+        -0.0,
+        -14.142135623730951,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        -14.142135623730951,
+        0.0,
+        0.0,
+        10.0
+      ],
+      "unique": true
+    }
+  ]
+}

@@ -150,8 +150,14 @@ F4a y F4b; los **[VERIFICAR]** se derivan analíticamente (decisión del usuario
   superior derecha y Q = P hacia abajo en la inferior derecha, cada una en su caso de carga; malla de 30 × 20
   divisiones. Exacto por superposición: problema «suma» 0.5·P·L/σ (la barra vertical del borde derecho) más problema
   «diferencia» de Michell 4.729085649·P·L/σ. Con un área por barra (single_area) el LP del módulo da 5.2450.
-- **[VERIFICAR]** la geometría, los apoyos y las cargas de los otros tres casos; los conteos de nudos y barras del
-  artículo son inconsistentes y no se usan como prueba.
+- **Hemp y Michell, resueltos en F4a (D-188)** con el mismo PDF: Hemp (Fig. 6a, sección 4.1) es el medio dominio
+  antisimétrico L × L/2 con el eje en y = 0, articulación en (0, L/6), los nudos del eje restringidos en x y P hacia
+  abajo en (L, 0), malla de 30 × 15; Michell con φ = 90° (Fig. 10, Tabla 3) es el dominio 2L × 2L con articulaciones
+  en (0, L) y (2L, L) y P vertical en (L, L), malla de 60 × 60, modelado como el medio dominio antisimétrico 2L × L.
+  El volumen citado es el de la estructura entera. Con `single_area`: Hemp 4.3541 / 4.3863 (s = 0.006L) y Chan 5.2712
+  (s = 0.015L), los publicados; Michell 2.585606 con s = 0.01L (publicado 2.5856), y sin s 2.57704 frente a 2.5771.
+- **[VERIFICAR]** la geometría, los apoyos y la carga del arco de Hemp; los conteos de nudos y barras del artículo son
+  inconsistentes y no se usan como prueba.
 - Criterio sugerido para F4b: volumen tras la optimización geométrica ≤ volumen del LP, con una reducción del error
   frente al exacto similar a la de la tabla.
 

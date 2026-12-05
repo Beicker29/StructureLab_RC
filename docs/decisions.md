@@ -5059,6 +5059,74 @@
   equipo cargado); el resto de las pruebas de F3, pocos segundos.
 - **Pruebas:** `tests/test_stm_combinations.py` (33).
 
+### D-188: STM, fase F4a: costo por nudo (longitud de nudo de Parkes)
+
+- **Fecha:** 2026-12-05
+- **Alcance:** `mechanics/stm/layout.py` (costo por nudo y métricas) y `ground.py` (bandera `overlapping`), neutros; sin
+  entrada, engine ni memoria todavía. Plan aprobado por el usuario.
+- **Criterios (decisiones del usuario):**
+  1. Objetivo con l̃ = l + s (Parkes; He y Gilbert 2015, sección 3; He, Gilbert y Song 2019): `two_areas`,
+     Σ l̃·(w_steel·a_t + a_c); `single_area`, Σ l̃·a. El volumen reportado es Σ l·a, sin s; `objective` es el del LP.
+     El ε del *member adding* usa l̃ (es la restricción dual de cada barra con su costo en el objetivo); el conjunto
+     inicial se filtra por la longitud real.
+  2. s = `LayoutOptions.joint_fraction` × la mayor dimensión de la caja de los nudos de la ground structure (la del
+     dominio efectivo; `characteristic_length`). Por omisión 0: F2 y F3 no cambian.
+  3. Con s > 0 la ground structure debe tener las barras solapadas (`ground_structure(..., overlapping=True)`, decisión
+     de F1): sin s la barra larga equivale a las cortas alineadas, con s es más barata. `GroundStructure.overlapping`
+     lo registra y `optimize_layout` da `ValueError` si falta, o si la fracción es negativa.
+  4. Métricas en `LayoutResult`: `joint_length` (s absoluta), `active_bars` (los miembros, área > umbral·máx),
+     `active_nodes` (los nudos que tocan algún miembro) y `ties` (los miembros a tracción: `tie` o `mixed`).
+- **Comprobación del vértice final (cambio frente a D-186):** se compara el objetivo del LP final con crossover con el
+  del punto interior, ya no el volumen: con s > 0 (o w_steel ≠ 1) dos óptimos del LP pueden tener distinto volumen
+  real. Con s = 0 y w_steel = 1 es lo mismo que antes.
+- **Monotonía (demostración):** sean (V₁, N₁) y (V₂, N₂) el volumen y N = Σ a de los óptimos con s₁ < s₂. Por
+  optimalidad de cada uno frente al otro, V₁ + s₁N₁ ≤ V₂ + s₁N₂ y V₂ + s₂N₂ ≤ V₁ + s₂N₁. Sumadas,
+  (s₂ − s₁)(N₂ − N₁) ≤ 0, así que N no crece con s; y de la primera, V₂ ≥ V₁ + s₁(N₁ − N₂) ≥ V₁. El volumen real
+  no decrece con s, y el objetivo tampoco (V₂ + s₂N₂ ≥ V₂ + s₁N₂ ≥ V₁ + s₁N₁).
+- **Geometría de los casos de HG15** (leída del PDF `references/STM/SMOGeometryOptimization_Part2.pdf`, autorizado por
+  el usuario; resuelve el [VERIFICAR] de NOTES para Hemp y Michell; el arco de Hemp queda pendiente). En HG15,
+  s = c·L usa la L de cada figura; la fracción del módulo se refiere a la caja modelada:
+  - Hemp (Fig. 6a, sección 4.1): medio dominio antisimétrico L × L/2 (eje en y = 0), articulación en (0, L/6), los nudos
+    del eje restringidos en x, P hacia abajo en (L, 0); malla 30 × 15. s = 0.006L → fracción 0.006.
+  - Chan (Fig. 12a): ya en D-187. s = 0.015L con caja 1.5L → fracción 0.01.
+  - Michell, φ = 90° (Fig. 10, Tabla 3): 2L × 2L con articulaciones en (0, L) y (2L, L) y P vertical en (L, L); malla
+    60 × 60. Se modela el medio dominio antisimétrico 2L × L bajo el eje y = L (malla 60 × 30). s = 0.01L con caja 2L
+    → fracción 0.005.
+  - Antisimetría: en los nudos del eje la mitad simétrica da el equilibrio horizontal (se restringe x) y las barras del
+    eje no trabajan. Con la carga P completa sobre el medio modelo el volumen es el de la estructura entera (V es lineal
+    en P y cada mitad lleva P/2); HG15 cita el volumen de la estructura entera.
+- **Resultados con `single_area` y *member adding*** (L = 30 en Hemp y Michell, 20 en Chan):
+  - Hemp: 4.3541 sin s y 4.3863 con s = 0.006L, los publicados; 183 → 16 barras, 117 → 11 nudos, 111 → 10 tirantes.
+    Con la malla sin solapes hay 74 993 barras frente a las 74 655 de la Tabla 1 de HG15; el volumen coincide y el
+    conteo no se usa (NOTES ya advierte que los conteos de HG15 son inconsistentes).
+  - Chan con s = 0.015L: 5.2712, el publicado (27 barras; prueba lenta, 137 s).
+  - Michell con s = 0.01L: 2.585606, el publicado 2.5856 (2.3·10⁻⁶ relativo); 11 barras, 8 nudos y 6 tirantes (prueba
+    lenta, 263 s).
+  - **Diferencia reportada al usuario:** Michell sin s da 2.57704 frente al 2.5771 publicado (2.5770 frente a 2.5771 a
+    cuatro cifras). Posibles causas: la tolerancia del solver de HG15 (MOSEK), su redondeo, o el modelado del apoyo
+    (HG15 sustituye un grado del apoyo por una reacción P·cos φ/2 en la optimización geométrica; con φ = 90° es nula).
+    No hay prueba de Michell sin s.
+  - **Tolerancia de Michell (decisión del usuario):** la prueba con s = 0.01L compara con tolerancia relativa de 10⁻⁴,
+    no a cuatro cifras redondeadas: la diferencia sin s, de unos 2·10⁻⁵ relativo, es del orden de la tolerancia de
+    MOSEK, y el redondeo a cuatro cifras puede caer del otro lado. Hemp y Chan siguen comparando a cuatro cifras.
+- **HGS19:** solo HGS-2 (HGS-1 con s = 1) usa costo por nudo y no publica volumen. Entra como prueba de propiedades en
+  `two_areas`: con s = 1 (fracción 0.05) quedan 8 barras, 6 nudos y 4 tirantes, frente a 189, 119 y 93 con s = 0;
+  volumen 72.2 frente a 70.747.
+- **Propiedades probadas** (tolerancia relativa 10⁻⁶): con s = 0, el resultado de F2/F3 (las barras solapadas son
+  redundantes); V y el objetivo no decrecen con s (HGS-1 con fracciones 0, 0.01, 0.05 y 0.1); con s grande, menos
+  barras y nudos y no más tirantes; objective = Σ (l + s)·(w·a_t + a_c) y volume = Σ l·(a_t + a_c) con w_steel = 2;
+  *member adding* con ε en l̃ = LP completo; `two_areas` con s > 0 en equilibrio en las cuatro combinaciones de X22-1
+  (malla de 400 mm con solapes); las métricas cuentan los miembros.
+- **Oráculo:** `tests/oracles/derive_stm_joint.py` → `tests/oracles/mechanics/stm_joint.json` (nuevo; el congelado
+  `stm_layout.json` no cambia). Enumeración de vértices con objetivo l + s (reutiliza la eliminación de Gauss y las
+  columnas de B de `derive_stm_layout.py`); reporta el objetivo, el volumen real y la unicidad. Casos: tres nudos
+  alineados con la barra solapada (s = 0, empate; s = 0.5, solo la barra larga, volumen 2 y objetivo 2.5) y la viga de
+  dos cargas de F2 con las barras solapadas de la base (s = 0, 1 y 10). Con empate solo se compara el objetivo.
+- **Tiempos** (este PC): Hemp, unos 9 s sin s y 21 s con s; HGS-1, 2 a 8 s por caso; las lentas, Chan 137 s y
+  Michell 263 s (unos 1.8 millones de barras potenciales con solapes).
+- **Pruebas:** `tests/test_stm_joint.py` (33, dos lentas: Chan y Michell, con `@pytest.mark.slow` y
+  `STRUCTURELAB_SLOW=1`).
+
 ## Consultas abiertas
 
 ### C-017: presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163)
