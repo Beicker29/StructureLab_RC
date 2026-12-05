@@ -12,15 +12,15 @@ neutras que después reutilizan las vigas.
 ## Siguiente
 
 Hecha y cerrada la fase B1 del diseño del muro en voladizo (D-180, ver
-[Muros de contención](#muros-de-contención-d-173)): suite completa 2221 passed y 6 skipped (2026-12-04), en
-`feature/muro-diseno` sin push.
+[Muros de contención](#muros-de-contención-d-173)), ya en `main`.
 
 Hecho también el momento invertido de la base del muro (D-181, 2026-12-04): el diseño con sismo lleva ahora las nueve
 situaciones.
 
 **Prioridad actual (decisión del usuario, 2026-12-04): módulo de bielas y tirantes (STM), fases F1–F3 en 2D** (D-184;
-plan, fases y criterios en [docs/stm/SPEC.md](stm/SPEC.md)). F1 (dominio y ground structure) en modo plan. F7 (3D y
-cabezales) se alinea con el módulo de cabezales y F8 (optimización de costo) prioriza los cabezales.
+plan, fases y criterios en [docs/stm/SPEC.md](stm/SPEC.md)). Cerradas F1, dominio y ground structure (D-185), y F2, LP
+de volumen mínimo con dos áreas por barra y *member adding* (D-186); F3 (varias combinaciones) espera la aprobación del
+usuario. F7 (3D y cabezales) se alinea con el módulo de cabezales y F8 (optimización de costo) prioriza los cabezales.
 
 Después, el usuario elige entre:
 

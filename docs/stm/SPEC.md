@@ -1,6 +1,7 @@
 # Especificación del módulo de bielas y tirantes (STM)
 
-Estado: **aprobada por el usuario con ajustes** (2026-12-04, D-184). F1 cerrada (D-185); F2 espera aprobación.
+Estado: **aprobada por el usuario con ajustes** (2026-12-04, D-184). F1 cerrada (D-185); F2 cerrada (D-186), pendiente
+la aprobación del usuario para abrir F3.
 
 Fuente de las ecuaciones y los casos: [NOTES.md](NOTES.md) (claves `[X20-k]`, `[X22-k]`, `[X24-k]`, `[LG23-k]`,
 `[HGS19-k]`, `[HG15-k]`, `[FG20-k]` y `[M-k]` para lo propio del módulo). Las normas: ACI CODE-318-25, capítulo 23, y
@@ -9,8 +10,9 @@ NSR-10, Apéndice C-A, leídas de los PDF de `references/` en la fase F5.
 ## Checklist de fases
 
 - [x] F0: exploración, NOTES.md, esta SPEC y la sección de CLAUDE.md (aprobada con ajustes, 2026-12-04).
-- [x] F1: dominio y ground structure (D-185, 2026-12-04; pendiente la aprobación del usuario para abrir F2).
-- [ ] F2: LP de volumen mínimo con una carga (con *member adding* evaluado desde aquí).
+- [x] F1: dominio y ground structure (D-185, 2026-12-04).
+- [x] F2: LP de volumen mínimo con una carga, dos áreas por barra y *member adding* (D-186, 2026-12-05; pendiente la
+  aprobación del usuario para abrir F3).
 - [ ] F3: varias combinaciones (LP conjunto; MOST para comparar).
 - [ ] F4a: costo por nudo (longitudes de nudo de Parkes).
 - [ ] F4b: optimización geométrica.
@@ -133,17 +135,19 @@ class LpSolution:                               # lo que devuelve solve_lp()
     duals: tuple[float, ...]                    # de las restricciones de igualdad (desplazamientos virtuales)
 
 @dataclass(frozen=True)
-class Member:
+class Member:                                   # F2 (D-186): dos áreas por barra
+    bar: int                                    # índice en la ground structure
     nodes: tuple[int, int]
-    area: float                                 # mm² (del LP: cubre todas las combinaciones)
+    steel_area: float                           # mm², a_t: el acero del tirante (mayor tracción)
+    concrete_area: float                        # mm², a_c: el concreto de la biela (mayor compresión)
     forces: tuple[float, ...]                   # N por combinación; + tracción, − compresión
-    kind: Literal["strut", "tie", "mixed"]      # "mixed": cambia de signo entre combinaciones
+    kind: Literal["strut", "tie", "mixed"]      # "mixed": trabaja a tracción y a compresión
 
 @dataclass(frozen=True)
 class StmLayout:
     nodes: tuple[tuple[float, float], ...]
     members: tuple[Member, ...]
-    volume: float                               # mm³, objetivo del LP (sin las longitudes de nudo)
+    volume: float                               # mm³, Σ l·(a_t + a_c), sin w_steel ni longitudes de nudo (D-186)
     steel_volume: float                         # mm³, v [X24-6]
     status: Literal["optimal", "infeasible", "unbounded", "error"]
 ```
@@ -177,7 +181,8 @@ aprobación del usuario.
 
 ### F2: LP con una carga
 
-- [M-1] con K = 1 y el objetivo [M-2], resuelto con `solve_lp()`. Tensiones [M-3] tomadas del perfil.
+- [M-1] con K = 1 y el objetivo [M-2], con dos áreas por barra (D-186), resuelto con `solve_lp()`. σt y σc entran como
+  números; las tensiones [M-3] del perfil normativo se calculan en F5 (decisión del usuario, D-186).
 - *Member adding* [HGS19-5, HGS19-7]: se evalúa aquí (decisión del usuario) y se adopta si reduce el tiempo sin cambiar
   el volumen.
 - Cargas y apoyos en tramos, repartidos en los nudos del tramo.
@@ -189,6 +194,8 @@ aprobación del usuario.
     simétricas);
   - equilibrio B·q = f con residuo < 10⁻⁶·‖f‖; cada barra con a > 0 trabaja a σt o σc;
   - el mismo resultado con highspy y con el respaldo de scipy (si está instalado).
+- **Cerrada (D-186):** `mechanics/stm/solver.py`, `loads.py` y `layout.py`; FG-2 dio 40.45 con la malla de 11 × 9 nudos
+  (el **[VERIFICAR]** queda resuelto); *member adding* adoptado (ver D-186 para los tiempos).
 
 ### F3: varias combinaciones
 
@@ -275,23 +282,19 @@ aprobación del usuario.
 4. **Barras que cambian de signo** entre combinaciones: se verifican como biela y como tirante.
 5. **Modelos poco construibles:** el óptimo del LP tiende a muchas barras finas. F4a–F4c son necesarias para un modelo de
    diseño.
-6. **Dependencias:** `scipy` no está instalado ni en `pyproject.toml`; F4b puede pedir `cyipopt`.
+6. **Dependencias:** `scipy==1.18.1` entró al extra `opt` en F2 (D-186); F4b puede pedir `cyipopt`.
 7. **HiGHS y las restricciones perezosas** (F4c): highspy 1.15.1 expone `cbMipDefineLazyConstraints`; por probar.
 8. **Caras interiores fuera de la malla:** en contornos no rectangulares, las caras interiores (esquinas entrantes,
    escalones, aberturas) pueden no coincidir con filas o columnas de la malla ajustada por eje; se revisa con la
    optimización geométrica de F4b (pendiente registrado en F1, decisión del usuario).
-9. **STM y el extra `opt`:** decisión preliminar, el STM requiere `opt` (aviso como en la asignación de tipologías); se
-   confirma en F2. En F2, anular f en los grados restringidos (o quitar esas filas de B) para que una carga sobre un
-   nudo apoyado no vuelva infactible el LP.
+9. **STM y el extra `opt`:** resuelto en F2 (D-186): el STM requiere `opt` (highspy y scipy), con `SolverUnavailable`
+   y el aviso de instalación si falta; f se anula en los grados restringidos y la carga sobre un apoyo pasa entera a su
+   reacción.
+10. **Apoyo en tramo (F5):** la reacción se reporta por nudo; el nudo de apoyo se revisa con la reacción total del tramo
+    y el ancho de placa (D-186).
 
 ## Preguntas abiertas
 
-1. **Respaldo de scipy:** hay que agregar `scipy==<versión>` al extra `opt` de `pyproject.toml` e instalarlo en el
-   `.venv`. ¿Se agrega en F2, o el respaldo queda opcional (se usa solo si está instalado, sin fijarlo)? Recomendación:
-   fijarlo en `opt` en F2, porque además sirve a F4b (trust-constr).
-2. **`w_steel` con una sola área:** con −σc·a ≤ q ≤ σt·a, la barra tiene una sola área y el peso no puede aplicarse solo
-   a la parte de acero. Opciones: (a) dos áreas por barra, a_t para tracción (acero) y a_c para compresión (concreto),
-   con q_k ≤ σt·a_t y −q_k ≤ σc·a_c y objetivo l·(w_steel·a_t + a_c); con una carga equivale a X24, y con varias
-   combinaciones dimensiona por separado el acero de la mayor tracción y el concreto de la mayor compresión, que es lo
-   que pide el STM; (b) una sola área, como X24, y `w_steel` solo con K = 1. Recomendación: (a), a decidir en F2/F3.
+1. ~~Respaldo de scipy~~: cerrada en F2 (D-186), `scipy==1.18.1` en el extra `opt`.
+2. ~~`w_steel` con una sola área~~: cerrada en F2 (D-186), dos áreas por barra, a_t (acero) y a_c (concreto).
 3. **Solver de F4b:** trust-constr o cyipopt; se propone en el plan de F4b.

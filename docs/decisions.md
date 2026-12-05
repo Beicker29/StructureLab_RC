@@ -4931,6 +4931,68 @@
   anular f en los grados restringidos (o quitar esas filas de B) para que una carga sobre un nudo apoyado no vuelva
   infactible el LP.
 
+### D-186: STM, fase F2: LP de volumen mínimo con dos áreas y member adding
+
+- **Fecha:** 2026-12-05
+- **Alcance:** `mechanics/stm/solver.py`, `loads.py` y `layout.py` (neutros, sin φ ni numerales; sin entrada, engine ni
+  memoria todavía), el extra `opt` de `pyproject.toml` y la SPEC; plan aprobado con ajustes del usuario.
+- **Criterios (decisiones del usuario):**
+  1. scipy entra al extra `opt` fijado con ==, como highspy: `scipy==1.18.1` (requiere numpy ≥ 2.0 y < 2.8; el que trae
+     highspy es 2.5.4). El STM requiere `opt`: sin él, `SolverUnavailable` con «El modelo de bielas y tirantes necesita
+     el extra opt: pip install structurelab-rc[opt]».
+  2. Dos áreas por barra: q_k ≤ σt·a_t y −q_k ≤ σc·a_c para toda combinación k, con objetivo
+     min Σ l·(w_steel·a_t + a_c). a_t se reporta como el área de acero del tirante y a_c como la de concreto de la biela.
+     Con una carga y w_steel = 1 da el volumen del LP de un área de Xia et al. (2024), ec. 1 (probado en todos los casos)
+     y sus fuerzas donde la solución es única. `volume` = Σ l·(a_t + a_c), sin w_steel; el objetivo del LP va aparte.
+  3. Grados restringidos: f se anula en ellos (el LP solo tiene las filas de equilibrio de los grados libres) y las
+     reacciones son R = B_completa·q − f con la f original: la fuerza del apoyo sobre el elemento, del equilibrio del
+     nudo B·q = f + R. Una carga sobre un nudo apoyado pasa entera a su reacción. Se reportan por nudo.
+  4. Tensiones: σt y σc entran como números en F2; las del perfil normativo, con sus numerales, se calculan en F5.
+  5. Tramos: solo carga uniforme en F2. Cada nudo del tramo toma la carga total por su longitud tributaria real, la
+     mitad de la distancia a cada vecino sobre el tramo (regla del trapecio: suma y centroide exactos). Los extremos del
+     tramo deben ser nudos. Un apoyo en tramo restringe todos sus nudos y su reacción se reporta por nudo; riesgo para
+     F5: el nudo de apoyo se revisa con la reacción total y el ancho de placa.
+  6. Óptimos múltiples: en HGS-1 y FG-2 se comparan entre backends (y entre una y dos áreas) solo el volumen, el
+     equilibrio y que cada barra trabaje a su tensión límite; las fuerzas y los duales, solo en los casos pequeños del
+     oráculo, de solución única.
+- **Duales:** una sola convención en `solve_lp()`, ∂objetivo/∂(lado derecho) de cada fila (row_dual de HiGHS, marginals
+  de linprog), verificada en un LP de 2 × 2 resuelto a mano con los dos backends. Los de las filas de equilibrio son los
+  desplazamientos virtuales u_k.
+- **Member adding** (He, Gilbert y Song 2019, sección 3.3):
+  - conjunto inicial: las barras de largo ≤ `initial_length` (en HGS-1, la diagonal de la celda, √(sx² + sy²));
+  - criterio de dos áreas, de la dualidad del LP: la barra potencial i viola si
+    ε_t = σt·Σ_k (B_iᵀu_k)⁺ / (w_steel·l_i) > 1 + 10⁻⁴ o ε_c = σc·Σ_k (B_iᵀu_k)⁻ / l_i > 1 + 10⁻⁴; con una carga y
+    w_steel = 1 es el ε de HGS19;
+  - se agregan las Δm más violadas, ec. 7 del artículo con α = β = 0.05 y m_P = las barras potenciales fuera del
+    conjunto (resuelve el [VERIFICAR] de NOTES a favor del artículo); tope de 100 iteraciones, con aviso;
+  - el LP usa el punto interior de HiGHS. Las iteraciones van sin crossover: sus duales, centrales, certifican el
+    óptimo cuando ninguna barra viola el criterio (los de un vértice, extremos, marcan violaciones espurias: con
+    crossover en cada iteración, 40 × 20 pedía 33 a 81 iteraciones). Se cierra con el LP del mismo conjunto activo con
+    crossover, para que la solución sea un vértice. scipy (`highs-ipm`) siempre hace crossover. Aceptado por el
+    usuario (2026-12-05);
+  - comprobación (decisión del usuario): el volumen del vértice final debe ser el del punto interior, con tolerancia
+    relativa 10⁻⁶; si difiere, el resultado lleva un aviso. En HGS-1 la diferencia fue 5.7·10⁻¹⁰ (20 × 10) y 7.1·10⁻⁹
+    (40 × 20).
+- **Tiempos** (este PC, highspy, un hilo): con el símplex que HiGHS elige por omisión, el LP completo de 20 × 10 tardaba
+  unos 115 s; con el punto interior, 4.1 s.
+
+  | HGS-1 | Barras potenciales | Sin member adding | Con member adding | Iteraciones | Volumen (P·L/σ) |
+  | --- | --- | --- | --- | --- | --- |
+  | 20 × 10 | 16 290 | 4.1 s | 1.2 s | 12 | 7.0747 |
+  | 40 × 20 | 225 848 | 150 s | 13 s | 9 | 7.0454 |
+  | 60 × 30 | 1 086 938 | — | 106 s | 10 | 7.0376 |
+
+  El member adding se adopta: reduce el tiempo sin cambiar el volumen. El LP de 60 × 30 pasa del umbral de ~60 s: su
+  prueba lleva `@pytest.mark.slow` (marcador registrado en `pyproject.toml`) y se omite salvo con `STRUCTURELAB_SLOW=1`.
+  El conteo de 60 × 30 de F1 (`test_stm_ground.py`, unos 2 s) sigue corriendo siempre.
+- **Validación:** HGS-1 a 4 cifras con y sin member adding; FG-2 (Fairclough y Gilbert 2020; dominio de 5d × 4d, malla de
+  11 × 9 = 99 nudos, apoyos en (0, d) y (0, 3d), carga 2Q en (5d, 2d)) da 40.45·Q·d con los dos backends, lo que resuelve
+  el [VERIFICAR] de la malla en NOTES.
+- **Oráculo:** `tests/oracles/derive_stm_layout.py` → `tests/oracles/mechanics/stm_layout.json`: el óptimo por
+  enumeración de los subconjuntos de barras con submatriz de equilibrio no singular (barra a tracción y a compresión,
+  ménsula de dos barras con σt ≠ σc y viga con dos cargas sobre apoyo articulado y deslizante), todos de solución única.
+- **Pruebas:** `tests/test_stm_layout.py` (30; una omitida, 60 × 30).
+
 ## Consultas abiertas
 
 ### C-017: presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163)
