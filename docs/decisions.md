@@ -4971,8 +4971,8 @@
     crossover, para que la solución sea un vértice. scipy (`highs-ipm`) siempre hace crossover. Aceptado por el
     usuario (2026-12-05);
   - comprobación (decisión del usuario): el volumen del vértice final debe ser el del punto interior, con tolerancia
-    relativa 10⁻⁶; si difiere, el resultado lleva un aviso. En HGS-1 la diferencia fue 5.7·10⁻¹⁰ (20 × 10) y 7.1·10⁻⁹
-    (40 × 20).
+    relativa 10⁻⁶; si difiere, el resultado lleva un aviso. En HGS-1 la diferencia fue 5.7·10⁻¹⁰ (20 × 10), 7.1·10⁻⁹
+    (40 × 20) y 3.8·10⁻⁹ (60 × 30, con `STRUCTURELAB_SLOW=1 pytest -m slow`, 2026-12-05: 1 passed en 105 s).
 - **Tiempos** (este PC, highspy, un hilo): con el símplex que HiGHS elige por omisión, el LP completo de 20 × 10 tardaba
   unos 115 s; con el punto interior, 4.1 s.
 
@@ -4992,6 +4992,72 @@
   enumeración de los subconjuntos de barras con submatriz de equilibrio no singular (barra a tracción y a compresión,
   ménsula de dos barras con σt ≠ σc y viga con dos cargas sobre apoyo articulado y deslizante), todos de solución única.
 - **Pruebas:** `tests/test_stm_layout.py` (30; una omitida, 60 × 30).
+
+### D-187: STM, fase F3: varias combinaciones de carga
+
+- **Fecha:** 2026-12-05
+- **Alcance:** `mechanics/stm/layout.py` (formulaciones, combinación que manda y escalado), `loads.py` (`combine`) y
+  `combinations.py` (RREF y MOST), neutros; sin entrada, engine ni memoria todavía. Plan aprobado con ajustes del
+  usuario.
+- **Criterios (decisiones del usuario):**
+  1. Formulación principal: un solo LP con K combinaciones, a_t y a_c comunes y q_k por combinación (D-186).
+  2. Entrada: cargas base L_j y la matriz Ψ, C_i = Σ_j ψ_ij·L_j (Xia, Langelaar y Hendriks 2022, ec. 1–2 y 6), pensando
+     en las combinaciones de la NSR-10 y del ACI en F5.
+  3. MOST (X22, ec. 7, 8 y 11) solo como utilidad de comparación: la RREF exacta de Ψ (en fracciones) da la base Ψr
+     (B = Ψr·L) y Ψ′ (C = Ψ′·B, ψ′_ij = ψ_i,pivote_j). El modelo compuesto resuelve un LP por vector base y arma cada
+     combinación por superposición exacta, q_i = Σ_j ψ′_ij·q_j, con a_t = máx_i(q_i)⁺/σt y a_c = máx_i(q_i)⁻/σc por
+     barra (no la suma de áreas). Es una cota superior del LP conjunto. MOST vale para cualquier combinación lineal de
+     las bases, incluido el signo opuesto, porque cada Φ(B_j) vale para cualquier magnitud y sentido de su vector
+     base; el LP conjunto vale solo para las combinaciones declaradas.
+  4. Salida: por barra, la combinación de la mayor tracción (`tension_combination`) y la de la mayor compresión
+     (`compression_combination`); las que trabajan a las dos son `mixed` y se listan en `LayoutResult.mixed`.
+  5. Formulación `single_area` (respuesta a la consulta de F3), solo para validar contra lo publicado: un área por
+     barra, −σc·a ≤ q_k ≤ σt·a (He, Gilbert y Song 2019, ec. 2–4; Xia et al. 2024, ec. 1), con el ε de HGS19 en el
+     *member adding*, ε = Σ_k máx(σt·B_iᵀu_k, −σc·B_iᵀu_k)/l. `w_steel ≠ 1` es un error. El área única va en
+     `LayoutResult.areas` y `Member.area`, sin duplicarla; `steel_areas`, `concrete_areas` y `steel_volume` quedan en
+     None. **F5 debe rechazar los resultados de `single_area`.** `two_areas` sigue siendo la formulación de diseño.
+- **Por qué difieren con varias cargas:** en `two_areas`, una barra que cambia de signo entre combinaciones paga acero
+  (su mayor tracción) y concreto (su mayor compresión); en `single_area`, una sola área cubre las dos. Con una carga, o
+  sin barras que cambien de signo, coinciden. FG-1 con 152 nudos: `single_area` da 2.121 / 2.072 / 2.000 (θ = π/4, 3π/8
+  y π/2, los publicados) y `two_areas`, 2.83 / 2.92 / 2.75.
+- **Validación con `single_area`:**
+  - FG-1 (Fairclough y Gilbert 2020, Tabla 1, sin límite de complejidad): nudos de apoyo cada 0.02d en x = 0 entre
+    −1.5d y 1.5d y la carga Q en (d, 0); P1 a θ y P2 a θ − π/2 (la convención que reproduce la tabla; resuelve el
+    [VERIFICAR] de NOTES).
+  - Voladizo de Chan con dos casos de carga (He y Gilbert 2015, Fig. 12a, leída del PDF a pedido del usuario): dominio
+    de 1.5L × L con todo el borde izquierdo empotrado, P hacia arriba en la esquina superior derecha y Q = P hacia
+    abajo en la inferior derecha, en casos separados; malla de 30 × 20. El LP da 5.2450·P·L/σ, el publicado (exacto
+    5.229085649).
+- **Validación con `two_areas`, por propiedades** (tolerancia relativa explícita de 10⁻⁶, decisión del usuario), en la
+  viga X22-1 (1600 × 1200 mm, apoyos a 100 de cada extremo, C1–C4 con Ψ; L3 como par vertical de 312.5 kN según la
+  Fig. 18 de X22, solo para las propiedades; malla de 200 mm):
+  - equilibrio en las cuatro combinaciones;
+  - máx_k V_k ≤ V_conjunto ≤ Σ_k V_k;
+  - V_conjunto ≤ V_MOST y V_two ≥ V_single;
+  - el mismo volumen con y sin *member adding*;
+  - con combinaciones proporcionales, el volumen de la mayor; con K = 1, el de F2.
+- **FG-3 descartado como prueba:** el LP solo se publica como «+2.3 %» sobre V_T, redondeado, y no queda claro si los
+  90 nudos son el dominio completo o la mitad con simetría.
+- **Escalado del LP:** se resuelve adimensional, con las fuerzas divididas por máx|f| y las longitudes por la barra más
+  larga; ε no cambia (B_iᵀu/l es invariante) y los resultados vuelven a las unidades de la entrada. Con fuerzas en N y
+  longitudes en mm (las internas del repo), el punto interior tarda la mitad (X22-1 con malla de 100 mm: 216 s → 106 s).
+  Con K = 4 el LP es cuatro veces más grande que con una carga: X22-1 con malla de 100 mm sigue siendo lento (25
+  iteraciones de *member adding*, unos 4 s por LP). Prueba: la viga X22-1 en N-mm-MPa y en kN-m-kN/m² da el mismo
+  volumen convertido (tolerancia relativa 10⁻⁶).
+- **Riesgo para F5 (decisión del usuario):** el tamaño del LP con muchas combinaciones de la NSR-10. Idea a evaluar en
+  el plan de F5: resolver con un subconjunto de combinaciones, verificar las demás con el diseño obtenido y agregar solo
+  las violadas, como un *member adding* sobre las combinaciones (SPEC, riesgo 11).
+- **Oráculo:** `tests/oracles/derive_stm_combinations.py` → `tests/oracles/mechanics/stm_combinations.json`:
+  - la RREF exacta de X22 ec. 12 (rango 4, B = {L1 + L2}, {L3}, {L4 + L5}, {L6}) y de la Tabla 1 (rango 3);
+  - el LP de varias cargas en las dos formulaciones por enumeración de los vértices de la función de volumen (convexa
+    y lineal a trozos en el espacio nulo de B): FG-1 reducido a tres barras con θ = π/2 y π/4, una ménsula isostática
+    cuyas barras cambian de signo (99 frente a 66) y combinaciones proporcionales.
+  - Al primer cálculo, el caso π/4 con `single_area` dio 2.828 en el oráculo y 2.121 en el LP. El error estaba en el
+    oráculo: faltaban los planos de quiebre q_k + q_k′ = 0 cuando σt = σc. Corregido antes de congelarlo; ahora da
+    2.12132, que es además el publicado para FG-1.
+- **Tiempos** (este PC; el equipo estuvo unas 3 veces más lento durante parte de la fase): Chan, unos 48 s (93 s con el
+  equipo cargado); el resto de las pruebas de F3, pocos segundos.
+- **Pruebas:** `tests/test_stm_combinations.py` (33).
 
 ## Consultas abiertas
 

@@ -1,0 +1,588 @@
+{
+  "description": "RREF exacta de las matrices Ψ de X22 y óptimo del LP de volumen mínimo con varias combinaciones en las dos formulaciones, por enumeración de los vértices de la función de volumen (D-187).",
+  "tolerance_rel": 1e-09,
+  "rref": [
+    {
+      "id": "x22-ec12",
+      "description": "Xia et al. (2022), ec. 12: nudo en T, seis cargas y seis combinaciones (rango 4)",
+      "psi": [
+        [
+          1,
+          1,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          1,
+          1.5,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          1,
+          1,
+          1.5
+        ],
+        [
+          1.35,
+          1.35,
+          1,
+          1.35,
+          1.35,
+          1
+        ],
+        [
+          1.2,
+          1.2,
+          -1,
+          1.2,
+          1.2,
+          -1
+        ]
+      ],
+      "base": [
+        [
+          1.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "pivots": [
+        0,
+        2,
+        3,
+        5
+      ],
+      "relation": [
+        [
+          1.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          1.0,
+          1.5,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          1.5
+        ],
+        [
+          1.35,
+          1.0,
+          1.35,
+          1.0
+        ],
+        [
+          1.2,
+          -1.0,
+          1.2,
+          -1.0
+        ]
+      ],
+      "rank": 4
+    },
+    {
+      "id": "x22-tabla1",
+      "description": "Xia et al. (2022), Tabla 1: viga X22-1, C1 = L1 + L2, C2 = L1 + L3, C3 = L2 + L3, C4 = L1 + L2 + L3 (rango 3)",
+      "psi": [
+        [
+          1,
+          1,
+          0
+        ],
+        [
+          1,
+          0,
+          1
+        ],
+        [
+          0,
+          1,
+          1
+        ],
+        [
+          1,
+          1,
+          1
+        ]
+      ],
+      "base": [
+        [
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "pivots": [
+        0,
+        1,
+        2
+      ],
+      "relation": [
+        [
+          1.0,
+          1.0,
+          0.0
+        ],
+        [
+          1.0,
+          0.0,
+          1.0
+        ],
+        [
+          0.0,
+          1.0,
+          1.0
+        ],
+        [
+          1.0,
+          1.0,
+          1.0
+        ]
+      ],
+      "rank": 3
+    }
+  ],
+  "layout": [
+    {
+      "id": "fg1-tres-barras",
+      "description": "FG-1 reducido a tres barras (apoyos en (0, −1), (0, 0) y (0, 1); carga en (1, 0)) con θ = π/2: casos vertical y horizontal, por separado",
+      "nodes": [
+        [
+          0.0,
+          -1.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0
+        ],
+        [
+          1.0,
+          0.0
+        ]
+      ],
+      "bars": [
+        [
+          0,
+          3
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "supports": {
+        "0": [
+          true,
+          true
+        ],
+        "1": [
+          true,
+          true
+        ],
+        "2": [
+          true,
+          true
+        ]
+      },
+      "loads": [
+        {
+          "3": [
+            0.0,
+            1.0
+          ]
+        },
+        {
+          "3": [
+            1.0,
+            0.0
+          ]
+        }
+      ],
+      "sigma_t": 1.0,
+      "sigma_c": 1.0,
+      "two_areas": {
+        "volume": 3.0,
+        "forces": [
+          [
+            0.7071067811865476,
+            0.0,
+            -0.7071067811865476
+          ],
+          [
+            0.0,
+            1.0,
+            0.0
+          ]
+        ],
+        "unique": false
+      },
+      "single_area": {
+        "volume": 2.0000000000000004,
+        "forces": [
+          [
+            0.7071067811865476,
+            0.0,
+            -0.7071067811865476
+          ],
+          [
+            0.7071067811865476,
+            0.0,
+            0.7071067811865476
+          ]
+        ],
+        "unique": true
+      }
+    },
+    {
+      "id": "fg1-tres-barras-pi4",
+      "description": "el mismo, con θ = π/4: P1 a 45° y P2 a −45°",
+      "nodes": [
+        [
+          0.0,
+          -1.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0
+        ],
+        [
+          1.0,
+          0.0
+        ]
+      ],
+      "bars": [
+        [
+          0,
+          3
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "supports": {
+        "0": [
+          true,
+          true
+        ],
+        "1": [
+          true,
+          true
+        ],
+        "2": [
+          true,
+          true
+        ]
+      },
+      "loads": [
+        {
+          "3": [
+            0.7071067811865475,
+            0.7071067811865475
+          ]
+        },
+        {
+          "3": [
+            0.7071067811865475,
+            -0.7071067811865475
+          ]
+        }
+      ],
+      "sigma_t": 1.0,
+      "sigma_c": 1.0,
+      "two_areas": {
+        "volume": 2.8284271247461903,
+        "forces": [
+          [
+            1.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "unique": true
+      },
+      "single_area": {
+        "volume": 2.1213203435596424,
+        "forces": [
+          [
+            0.5,
+            0.7071067811865475,
+            -0.5
+          ],
+          [
+            -0.5,
+            0.7071067811865475,
+            0.5
+          ]
+        ],
+        "unique": true
+      }
+    },
+    {
+      "id": "mensula-cambio-de-signo",
+      "description": "ménsula isostática de dos barras con la carga hacia abajo y hacia arriba: las dos barras cambian de signo; σt ≠ σc",
+      "nodes": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          2.0
+        ],
+        [
+          3.0,
+          0.0
+        ]
+      ],
+      "bars": [
+        [
+          0,
+          2
+        ],
+        [
+          1,
+          2
+        ]
+      ],
+      "supports": {
+        "0": [
+          true,
+          true
+        ],
+        "1": [
+          true,
+          true
+        ]
+      },
+      "loads": [
+        {
+          "2": [
+            0.0,
+            -6.0
+          ]
+        },
+        {
+          "2": [
+            0.0,
+            6.0
+          ]
+        }
+      ],
+      "sigma_t": 2.0,
+      "sigma_c": 1.0,
+      "two_areas": {
+        "volume": 98.99999999999999,
+        "forces": [
+          [
+            -9.0,
+            10.816653826391967
+          ],
+          [
+            9.0,
+            -10.816653826391967
+          ]
+        ],
+        "unique": true
+      },
+      "single_area": {
+        "volume": 66.0,
+        "forces": [
+          [
+            -9.0,
+            10.816653826391967
+          ],
+          [
+            9.0,
+            -10.816653826391967
+          ]
+        ],
+        "unique": true
+      }
+    },
+    {
+      "id": "tres-barras-proporcionales",
+      "description": "tres barras con combinaciones proporcionales (C2 = 1.5·C1): el volumen de la mayor, igual en las dos formulaciones",
+      "nodes": [
+        [
+          0.0,
+          -1.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0
+        ],
+        [
+          1.0,
+          0.0
+        ]
+      ],
+      "bars": [
+        [
+          0,
+          3
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "supports": {
+        "0": [
+          true,
+          true
+        ],
+        "1": [
+          true,
+          true
+        ],
+        "2": [
+          true,
+          true
+        ]
+      },
+      "loads": [
+        {
+          "3": [
+            0.7071067811865475,
+            -0.7071067811865475
+          ]
+        },
+        {
+          "3": [
+            1.0606601717798212,
+            -1.0606601717798212
+          ]
+        }
+      ],
+      "sigma_t": 2.0,
+      "sigma_c": 1.0,
+      "two_areas": {
+        "volume": 1.0606601717798214,
+        "forces": [
+          [
+            0.0,
+            0.0,
+            1.0
+          ],
+          [
+            0.0,
+            0.0,
+            1.5
+          ]
+        ],
+        "unique": true
+      },
+      "single_area": {
+        "volume": 1.0606601717798214,
+        "forces": [
+          [
+            0.0,
+            0.0,
+            1.0
+          ],
+          [
+            0.0,
+            0.0,
+            1.5
+          ]
+        ],
+        "unique": true
+      }
+    }
+  ]
+}

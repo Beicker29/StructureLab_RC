@@ -67,6 +67,7 @@ def _residual(result: LayoutResult, gs: GroundStructure, restraints: Mapping[int
 
 def _at_limits(result: LayoutResult, options: LayoutOptions) -> None:
     """Toda barra con área de acero trabaja a σt y toda barra con área de concreto a σc (con una carga)."""
+    assert result.steel_areas is not None and result.concrete_areas is not None  # two_areas (D-187)
     scale = max(max(result.steel_areas), max(result.concrete_areas))
     for q, steel, concrete in zip(result.forces[0], result.steel_areas, result.concrete_areas, strict=True):
         if steel > 1e-6 * scale:
@@ -162,6 +163,7 @@ def test_a_heavier_steel_weight_does_not_raise_the_steel_volume() -> None:
     gs, restraints, forces, _ = _hgs1((20, 10))
     plain = optimize_layout(gs, restraints, [forces], LayoutOptions(1.0, 1.0))
     heavy = optimize_layout(gs, restraints, [forces], LayoutOptions(1.0, 1.0, w_steel=4.0))
+    assert heavy.steel_volume is not None and plain.steel_volume is not None  # two_areas (D-187)
     assert heavy.steel_volume <= plain.steel_volume * (1 + LP_TOLERANCE)
     assert heavy.steel_volume < plain.steel_volume
     assert heavy.volume >= plain.volume * (1 - LP_TOLERANCE)

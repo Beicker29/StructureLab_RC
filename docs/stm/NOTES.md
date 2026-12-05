@@ -89,7 +89,8 @@ Todos con tensiones σ⁺ = σ⁻ = σ0 = 1 y P = 1 salvo que se diga otra cosa;
   (no está en el artículo; buscarlo o derivarlo).
 - **HGS-5, dos casos de carga (Fig. 9):** voladizo con P hacia abajo en la esquina inferior derecha y Q hacia arriba en
   la superior derecha, como casos separados; 20 × 10 (solo figura; las barras que cambian de signo, en gris). Es el
-  caso de Chan con dos cargas de HG15 en otra proporción **[VERIFICAR]**.
+  caso de Chan con dos cargas de HG15 en otra proporción (Chan: P arriba en la esquina superior y Q abajo en la
+  inferior, D-187).
 - **HGS-6, voladizo con hueco (Fig. 10):** el voladizo de HGS-1 menos el rectángulo [ancho/4, 3·ancho/4] ×
   [alto/4, 3·alto/4]; 40 × 20 y 120 × 60 divisiones (solo figuras). Sirve para el filtro de dominios no convexos.
 
@@ -144,8 +145,13 @@ F4a y F4b; los **[VERIFICAR]** se derivan analíticamente (decisión del usuario
 | Arco de Hemp, carga distribuida (en w·L²/σ) | 3.1679 | s = 0.01L: 3.2044 | 3.1550 | 3.15163 (referencia) |
 | Voladizo de Chan, dos casos de carga | 5.2450 | s = 0.015L: 5.2712 | 5.2344 | 5.229086 |
 
-- **[VERIFICAR]** la geometría, los apoyos y las cargas de los cuatro casos (el resumen del usuario no los da); los
-  conteos de nudos y barras del artículo son inconsistentes y no se usan como prueba.
+- **Voladizo de Chan, resuelto en F3 (D-187)** con el PDF de HG15 (`references/STM/SMOGeometryOptimization_Part2.pdf`,
+  sección 4.5 y Fig. 12a): dominio de 1.5L × L con todo el borde izquierdo empotrado; P hacia arriba en la esquina
+  superior derecha y Q = P hacia abajo en la inferior derecha, cada una en su caso de carga; malla de 30 × 20
+  divisiones. Exacto por superposición: problema «suma» 0.5·P·L/σ (la barra vertical del borde derecho) más problema
+  «diferencia» de Michell 4.729085649·P·L/σ. Con un área por barra (single_area) el LP del módulo da 5.2450.
+- **[VERIFICAR]** la geometría, los apoyos y las cargas de los otros tres casos; los conteos de nudos y barras del
+  artículo son inconsistentes y no se usan como prueba.
 - Criterio sugerido para F4b: volumen tras la optimización geométrica ≤ volumen del LP, con una reducción del error
   frente al exacto similar a la de la tabla.
 
@@ -194,7 +200,10 @@ completa y las derivaciones analíticas del voladizo simple, y referencias) no s
   en (d, 0), en dos casos: P1 a un ángulo θ y P2 a π/2 − θ (simétrica). Nudos solo sobre el apoyo, cada 0.02d entre
   −1.5d y 1.5d (152 nudos con el cargado). Volumen en d·Q/σ con un máximo de 3 nudos (teórico / MILP / MILP + GO):
   θ = π/4: 2.553 / 2.553 / 2.553 (yA = yB = 0.657d); θ = 3π/8: 2.158 / 2.162 / 2.158 (yA = 1.117d, yB = 0.414d);
-  θ = π/2: 2.000 / 2.000 / 2.000 (yA = yB = d); θ = θ₂ (dos óptimos): 2.491. Sin límite de complejidad (Fig. 7):
+  θ = π/2: 2.000 / 2.000 / 2.000 (yA = yB = d); θ = θ₂ (dos óptimos): 2.491. Convención de los ángulos (D-187): P1 a θ
+  y P2 a θ − π/2 desde la horizontal (cargas perpendiculares), con un área por barra; así el LP reproduce 2.121 /
+  2.072 / 2.000. Con las dos áreas del módulo da 2.83 / 2.92 / 2.75 (las barras que cambian de signo pagan acero y
+  concreto). Sin límite de complejidad (Fig. 7):
   V = 2.121 (π/4), 2.117 (θ₂), 2.072 (3π/8), 2 (π/2). Con ángulo mínimo y θ = 3π/8 (malla de 5 × 13, 2080 barras):
   35° → 2.160 (MILP), 2.082 (GO); 45° → 2.198, 2.099. **Oráculo útil para F3** (varias cargas, sin MILP): los
   volúmenes sin límite de complejidad.
@@ -700,8 +709,9 @@ Resumen de los **[VERIFICAR]** del documento:
   (40.45·Q·d con 99 nudos); oráculos analíticos propios en `tests/oracles/mechanics/` (barra única, ménsula de dos
   barras, viga con dos cargas simétricas); el volumen de acero de X24 (Tabla 5) como comparación aproximada.
 - **F3 (varias combinaciones):** la RREF de X22 (ec. 9–12) es exacta; FG-1 sin límite de complejidad (2.121, 2.072 y 2
-  d·Q/σ para θ = π/4, 3π/8 y π/2) y FG-3 (V_T = 3.44363·Q·d/σ, LP a +2.3 % con 90 nudos); el LP conjunto debe dar
-  volumen ≤ superposición de bases (MOST) y ≤ un LP por combinación.
+  d·Q/σ para θ = π/4, 3π/8 y π/2) y el voladizo de Chan de HG15 (5.2450), los dos con un área por barra; el LP conjunto
+  debe dar volumen ≤ superposición de bases (MOST) y ≤ la suma de un LP por combinación. FG-3 no se usa (LP publicado
+  solo como «+2.3 %» y malla ambigua, D-187).
 - **F4a (costo por nudo):** HG15 (columna «con longitud de nudo») y la tendencia del número de tirantes con j de X24.
 - **F4b (optimización geométrica):** HG15 (columna «con optimización geométrica») y FG-2 (+0.8 % tras GO).
 - **F4c (MILP, opcional):** FG-1 con 3 nudos (2.553, 2.158, 2.000) y FG-2 con límite de nudos (Tabla 2).

@@ -58,3 +58,16 @@ def segment_restraints(nodes: Sequence[Coordinates], a: Coordinates, b: Coordina
                        tol: float) -> dict[int, tuple[bool, ...]]:
     """Las restricciones de un apoyo en el tramo ab: todos sus nudos, en los ejes declarados (True: restringido)."""
     return dict.fromkeys(nodes_on_segment(nodes, a, b, tol), axes)
+
+
+def combine(base_loads: Sequence[Sequence[float]], psi: Sequence[Sequence[float]]) -> tuple[tuple[float, ...], ...]:
+    """Las combinaciones C_i = Σ_j ψ_ij·L_j (Xia, Langelaar y Hendriks 2022, ec. 1–2 y 6, C = Ψ·L) de las cargas base
+    L_j (vectores nodales de dim·n) con la matriz Ψ (una fila por combinación, una columna por carga base; D-187)."""
+    sizes = {len(load) for load in base_loads}
+    if len(sizes) > 1:
+        raise ValueError("Las cargas base deben tener el mismo número de componentes")
+    if any(len(row) != len(base_loads) for row in psi):
+        raise ValueError(f"Cada fila de Ψ debe tener un factor por carga base ({len(base_loads)})")
+    size = sizes.pop() if sizes else 0
+    return tuple(tuple(sum(factor * load[d] for factor, load in zip(row, base_loads, strict=True)) for d in range(size))
+                 for row in psi)

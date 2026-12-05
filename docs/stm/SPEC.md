@@ -1,7 +1,7 @@
 # Especificación del módulo de bielas y tirantes (STM)
 
-Estado: **aprobada por el usuario con ajustes** (2026-12-04, D-184). F1 cerrada (D-185); F2 cerrada (D-186), pendiente
-la aprobación del usuario para abrir F3.
+Estado: **aprobada por el usuario con ajustes** (2026-12-04, D-184). F1 cerrada (D-185); F2 cerrada (D-186); F3 cerrada
+(D-187), pendiente la aprobación del usuario para abrir F4a.
 
 Fuente de las ecuaciones y los casos: [NOTES.md](NOTES.md) (claves `[X20-k]`, `[X22-k]`, `[X24-k]`, `[LG23-k]`,
 `[HGS19-k]`, `[HG15-k]`, `[FG20-k]` y `[M-k]` para lo propio del módulo). Las normas: ACI CODE-318-25, capítulo 23, y
@@ -11,9 +11,9 @@ NSR-10, Apéndice C-A, leídas de los PDF de `references/` en la fase F5.
 
 - [x] F0: exploración, NOTES.md, esta SPEC y la sección de CLAUDE.md (aprobada con ajustes, 2026-12-04).
 - [x] F1: dominio y ground structure (D-185, 2026-12-04).
-- [x] F2: LP de volumen mínimo con una carga, dos áreas por barra y *member adding* (D-186, 2026-12-05; pendiente la
-  aprobación del usuario para abrir F3).
-- [ ] F3: varias combinaciones (LP conjunto; MOST para comparar).
+- [x] F2: LP de volumen mínimo con una carga, dos áreas por barra y *member adding* (D-186, 2026-12-05).
+- [x] F3: varias combinaciones (LP conjunto; MOST para comparar; `single_area` solo para validar) (D-187, 2026-12-05;
+  pendiente la aprobación del usuario para abrir F4a).
 - [ ] F4a: costo por nudo (longitudes de nudo de Parkes).
 - [ ] F4b: optimización geométrica.
 - [ ] F4c: sin cruces con MILP y restricciones perezosas (opcional).
@@ -135,13 +135,16 @@ class LpSolution:                               # lo que devuelve solve_lp()
     duals: tuple[float, ...]                    # de las restricciones de igualdad (desplazamientos virtuales)
 
 @dataclass(frozen=True)
-class Member:                                   # F2 (D-186): dos áreas por barra
+class Member:                                   # F2 (D-186): dos áreas por barra; F3 (D-187): combinaciones
     bar: int                                    # índice en la ground structure
     nodes: tuple[int, int]
-    steel_area: float                           # mm², a_t: el acero del tirante (mayor tracción)
-    concrete_area: float                        # mm², a_c: el concreto de la biela (mayor compresión)
+    steel_area: float | None                    # mm², a_t: el acero del tirante (mayor tracción); None en single_area
+    concrete_area: float | None                 # mm², a_c: el concreto de la biela (mayor compresión); None en single_area
+    area: float | None                          # mm², el área única de single_area (solo validación; F5 la rechaza)
     forces: tuple[float, ...]                   # N por combinación; + tracción, − compresión
     kind: Literal["strut", "tie", "mixed"]      # "mixed": trabaja a tracción y a compresión
+    tension_combination: int | None             # la combinación de la mayor tracción
+    compression_combination: int | None         # la combinación de la mayor compresión
 
 @dataclass(frozen=True)
 class StmLayout:
@@ -199,12 +202,16 @@ aprobación del usuario.
 
 ### F3: varias combinaciones
 
-- LP conjunto [M-1]; RREF de Ψ y vectores base [X22-3]; MOST con GS como alternativa.
-- **Aceptación:**
-  - RREF exacta de los dos ejemplos de X22 (ec. 9–10, rango 3; ec. 12, rango 4 con B = {L1 + L2}, {L3}, {L4 + L5}, {L6});
-  - FG-1 sin límite de complejidad (2.121 / 2.072 / 2 d·Q/σ) y FG-3 (V_T = 3.44363·Q·d/σ; LP a +2.3 % con 90 nudos);
-  - con K = 1, el mismo resultado que F2; con combinaciones proporcionales, el volumen de la mayor;
-  - volumen del LP conjunto ≤ MOST ≤ un LP por combinación.
+- LP conjunto [M-1] con dos áreas (`two_areas`, la de diseño); entrada con cargas base y Ψ; RREF de Ψ y vectores base
+  [X22-3]; MOST con GS solo para comparar; `single_area` solo para validar contra lo publicado (F5 la rechaza).
+- **Aceptación** (corregida en D-187):
+  - RREF exacta de los dos ejemplos de X22 (Tabla 1, rango 3; ec. 12, rango 4 con B = {L1 + L2}, {L3}, {L4 + L5}, {L6});
+  - con `single_area`: FG-1 sin límite de complejidad (2.121 / 2.072 / 2 d·Q/σ) y el voladizo de Chan de HG15
+    (5.2450·P·L/σ con 30 × 20); FG-3 descartado (LP publicado solo como porcentaje, malla ambigua);
+  - con `two_areas`, por propiedades: equilibrio en todas las combinaciones; máx_k V_k ≤ V_conjunto ≤ Σ_k V_k;
+    V_conjunto ≤ V_MOST; V_two ≥ V_single (igual sin barras que cambien de signo); la combinación que manda por barra;
+  - con K = 1, el mismo resultado que F2; con combinaciones proporcionales, el volumen de la mayor.
+- **Cerrada (D-187):** `combinations.py`, `combine()` en `loads.py` y las formulaciones en `layout.py`.
 
 ### F4a: costo por nudo
 
@@ -279,7 +286,8 @@ aprobación del usuario.
    analíticos propios.
 3. **σc del LP frente a la verificación normativa.** El LP usa βs = 0.75 [M-3]; F5 puede dar un βs menor (biela sin el
    refuerzo de ACI 23.5) y fallar. Se reporta en F5; no cambia el LP salvo decisión del usuario.
-4. **Barras que cambian de signo** entre combinaciones: se verifican como biela y como tirante.
+4. **Barras que cambian de signo** entre combinaciones: se verifican como biela y como tirante (F3 las marca `mixed`,
+   con la combinación que manda en cada sentido).
 5. **Modelos poco construibles:** el óptimo del LP tiende a muchas barras finas. F4a–F4c son necesarias para un modelo de
    diseño.
 6. **Dependencias:** `scipy==1.18.1` entró al extra `opt` en F2 (D-186); F4b puede pedir `cyipopt`.
@@ -292,6 +300,11 @@ aprobación del usuario.
    reacción.
 10. **Apoyo en tramo (F5):** la reacción se reporta por nudo; el nudo de apoyo se revisa con la reacción total del tramo
     y el ancho de placa (D-186).
+11. **Tamaño del LP con muchas combinaciones (F5):** el LP conjunto crece con K (columnas q_k y filas de equilibrio
+    por combinación); con las combinaciones de la NSR-10 (decenas) puede ser muy grande (X22-1 con K = 4 y malla de
+    100 mm ya tarda ~100 s, D-187). Idea a evaluar en el plan de F5 (decisión del usuario, 2026-12-05): resolver con un
+    subconjunto de combinaciones, verificar las demás con el diseño obtenido y agregar solo las violadas, como un
+    *member adding* sobre las combinaciones.
 
 ## Preguntas abiertas
 

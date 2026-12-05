@@ -18,9 +18,9 @@ Hecho también el momento invertido de la base del muro (D-181, 2026-12-04): el 
 situaciones.
 
 **Prioridad actual (decisión del usuario, 2026-12-04): módulo de bielas y tirantes (STM), fases F1–F3 en 2D** (D-184;
-plan, fases y criterios en [docs/stm/SPEC.md](stm/SPEC.md)). Cerradas F1, dominio y ground structure (D-185), y F2, LP
-de volumen mínimo con dos áreas por barra y *member adding* (D-186); F3 (varias combinaciones) espera la aprobación del
-usuario. F7 (3D y cabezales) se alinea con el módulo de cabezales y F8 (optimización de costo) prioriza los cabezales.
+plan, fases y criterios en [docs/stm/SPEC.md](stm/SPEC.md)). Cerradas F1, dominio y ground structure (D-185); F2, LP
+de volumen mínimo con dos áreas por barra y *member adding* (D-186); y F3, varias combinaciones (D-187). F4a (costo por
+nudo) espera la aprobación del usuario. F7 (3D y cabezales) se alinea con el módulo de cabezales y F8 (optimización de costo) prioriza los cabezales.
 
 Después, el usuario elige entre:
 
