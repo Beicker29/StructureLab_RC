@@ -14,6 +14,7 @@ Solo usa la biblioteca estándar. Si git no está en el PATH, usa el de GitHub D
 
 import argparse
 import glob
+import io
 import json
 import os
 import shutil
@@ -86,6 +87,8 @@ def main() -> None:
     parser.add_argument("--base", default="HEAD", help="referencia de git de partida (HEAD por omisión)")
     parser.add_argument("--head", default=None, help="referencia de llegada (el árbol de trabajo por omisión)")
     args = parser.parse_args()
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(encoding="utf-8")  # la consola de Windows (cp1252) no codifica «→» ni las tildes
     found = classify(load(args.base), load(args.head))
     target = args.head or "árbol de trabajo"
     changed = {name: kinds for name, kinds in found.items() if name not in ("nuevos", "retirados", "sin cambio")}
