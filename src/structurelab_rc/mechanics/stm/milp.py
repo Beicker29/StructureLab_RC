@@ -79,7 +79,8 @@ class MilpOptions:
       validar.
 
     gap: brecha relativa del MIP (10⁻⁴, la de FG20); time_limit: tope total en segundos; max_iterations: tope del lazo
-    de cruces; auto_limit: tope del intento "thorough" de "auto", en segundos."""
+    de cruces; auto_limit: tope del intento "thorough" de "auto", en segundos; postprocess: el posproceso de cruces si
+    el MILP no termina (la GO lo apaga y aplica el suyo al final, sobre la misma ground structure; D-191)."""
 
     mode: str = STRUTS
     search: str = AUTO
@@ -87,6 +88,7 @@ class MilpOptions:
     time_limit: float = 600.0
     max_iterations: int = 50
     auto_limit: float = 60.0
+    postprocess: bool = True
 
 
 @dataclass(frozen=True)
@@ -308,6 +310,8 @@ def optimize_layout_milp(gs: GroundStructure, restraints: Mapping[int, tuple[boo
                                                "fast", *result.warnings))
     else:
         result = _attempt(gs, restraints, loads, options, milp_options, deadline, shared)
+    if not milp_options.postprocess:
+        return replace(result, restraints=dict(restraints), loads=tuple(tuple(f) for f in loads))
     return _without_strut_crossings(gs, restraints, loads, options, result)
 
 

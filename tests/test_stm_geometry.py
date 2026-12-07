@@ -14,6 +14,7 @@ import math
 import os
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -24,6 +25,7 @@ from structurelab_rc.mechanics.stm.geometry import GeometryOptions, GeometryResu
 from structurelab_rc.mechanics.stm.ground import GroundStructure, equilibrium_matrix, ground_structure
 from structurelab_rc.mechanics.stm.layout import LayoutOptions, optimize_layout
 from structurelab_rc.mechanics.stm.loads import combine, nodal_forces
+from structurelab_rc.mechanics.stm.milp import optimize_layout_milp as milp_layout
 from structurelab_rc.mechanics.stm.simplify import Truss, crossing_pairs, crossovers, merge_collinear, merge_groups
 
 ORACLE = json.loads((Path(__file__).parent / "oracles" / "mechanics" / "stm_geometry.json").read_text(encoding="utf-8"))
@@ -429,6 +431,95 @@ def test_final_crossings_options() -> None:
     assert max(_residuals(every)) < 1e-6
     with pytest.raises(ValueError, match="final_crossings"):
         run("otro")
+
+
+def test_crossovers_struts_inside_the_loop() -> None:
+    """crossovers = "struts" (D-191): el lazo externo crea nudos solo en los cruces entre bielas, que el lazo interno
+    puede mover y fundir; el resultado no tiene cruces de bielas sin nudo. Un valor desconocido es un error."""
+    problem, domain, movable, spacing = _hemp(divisions=10)
+    gs, restraints, loads = problem
+    options = LayoutOptions(1.0, 1.0, formulation="single_area")
+    result = optimize_geometry(gs, restraints, loads, options, GeometryOptions(spacing=spacing, movable=movable, crossovers="struts"),
+                               domain)
+    assert _strut_crossings(result) == []
+    assert max(_residuals(result)) < 1e-6
+    with pytest.raises(ValueError, match="crossovers"):
+        optimize_geometry(gs, restraints, loads, options, GeometryOptions(spacing=spacing, crossovers="si"), domain)
+
+
+# --- Tope de tiempo total (decisión del usuario, D-191) ---
+
+
+def _simulated_clock(monkeypatch: pytest.MonkeyPatch, per_step: float) -> list[int]:
+    """Reloj simulado para la GO: el tiempo solo avanza per_step segundos al terminar cada paso del lazo interno.
+    Devuelve la lista de pasos dados (se llena al correr)."""
+    clock = [0.0]
+    steps: list[int] = []
+    real = geometry._Procedure.step
+
+    def step(self: Any, state: Any) -> float:
+        movement = real(self, state)
+        steps.append(len(steps))
+        clock[0] += per_step
+        return movement
+
+    monkeypatch.setattr(geometry, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    monkeypatch.setattr(geometry._Procedure, "step", step)
+    return steps
+
+
+def test_the_geometry_time_limit_returns_the_best_accepted_layout(monkeypatch: pytest.MonkeyPatch) -> None:
+    """time_limit es un plazo único para toda la GO, revisado en cada iteración del lazo interno: al agotarse, el mejor
+    layout aceptado con el posproceso de cruces, un aviso y stop_reason = "time_limit". Cada paso consume 10 s de 5."""
+    steps = _simulated_clock(monkeypatch, 10.0)
+    problem, domain = _hgs1()
+    gs, restraints, loads = problem
+    result = optimize_geometry(gs, restraints, loads, LayoutOptions(1.0, 1.0, initial_length=math.sqrt(2)),
+                               GeometryOptions(spacing=1.0, time_limit=5.0), domain)
+    assert len(steps) == 1
+    assert result.stop_reason == "time_limit"
+    assert any("tope de tiempo" in warning for warning in result.warnings)
+    assert result.status == "optimal"
+    assert _at_most(result.layout.volume, result.start.volume)
+    assert max(_residuals(result)) < 1e-6
+    assert _strut_crossings(result) == [] and result.crossings_remaining == 0
+
+
+def test_without_an_accepted_step_the_start_is_returned_post_processed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Con el plazo agotado antes del primer paso, el layout inicial (extraído del LP) con el posproceso de cruces."""
+    steps = _simulated_clock(monkeypatch, 10.0)
+    problem, domain = _hgs1()
+    gs, restraints, loads = problem
+    result = optimize_geometry(gs, restraints, loads, LayoutOptions(1.0, 1.0, initial_length=math.sqrt(2)),
+                               GeometryOptions(spacing=1.0, time_limit=0.0), domain)
+    assert steps == []
+    assert result.stop_reason == "time_limit" and result.inner_iterations == 0
+    assert result.layout.objective == pytest.approx(result.start.objective, rel=1e-6)
+    assert _strut_crossings(result) == [] and result.crossings_remaining == 0
+    assert max(_residuals(result)) < 1e-6
+
+
+def test_the_milp_start_gets_only_the_remaining_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Con start = "milp", el MILP recibe como tope el menor entre el suyo y lo que queda del plazo de la GO."""
+    _simulated_clock(monkeypatch, 0.0)
+    seen: list[float] = []
+    real = milp_layout
+
+    def recording(*args: Any) -> Any:
+        seen.append(args[-1].time_limit)
+        return real(*args)
+
+    monkeypatch.setattr(geometry, "optimize_layout_milp", recording)
+    problem, domain = _hgs1()
+    gs, restraints, loads = problem
+    optimize_geometry(gs, restraints, loads, LayoutOptions(1.0, 1.0, initial_length=math.sqrt(2)),
+                      GeometryOptions(spacing=1.0, start="milp", time_limit=100.0, max_inner=1), domain)
+    assert seen == [pytest.approx(100.0)]
+
+
+def test_the_stop_reason_of_a_converged_run(hgs1: dict[str, Any]) -> None:
+    assert GeometryOptions(spacing=1.0).time_limit == 1800.0
+    assert hgs1["result"].stop_reason == "converged"
 
 
 # --- Topología (simplify.py) ---

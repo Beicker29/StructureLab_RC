@@ -23,6 +23,8 @@ Procedimiento (HG15, sección 3.4 y Fig. 5):
    menos de r_M (cada fusión se acepta si el objetivo del LP no sube; si sube, r_M a la mitad); se recentra hasta que el
    mayor movimiento sea < move_tolerance·spacing.
 3. Lazo externo: nudos en los cruces y vuelta al lazo interno, hasta que no aparezcan cruces nuevos.
+4. Tope de tiempo (decisión del usuario, D-191): un plazo único, time_limit, para toda la GO (el MILP de partida, los dos
+   lazos y la SLP); al agotarse se conserva el mejor layout aceptado y sigue el posproceso de cruces, con aviso.
 Cada geometría se evalúa con el LP (layout.py) sin longitud de nudo: da a y q exactos en esa geometría, así que el
 resultado está en equilibrio al nivel del LP. Fijos los nudos cargados y los apoyados, salvo los `movable` (nudo → ejes
 en que puede moverse, decisión del usuario, D-189). El NLP se resuelve adimensional (longitudes entre la mayor
@@ -30,6 +32,7 @@ dimensión de la caja de los nudos y fuerzas entre máx|f|, como el LP, D-187).
 """
 
 import math
+import time
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
@@ -50,6 +53,7 @@ from structurelab_rc.mechanics.stm.simplify import (
     merge_collinear,
     merge_groups,
     resolve_strut_crossings,
+    struts_of,
 )
 
 REL = 1e-6  # tolerancia relativa del objetivo: aceptar un paso, una fusión o un retiro de barras (D-187)
@@ -65,6 +69,7 @@ STALL = 1e-6  # descenso relativo del objetivo por iteración por debajo del cua
 STALL_STEPS = 3  # iteraciones seguidas sin progreso que terminan el lazo interno (D-189)
 START_LP, START_JOINT, START_MILP = "lp", "joint", "milp"
 STRUTS_ONLY, EVERY_CROSSING, NO_CROSSING = "struts", "all", "none"  # final_crossings (D-191)
+STOP_CONVERGED, STOP_ITERATIONS, STOP_TIME = "converged", "iterations", "time_limit"  # motivo de parada de la GO (D-191)
 ZONE_SIDE = math.cos(math.pi / 8)  # medio lado del octógono inscrito en la zona circular, en radios
 ZONE_DIAGONAL = math.cos(math.pi / 8) + math.sin(math.pi / 8)  # ±Δx ± Δy del octógono inscrito, en radios
 SLP_ITERATIONS = 200  # tope de iteraciones de la SLP en una zona
@@ -79,11 +84,14 @@ class GeometryOptions:
     """spacing: la separación de la malla del LP (r_s, base de r_M, de ε y de la tolerancia de movimiento); merge_radius
     (r_M / spacing; HG15 usa ½ y ¼ en Michell); move_tolerance (movimiento máximo / spacing para terminar el lazo interno;
     10⁻⁴ en HG15); gap (ε / spacing); extraction_tolerance (relativa); topes de los lazos; milp (las opciones del MILP de
-    F4c con start = "milp", D-190); crossovers (el lazo externo de
-    nudos de cruce de HG15, opcional: baja el volumen pero multiplica los nudos, D-189); final_crossings (posproceso:
+    F4c con start = "milp", D-190); crossovers (el lazo externo de nudos de cruce de HG15: "none", por omisión, sin él;
+    "all", en todos los cruces, como HG15, que baja el volumen pero multiplica los nudos, D-189; "struts", solo en los
+    cruces entre bielas, que después el lazo interno puede mover y fundir, D-191); final_crossings (posproceso:
     "struts", nudos en los cruces entre bielas, que es lo que exigen ACI 23.2.6 y NSR C-A.2.4; "all", en todos; "none",
     sin posproceso; D-191); movable (nudo de la ground
-    structure → ejes en que puede moverse) y start ("lp" o "joint")."""
+    structure → ejes en que puede moverse); start ("lp", "joint" o "milp"); time_limit: plazo único y total de la GO en
+    segundos (el MILP de partida recibe solo lo que queda; al agotarse, el mejor layout aceptado con el posproceso y
+    aviso; D-191)."""
 
     spacing: float
     merge_radius: float = 0.5
@@ -92,11 +100,12 @@ class GeometryOptions:
     extraction_tolerance: float = 1e-6
     max_inner: int = 100
     max_outer: int = 10
-    crossovers: bool = False
+    crossovers: str = NO_CROSSING
     final_crossings: str = STRUTS_ONLY
     movable: Mapping[int, tuple[bool, ...]] = field(default_factory=dict)
     start: str = START_LP
     milp: MilpOptions = field(default_factory=MilpOptions)
+    time_limit: float = 1800.0
 
 
 @dataclass(frozen=True)
@@ -105,7 +114,8 @@ class GeometryResult:
     nudo), el LP de partida, el nudo original de cada nudo (None si se creó en un cruce), sus restricciones y cargas (para
     verificar el equilibrio), las iteraciones de los lazos, las fusiones, los nudos de cruce creados, los nudos activos al
     terminar el primer lazo interno (antes de los cruces) y los avisos; y el posproceso de cruces (D-191): los cruces del
-    modelo antes de él (todos), los nudos insertados y los cruces que quedan sin nudo tras su LP."""
+    modelo antes de él (todos), los nudos insertados y los cruces que quedan sin nudo tras su LP; y el motivo de parada:
+    "converged", "iterations" (un tope de max_inner o max_outer) o "time_limit"."""
 
     status: str
     ground: GroundStructure
@@ -123,6 +133,7 @@ class GeometryResult:
     crossings_found: int = 0
     crossings_resolved: int = 0
     crossings_remaining: int = 0
+    stop_reason: str = STOP_CONVERGED
 
 
 # --- Derivadas por barra (HG15, ec. 4–7) ---
@@ -473,13 +484,15 @@ def _vector(truss: Truss, layout: LayoutResult, length: float, force: float) -> 
                            np.asarray(layout.forces, dtype=np.float64).ravel() / force])
 
 
-def _slp(truss: Truss, layout: LayoutResult, radii: Any, domain: Domain | None, options: LayoutOptions, stop: float) -> Any:  # noqa: PLR0913, PLR0917
+def _slp(truss: Truss, layout: LayoutResult, radii: Any, domain: Domain | None, options: LayoutOptions, stop: float,  # noqa: PLR0913, PLR0917
+         deadline: float = math.inf) -> Any:
     """El NLP de la zona de movimiento por programación lineal secuencial con región de confianza (decisión del usuario,
     D-189; HG15 usa IPOPT): en cada iteración, el LP con el objetivo y B(x)·q_k linealizados en el punto actual (ec. 4 y
     5: ∇V y el jacobiano de B·q), las tensiones, la zona (octógono inscrito) y el dominio (ec. 16–17), con las
     coordenadas a menos de ρ del punto actual. La geometría que da se evalúa con el LP exacto: si su objetivo baja se
-    acepta y ρ crece (×1.5, hasta la zona); si no, ρ se reduce a la mitad. Termina cuando ρ < stop. truss, layout,
-    radii y domain ya escalados; devuelve las coordenadas (n × 2)."""
+    acepta y ρ crece (×1.5, hasta la zona); si no, ρ se reduce a la mitad. Termina cuando ρ < stop o al llegar a
+    deadline (con el último punto aceptado, D-191). truss, layout, radii y domain ya escalados; devuelve las coordenadas
+    (n × 2)."""
     import numpy as np
     from scipy import sparse
 
@@ -499,6 +512,8 @@ def _slp(truss: Truss, layout: LayoutResult, radii: Any, domain: Domain | None, 
     z, best = _vector(locked, layout, 1.0, 1.0), layout.objective
     rho = reach.copy()
     for _ in range(SLP_ITERATIONS):
+        if time.monotonic() >= deadline:
+            break
         jacobian = assembly.equilibrium_jacobian(z)
         rhs = (jacobian @ z - assembly.equilibrium(z)).tolist()
         matrix = sparse.vstack([jacobian, fixed]).tocoo()
@@ -538,6 +553,7 @@ class _State:
     risen: float = 0.0  # suma de las subidas aceptadas
     rejected: set[frozenset[int]] = field(default_factory=set)
     signature: tuple[tuple[int, int], ...] = ()
+    stop: str = STOP_CONVERGED
 
 
 class _Procedure:
@@ -549,6 +565,11 @@ class _Procedure:
         self.length, self.force = scale
         self.tol = 1e-9 * options.spacing
         self.simple = domain is None or (domain.convex and not domain.openings)
+        self.deadline = math.inf
+
+    def expired(self) -> bool:
+        """Si se agotó el plazo de la GO (D-191)."""
+        return time.monotonic() >= self.deadline
 
     def lp(self, truss: Truss) -> LayoutResult:
         return optimize_layout(truss.ground(), truss.restraint_map(), truss.loads, self.lp_options)
@@ -603,7 +624,7 @@ class _Procedure:
         start = optimize_layout(scaled.ground(), scaled.restraint_map(), scaled.loads, self.lp_options)
         stop = self.options.move_tolerance * self.options.spacing / self.length
         for attempt in range(DOMAIN_RETRIES + 1):
-            coords = _slp(scaled, start, radii / self.length, domain, self.lp_options, stop) * self.length
+            coords = _slp(scaled, start, radii / self.length, domain, self.lp_options, stop, self.deadline) * self.length
             moved = truss.with_nodes([tuple(float(c) for c in row) for row in coords])
             outside = [] if self.simple else self.inside(moved)
             if not outside:
@@ -657,6 +678,8 @@ class _Procedure:
             key = frozenset(group.members)
             if key in state.rejected:
                 continue
+            if self.expired():
+                break
             if trials >= MERGE_TRIALS:
                 state.warnings.append(f"Fusión de nudos: se alcanzó el tope de {MERGE_TRIALS} LP de prueba en una iteración")
                 break
@@ -706,36 +729,45 @@ class _Procedure:
     def inner(self, state: _State) -> int:
         """El lazo interno: termina cuando el mayor movimiento es < move_tolerance·spacing sin cambios de topología, o
         cuando el objetivo baja menos que STALL relativo en STALL_STEPS iteraciones seguidas (decisión del usuario,
-        D-189), o tras max_inner iteraciones (con aviso). Devuelve las iteraciones."""
+        D-189), o tras max_inner iteraciones (con aviso), o al agotarse el plazo, que se revisa antes de cada iteración
+        (D-191). Devuelve las iteraciones dadas y deja el motivo en state.stop."""
         tolerance = self.options.move_tolerance * self.options.spacing
         stalled = 0
         for iteration in range(1, self.options.max_inner + 1):
+            if self.expired():
+                state.stop = STOP_TIME
+                return iteration - 1
             before = state.layout.objective
             movement = self.step(state)
             changed = self.tidy(state)
             changed = self.merge(state) or changed
             stalled = stalled + 1 if before - state.layout.objective < STALL * before else 0
             if (movement < tolerance and not changed) or stalled >= STALL_STEPS:
+                state.stop = STOP_CONVERGED
                 return iteration
         state.warnings.append(f"El lazo interno no convergió en {self.options.max_inner} iteraciones")
+        state.stop = STOP_ITERATIONS
         return self.options.max_inner
 
     def run(self, state: _State) -> tuple[int, int]:
-        """Los lazos de HG15 (sección 3.4); sin crossovers (opción), un solo lazo interno."""
+        """Los lazos de HG15 (sección 3.4): con crossovers = "none", un solo lazo interno; con "all", nudos en todos los
+        cruces; con "struts", solo en los cruces entre bielas."""
         inner = outer = 0
         while outer < self.options.max_outer:
             outer += 1
             inner += self.inner(state)
             if outer == 1:
                 state.nodes_before_crossovers = state.layout.active_nodes
-            if not self.options.crossovers:
+            if self.options.crossovers == NO_CROSSING or state.stop == STOP_TIME:
                 return inner, outer
-            crossed, created = crossovers(state.truss, CROSSING)
+            subset = struts_of(state.layout) if self.options.crossovers == STRUTS_ONLY else None
+            crossed, created = crossovers(state.truss, CROSSING, subset)
             if not created:
                 return inner, outer
             state.truss, state.layout = crossed, self.lp(crossed)
             state.crossovers += created
         state.warnings.append(f"El lazo externo no terminó en {self.options.max_outer} vueltas: quedan cruces")
+        state.stop = STOP_ITERATIONS
         return inner, outer
 
 
@@ -744,19 +776,30 @@ def optimize_geometry(gs: GroundStructure, restraints: Mapping[int, tuple[bool, 
     """Optimización geométrica (HG15, sección 3.4) del layout del LP de la ground structure con las restricciones y las
     cargas dadas: start = "lp" parte del LP sin longitud de nudo (como HG15), "joint" del de F4a (layout_options con
     joint_fraction > 0) y "milp" del layout sin cruces de bielas de F4c (options.milp, D-190). El volumen de la
-    optimización geométrica siempre va sin longitud de nudo (D-189). ValueError si start no existe o si "joint" no trae
-    joint_fraction > 0; SolverUnavailable si falta el extra opt."""
+    optimización geométrica siempre va sin longitud de nudo (D-189). options.time_limit es el plazo total, desde aquí
+    (D-191). ValueError si start no existe, si "joint" no trae joint_fraction > 0 o si time_limit < 0; SolverUnavailable
+    si falta el extra opt."""
+    deadline = time.monotonic() + options.time_limit
     if options.start not in {START_LP, START_JOINT, START_MILP}:
         raise ValueError(f"start desconocido: {options.start} (lp, joint o milp)")
+    if options.crossovers not in {STRUTS_ONLY, EVERY_CROSSING, NO_CROSSING}:
+        raise ValueError(f"crossovers desconocido: {options.crossovers} (none, struts o all)")
     if options.final_crossings not in {STRUTS_ONLY, EVERY_CROSSING, NO_CROSSING}:
         raise ValueError(f"final_crossings desconocido: {options.final_crossings} (struts, all o none)")
     if options.start == START_JOINT and layout_options.joint_fraction <= 0:
         raise ValueError("start = 'joint' exige layout_options con joint_fraction > 0 (el layout de F4a)")
+    if options.time_limit < 0:
+        raise ValueError(f"time_limit negativo: {options.time_limit}")
     solver.require("scipy")
     solver.require(layout_options.backend)
     start_options = layout_options if options.start == START_JOINT else replace(layout_options, joint_fraction=0.0)
     if options.start == START_MILP:
-        start = optimize_layout_milp(gs, restraints, loads, start_options, options.milp).layout
+        # sin el posproceso del MILP: el layout queda sobre la misma ground structure y los cruces de bielas que deje un
+        # MILP sin terminar los cubre el posproceso final de la GO (D-191)
+        # y con solo lo que queda del plazo de la GO (D-191)
+        left = max(deadline - time.monotonic(), 1e-3)
+        milp_options = replace(options.milp, postprocess=False, time_limit=min(options.milp.time_limit, left))
+        start = optimize_layout_milp(gs, restraints, loads, start_options, milp_options).layout
     else:
         start = optimize_layout(gs, restraints, loads, start_options)
     if start.status != solver.OPTIMAL:
@@ -767,12 +810,16 @@ def optimize_geometry(gs: GroundStructure, restraints: Mapping[int, tuple[bool, 
     procedure = _Procedure(options, layout_options, domain, (options.spacing, force))
     state = _State(truss, procedure.lp(truss), warnings=list(extracted.warnings))
     state.budget = MERGE_BUDGET * state.layout.objective
+    procedure.deadline = deadline
     inner, outer = procedure.run(state)
+    if state.stop == STOP_TIME:
+        state.warnings.append(f"La optimización geométrica llegó al tope de tiempo ({options.time_limit:g} s): se devuelve el "
+                              "mejor layout aceptado")
     found, resolved, remaining = _final_crossings(state, layout_options, options.final_crossings)
     final = state.truss
     return GeometryResult(state.layout.status, final.ground(), state.layout, start, final.origin, final.restraint_map(), final.loads,
                           inner, outer, state.merges, state.crossovers, state.nodes_before_crossovers, tuple(state.warnings),
-                          found, resolved, remaining)
+                          found, resolved, remaining, state.stop)
 
 
 def _final_crossings(state: _State, layout_options: LayoutOptions, mode: str) -> tuple[int, int, int]:

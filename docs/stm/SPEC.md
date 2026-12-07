@@ -263,13 +263,15 @@ aprobación del usuario.
 Dividida en F5a, F5b y F5c (decisión del usuario; ver el checklist). F5a cerrada (D-191): `codes/<perfil>/strut_and_tie.py`
 (φ, βs, βc, fce, tirante) y `domain/strut_and_tie/` (`lp_stresses` y `tie_requirements`).
 
-**Flujo de diseño por omisión (decisión del usuario, D-191, para el engine de F6):**
+**Flujo de diseño por omisión (decisión del usuario, D-191, corregida tras medir; para el engine de F6):**
 
-1. LP del perfil: σt y σc de `lp_stresses` (F5a);
-2. MILP sin cruces de bielas, `search = "auto"` (F4c, D-190);
-3. GO con `start = "milp"` (F4b, D-189);
-4. posproceso de cruces `final_crossings = "struts"` (D-191);
-5. verificaciones de F5 sobre el resultado (`tie_requirements` y, en F5b, bielas, nudos y refuerzo distribuido).
+1. LP del perfil, con σt y σc de `lp_stresses` (F5a);
+2. GO con `start = "lp"` (F4b, D-189), con un tope total `time_limit = 1800 s`;
+3. posproceso de cruces `final_crossings = "struts"` (D-191);
+4. verificaciones de F5 sobre el resultado (`tie_requirements` y, en F5b, bielas, nudos y refuerzo distribuido).
+
+Opciones, no por omisión: el MILP sin cruces de bielas (F4c, D-190, `start = "milp"` o sin GO) y `crossovers =
+"struts"` dentro del lazo de la GO. Las mediciones de HG15 están en D-191.
 
 - En `codes/<perfil>/strut_and_tie.py`: resistencia efectiva de bielas y nudos (βs, βn y los demás factores del
   capítulo), φ, resistencia de los tirantes y su anclaje en la zona nodal extendida, con el numeral de cada función. Los

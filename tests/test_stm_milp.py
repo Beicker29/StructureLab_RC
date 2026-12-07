@@ -11,12 +11,14 @@ import json
 import math
 import os
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
-from structurelab_rc.mechanics.stm import milp
+from structurelab_rc.mechanics.stm import milp, solver
 from structurelab_rc.mechanics.stm.domain import effective_domain
 from structurelab_rc.mechanics.stm.geometry import GeometryOptions, optimize_geometry
 from structurelab_rc.mechanics.stm.ground import GroundStructure, equilibrium_matrix, ground_structure
@@ -209,6 +211,34 @@ def test_a_time_limit_never_leaves_strut_crossings() -> None:
         assert any("Posproceso" in warning for warning in result.warnings)
 
 
+def test_the_time_limit_is_total_over_the_crossing_loop(monkeypatch: pytest.MonkeyPatch) -> None:
+    """time_limit es un tope TOTAL sobre todas las iteraciones del lazo de cruces (D-191): cada MILP recibe solo lo que
+    queda del plazo y, al agotarse, se devuelve la mejor solución con el posproceso y aviso. Reloj simulado: cada MILP
+    consume 6 s de un tope de 10 s."""
+    clock = [0.0]
+    limits: list[float] = []
+    real = solver.solve_milp
+
+    def consuming(*args: Any, **kwargs: Any) -> Any:
+        limits.append(kwargs["time_limit"])
+        solution = real(*args, **{**kwargs, "time_limit": math.inf})
+        clock[0] += 6.0
+        remaining = 10.0 - clock[0]
+        return solution if remaining > 0 or solution.status != "optimal" else replace(solution, status="time_limit")
+
+    monkeypatch.setattr(milp, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    monkeypatch.setattr(solver, "solve_milp", consuming)
+    gs, restraints, loads = _x22()
+    result = optimize_layout_milp(gs, restraints, loads, LayoutOptions(2.0, 1.0), MilpOptions(search="fast", time_limit=10.0))
+    assert limits[0] == pytest.approx(10.0)
+    assert all(limit <= max(10.0 - 6.0 * i, 1e-3) + 1e-9 for i, limit in enumerate(limits))
+    assert len(limits) <= 2
+    if result.status == "time_limit":
+        assert any("tope de tiempo" in warning for warning in result.warnings)
+    assert result.remaining == 0
+    assert _strut_crossings(result.layout, result.ground) == []
+
+
 def test_geometry_optimization_can_start_from_the_milp() -> None:
     gs, restraints, loads = _hgs1()
     domain = effective_domain(((0.0, 0.0), (20.0, 0.0), (20.0, 10.0), (0.0, 10.0)))
@@ -216,6 +246,19 @@ def test_geometry_optimization_can_start_from_the_milp() -> None:
                                GeometryOptions(spacing=2.0, start="milp"), domain)
     assert _strut_crossings(result.start, gs) == []
     assert result.layout.objective <= result.start.objective * (1 + REL)
+
+
+def test_geometry_from_an_unfinished_milp_has_no_strut_crossings() -> None:
+    """La GO con start = "milp" y un MILP que no termina (tope de 1 ms): el MILP va sin su posproceso, el layout queda
+    sobre la misma ground structure y el posproceso final de la GO cubre los cruces de bielas (D-191)."""
+    gs, restraints, loads = _x22()
+    domain = effective_domain(((0.0, 0.0), (1600.0, 0.0), (1600.0, 1200.0), (0.0, 1200.0)))
+    result = optimize_geometry(gs, restraints, loads, LayoutOptions(2.0, 1.0),
+                               GeometryOptions(spacing=400.0, start="milp", milp=MilpOptions(time_limit=1e-3)), domain)
+    assert result.status == "optimal"
+    struts = [m.bar for m in result.layout.members if m.kind in {"strut", "mixed"}]
+    assert crossing_pairs(result.ground.nodes, result.ground.bars, struts, 1e-9) == []
+    assert result.crossings_remaining == 0
 
 
 # --- Fallos, avisos y errores ---

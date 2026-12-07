@@ -5372,10 +5372,96 @@
 
     - En Chan todos los cruces son de bielas, porque las barras que cambian de signo son mixed. El volumen no cambia: el
       LP de las barras partidas reparte las mismas fuerzas.
-    - Con `start = "milp"`, el flujo por omisión, la GO parte sin cruces de bielas y el posproceso solo cubre los que
-      ella cree.
-- **Flujo de diseño por omisión** (decisión del usuario, para el engine de F6): el MILP con `search = "auto"` (F4c), la GO
-  con `start = "milp"` (F4b) y el posproceso de cruces `"struts"`. Queda en la SPEC.
+    - Con `start = "milp"` (opción), la GO parte sin cruces de bielas y el posproceso solo cubre los que ella cree.
+- **Flujo de diseño por omisión** (decisión del usuario, para el engine de F6):
+  - Primera versión: el MILP con `search = "auto"` (F4c), la GO con `start = "milp"` (F4b) y el posproceso de cruces
+    `"struts"`.
+  - **Corregida tras medir (2026-12-07):** LP → GO (`start = "lp"`) → posproceso `"struts"`. El MILP (con `start = "milp"`
+    o sin GO) y `crossovers = "struts"` dentro del lazo quedan como opciones. Las razones están en las mediciones de
+    abajo. Queda en la SPEC.
+- **Corrección del flujo (aprobada por el usuario, 2026-12-07):** si el MILP llega a su tope, su posproceso devuelve un layout
+  sobre otra ground structure (con los nudos de cruce), y la GO lo extraía sobre la original. En Chan esto daba «El LP de
+  partida no es óptimo: infeasible» y en Hemp single_area un error de forma en el SLP.
+  - Se agregó `MilpOptions.postprocess` (True por omisión). La GO con `start = "milp"` lo apaga, y su posproceso final
+    cubre los cruces sobre la misma ground structure.
+  - Prueba de regresión: X22 con un MILP de 1 ms.
+- **`GeometryOptions.crossovers` pasa a texto** (antes bool, D-189): `"none"` por omisión, `"struts"` (nudos en el lazo
+  solo en los cruces biela–biela, que el lazo puede mover y fundir) y `"all"` (el `True` de antes, HG15). Un valor
+  desconocido da `ValueError`.
+- **Topes de tiempo (decisión del usuario, 2026-12-07):**
+  - **MILP:** `MilpOptions.time_limit` (600 s) es un tope total sobre todas las iteraciones del lazo de cruces (incluido
+    el intento «thorough» de «auto»). Cada MILP recibe lo que queda del plazo y, al agotarse, se devuelve la mejor
+    solución con el posproceso y aviso.
+    - La prueba usa un reloj simulado: cada MILP consume 6 s de 10.
+    - Se validó por mutación: con cada MILP recibiendo el `time_limit` completo, la prueba falla; se revirtió.
+  - **GO:** `GeometryOptions.time_limit = 1800 s`, un plazo único para toda la GO (el MILP de partida, los dos lazos, la
+    SLP y las fusiones).
+    - Se revisa antes de cada iteración del lazo interno, en cada iteración de la SLP y en los LP de prueba de las
+      fusiones.
+    - El MILP de partida recibe el menor entre su tope y lo que queda. Los LP no tienen tope propio.
+    - Al agotarse se conserva el mejor layout aceptado (nunca un paso de prueba) y siguen el posproceso de cruces y un
+      aviso. Sin ningún paso aceptado, queda el layout inicial posprocesado.
+    - `GeometryResult.stop_reason` registra el motivo: `"converged"`, `"iterations"` (`max_inner` o `max_outer`) o
+      `"time_limit"`.
+    - Cuatro pruebas con reloj simulado, que fallaban antes de implementar.
+- **Hemp single_area con MILP → GO (2026-12-07):** la corrida se cortó a mano tras 1 h 45 min (en two_areas tardó 117 s).
+  - Un diagnóstico aparte mostró que el MILP sí respeta su tope: «thorough» no terminó en 60 s, «fast» hizo 3 iteraciones
+    y llegó a los 600 s totales con V/PL = 4.44066 (+2.0 % sobre el LP, 4.35413).
+  - El tiempo restante se fue en la GO, que parte de ese layout y no tiene tope de tiempo: solo `max_inner = 100` y
+    `max_outer = 10`.
+  - single_area es solo de validación (D-187), así que la medición no cambia el flujo de diseño. El tope de la GO, de
+    arriba, evita que se repita.
+- **Mediciones del flujo** (HG15, la GO con sus opciones de las pruebas; «posproceso» = `final_crossings = "struts"`):
+
+  | Caso | Formulación | Ruta | V/PL | Nudos finales (antes del posproceso) | Nudos de cruce | Tiempo |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | Hemp | single_area | LP → GO → posproceso | 4.33627 | 96 (74) | 22 insertados | 116 s |
+  | Hemp | single_area | MILP → GO → posproceso | cortada | — | — | > 6 300 s |
+  | Hemp | single_area | LP → GO con `crossovers = "struts"` | 4.33477 | 78 | 23 en el lazo, 0 al final | 195 s |
+  | Hemp | two_areas | LP → GO → posproceso | 4.33627 | 96 (74) | 22 insertados | 115 s |
+  | Hemp | two_areas | MILP → GO → posproceso | 4.33627 | 96 (74) | 22 insertados | 117 s |
+  | Hemp | two_areas | LP → GO con `crossovers = "struts"` | 4.33476 | 78 | 23 en el lazo, 0 al final | 200 s |
+  | Chan | single_area | LP → GO → posproceso | 5.23665 | 153 (91) | 62 insertados | 760 s |
+  | Chan | single_area | MILP → GO → posproceso | 5.39843 | 181 (140) | 41 insertados | 605 s |
+  | Chan | single_area | LP → GO con `crossovers = "struts"` | 5.23519 | 141 | 63 en el lazo, 0 al final | 873 s |
+  | Chan | two_areas | LP → GO → posproceso | 9.47337 | 111 (86) | 25 insertados | 678 s |
+  | Chan | two_areas | MILP → GO → posproceso | 9.47263 | 127 (98) | 29 insertados | 3 488 s |
+  | Chan | two_areas | LP → GO con `crossovers = "struts"` | 9.47184 | 120 (86) | 39 en el lazo, 0 al final | 1 360 s |
+  | Michell | las dos | las dos rutas | 2.57402 | 13 | 0 | 138 a 228 s |
+
+  - En Hemp los 22 cruces de bielas los crea la propia GO, así que partir del MILP no los evita.
+  - En Chan single_area la GO desde el MILP se queda en el volumen del MILP (+3.1 %).
+  - **Chan single_area con MILP → GO: pasos fallidos (diagnóstico de 2026-12-07; causa no confirmada).**
+    - La corrida medida tardó 605 s con 600 s de MILP. La GO duró unos 5 s y terminó en el volumen de partida
+      (5.39843). No se puede repetir: el MILP con tope de tiempo da otro arranque según el reloj.
+    - Se repitió desde otro arranque del MILP (5.30516, guardado en disco para repetir la GO sin el MILP). La GO bajó
+      a 5.2383 en 44 pasos (cortada por tiempo), +0.03 % sobre la ruta desde el LP (5.23665). Como partió de otro layout,
+      no descarta que 5.39843 fuera un mínimo local.
+    - Hubo un paso fallido, el 3:
+      - las dos primeras iteraciones de la SLP dieron un LP linealizado óptimo, pero el LP exacto subió (130.2 y 110.5
+        frente a 104.9) y se rechazaron;
+      - desde ρ = 0.23, el LP linealizado terminó en `error` en todas las iteraciones, con la misma geometría. Al
+        reducir ρ el problema se repite hasta que ρ < stop.
+      - El paso siguiente funcionó porque una fusión cambió la topología, no por un reintento.
+    - El criterio de estancamiento (D-189) cuenta un paso fallido como «sin progreso». Tres seguidos dan
+      `stop_reason = "converged"`. Es la explicación probable de la GO de 5 s, sin confirmar.
+    - **Ruta por omisión, limpia:** LP → GO en Hemp y Chan two_areas, con el mismo registro: 0 pasos fallidos, parada por
+      convergencia, 67 s y 373 s.
+    - **Pendiente, en un cambio aparte (propuesta sin implementar):**
+      - un paso fallido no cuenta como estancamiento: se reduce el límite de movimiento y se reintenta un número acotado
+        de veces;
+      - si sigue fallando, para con `stop_reason = "step_failed"` y aviso, nunca `"converged"`;
+      - investigar el `error` del LP linealizado.
+      - Para repetir la GO de Chan single_area sin el MILP, el arranque y el script están en `results/stm_diag/`, que
+        Git ignora y no se versiona: `start_chan_single_area.pkl` y `step_diag.py`. Se corre desde la raíz con
+        `python results/stm_diag/step_diag.py chan single_area load results/stm_diag/start_chan_single_area.pkl`.
+      - D-189 no cambia hasta entonces, y el umbral de estancamiento sigue en 10⁻⁶.
+    - **Observación:** desde unos 20 pasos, la GO de esa corrida baja unos 2·10⁻⁶ relativo por paso, apenas sobre el
+      umbral, con movimiento de ~0.06. Seguiría hasta `max_inner`, y la corta el tope de 1 800 s.
+  - **Pendiente (decisión del usuario):** medir el MILP solo frente a LP + posproceso, los dos sin GO. No se ha medido,
+    así que no se afirma ninguna ventaja del MILP en esa ruta.
+  - Chan two_areas da 9.47 frente al 5.2344 publicado: con dos casos de carga, two_areas suma acero y concreto de cada
+    barra mixed, y la cifra publicada es la de single_area (D-187).
 - **F5a, perfil normativo:**
   - `codes/<perfil>/strut_and_tie.py`, con los mismos nombres públicos en los dos perfiles (prueba de conformidad):
     `clauses`, `strength_reduction`, `default_strut_category`, `strut_coefficient(category, lam)`,
