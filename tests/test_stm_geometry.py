@@ -522,6 +522,85 @@ def test_the_stop_reason_of_a_converged_run(hgs1: dict[str, Any]) -> None:
     assert hgs1["result"].stop_reason == "converged"
 
 
+def _recording_solver(monkeypatch: pytest.MonkeyPatch, on_call: Callable[[dict[str, Any]], solver.LpSolution | None]) -> list[float]:
+    """Envuelve solver.solve_lp: registra el time_limit de cada LP que se resuelve dentro de los lazos de la GO (después
+    del LP de partida y de la extracción) y deja que on_call devuelva otra solución."""
+    limits: list[float] = []
+    inside = [False]
+    real_solve, real_run = solver.solve_lp, geometry._Procedure.run
+
+    def solve(*args: Any, **kwargs: Any) -> solver.LpSolution:
+        if inside[0]:
+            limits.append(kwargs.get("time_limit", math.inf))
+            replaced = on_call(kwargs)
+            if replaced is not None:
+                return replaced
+        return real_solve(*args, **kwargs)
+
+    def run(self: Any, state: Any) -> tuple[int, int]:
+        inside[0] = True
+        try:
+            return real_run(self, state)
+        finally:
+            inside[0] = False
+
+    monkeypatch.setattr(solver, "solve_lp", solve)
+    monkeypatch.setattr(geometry._Procedure, "run", run)
+    return limits
+
+
+def test_the_geometry_passes_its_remaining_time_to_every_lp(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Cada LP de los lazos de la GO (la SLP y los LP exactos por optimize_layout) recibe como tope lo que queda del plazo."""
+    _simulated_clock(monkeypatch, 10.0)
+    limits = _recording_solver(monkeypatch, lambda kwargs: None)
+    problem, domain = _hgs1()
+    gs, restraints, loads = problem
+    optimize_geometry(gs, restraints, loads, LayoutOptions(1.0, 1.0, initial_length=math.sqrt(2)),
+                      GeometryOptions(spacing=1.0, time_limit=100.0, max_inner=2), domain)
+    assert limits
+    assert all(math.isfinite(limit) and limit <= 100.0 + 1e-9 for limit in limits)
+    assert min(limits) <= 90.0 + 1e-9  # el segundo paso, tras 10 s simulados, recibe lo que queda
+
+
+def test_a_time_limited_lp_ends_the_geometry_as_time_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Si un LP de la SLP termina por tiempo (el reloj ya pasó el plazo), la GO para con stop_reason = "time_limit" y aviso,
+    no como paso fallido ni como convergencia."""
+    clock = [0.0]
+    monkeypatch.setattr(geometry, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+
+    def expire(kwargs: dict[str, Any]) -> solver.LpSolution:
+        clock[0] = 1e6
+        return solver.LpSolution(solver.TIME_LIMIT, (), math.nan, (), "HiGHS: Time limit reached")
+
+    _recording_solver(monkeypatch, expire)
+    problem, domain = _hgs1()
+    gs, restraints, loads = problem
+    result = optimize_geometry(gs, restraints, loads, LayoutOptions(1.0, 1.0, initial_length=math.sqrt(2)),
+                               GeometryOptions(spacing=1.0, time_limit=100.0), domain)
+    assert result.stop_reason == "time_limit"
+    assert any("tope de tiempo" in warning for warning in result.warnings)
+    assert result.status == "optimal" and _at_most(result.layout.volume, result.start.volume)
+
+
+def test_the_lp_status_ends_the_geometry_even_before_the_clock(monkeypatch: pytest.MonkeyPatch) -> None:
+    """La GO termina con "time_limit" por el ESTADO del LP, aunque el reloj quede unos milisegundos antes del plazo."""
+    clock = [0.0]
+    monkeypatch.setattr(geometry, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+
+    def expire(kwargs: dict[str, Any]) -> solver.LpSolution:
+        clock[0] = 100.0 - 0.005
+        return solver.LpSolution(solver.TIME_LIMIT, (), math.nan, (), "HiGHS: Time limit reached")
+
+    _recording_solver(monkeypatch, expire)
+    problem, domain = _hgs1()
+    gs, restraints, loads = problem
+    result = optimize_geometry(gs, restraints, loads, LayoutOptions(1.0, 1.0, initial_length=math.sqrt(2)),
+                               GeometryOptions(spacing=1.0, time_limit=100.0), domain)
+    assert result.stop_reason == "time_limit"
+    assert any("tope de tiempo" in warning for warning in result.warnings)
+    assert result.status == "optimal"
+
+
 # --- Topología (simplify.py) ---
 
 

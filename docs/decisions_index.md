@@ -199,8 +199,8 @@ buscar, no una clasificación oficial. La línea es la del encabezado en decisio
 | [D-187](decisions.md#d-187-stm-fase-f3-varias-combinaciones-de-carga) | STM, fase F3: varias combinaciones de carga | General y arquitectura | 4996 |
 | [D-188](decisions.md#d-188-stm-fase-f4a-costo-por-nudo-longitud-de-nudo-de-parkes) | STM, fase F4a: costo por nudo (longitud de nudo de Parkes) | General y arquitectura | 5062 |
 | [D-189](decisions.md#d-189-stm-fase-f4b-optimización-geométrica) | STM, fase F4b: optimización geométrica | General y arquitectura | 5130 |
-| [D-190](decisions.md#d-190-stm-fase-f4c-layout-sin-cruces-de-bielas-con-milp) | STM, fase F4c: layout sin cruces de bielas con MILP | General y arquitectura | 5241 |
-| [D-191](decisions.md#d-191-stm-posproceso-de-cruces-y-fase-f5a-tensiones-normativas-del-lp-y-área-de-los-tirantes) | STM, posproceso de cruces y fase F5a: tensiones normativas del LP y área de los tirantes | General y arquitectura | 5332 |
+| [D-190](decisions.md#d-190-stm-fase-f4c-layout-sin-cruces-de-bielas-con-milp) | STM, fase F4c: layout sin cruces de bielas con MILP | General y arquitectura | 5245 |
+| [D-191](decisions.md#d-191-stm-posproceso-de-cruces-y-fase-f5a-tensiones-normativas-del-lp-y-área-de-los-tirantes) | STM, posproceso de cruces y fase F5a: tensiones normativas del LP y área de los tirantes | General y arquitectura | 5336 |
 
 ## Decisiones por tema
 
@@ -219,5 +219,5 @@ buscar, no una clasificación oficial. La línea es la del encabezado en decisio
 
 | Consulta | Título | Elemento o tema | Línea |
 | --- | --- | --- | --- |
-| [C-017](decisions.md#c-017-presión-del-suelo-bajo-una-combinada-trapezoidal-o-en-planta-t-fase-b-de-d-163) | presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163) | Zapata combinada y T invertida | 5505 |
-| [C-016](decisions.md#c-016-páginas-restantes-de-la-fe-de-erratas-del-aci-318-25-si) | páginas restantes de la fe de erratas del ACI 318-25 (SI) | General y arquitectura | 5526 |
+| [C-017](decisions.md#c-017-presión-del-suelo-bajo-una-combinada-trapezoidal-o-en-planta-t-fase-b-de-d-163) | presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163) | Zapata combinada y T invertida | 5544 |
+| [C-016](decisions.md#c-016-páginas-restantes-de-la-fe-de-erratas-del-aci-318-25-si) | páginas restantes de la fe de erratas del ACI 318-25 (SI) | General y arquitectura | 5565 |

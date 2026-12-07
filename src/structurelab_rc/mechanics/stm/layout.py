@@ -44,6 +44,7 @@ w_steel ≠ 1, dos óptimos del LP pueden tener distinto volumen real (D-188); c
 """
 
 import math
+import time
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
@@ -66,7 +67,8 @@ class LayoutOptions:
     inicial del member adding (None: todas las barras, sin member adding), umbral de área de los miembros (fracción del
     máximo, HGS19), backend del LP, tope de iteraciones, formulación (two_areas, la de diseño, o single_area, solo para
     validar, D-187) y joint_fraction, la longitud de nudo s como fracción de la mayor dimensión de la caja de los nudos
-    (0: sin costo por nudo, D-188)."""
+    (0: sin costo por nudo, D-188); time_limit: tope en segundos para todos los LP del member adding (lo pasa la GO con lo
+    que queda de su plazo, D-191; con tope, el estado puede ser time_limit)."""
 
     sigma_t: float
     sigma_c: float
@@ -77,6 +79,7 @@ class LayoutOptions:
     max_iterations: int = 100
     formulation: str = TWO_AREAS
     joint_fraction: float = 0.0
+    time_limit: float = math.inf
 
     @property
     def blocks(self) -> int:
@@ -209,7 +212,7 @@ def _lp_matrix(problem: _Problem, active: Any, combinations: int, options: Layou
 
 
 def _solve(problem: _Problem, active: Any, loads: Any, options: LayoutOptions, crossover: bool,  # noqa: PLR0913, PLR0917
-           area_upper: Any = None) -> solver.LpSolution:
+           area_upper: Any = None, time_limit: float = math.inf) -> solver.LpSolution:
     """El LP sobre las barras activas en la formulación de las opciones; loads: K × dim·n. crossover=False: óptimo del
     punto interior (no necesariamente un vértice), para las iteraciones intermedias del member adding. El costo de cada
     área es l + s (D-188)."""
@@ -231,7 +234,7 @@ def _solve(problem: _Problem, active: Any, loads: Any, options: LayoutOptions, c
     if area_upper is not None:  # cotas de las áreas (blocks × s): el LP con las binarias del MILP fijadas (F4c, D-190)
         col_upper[: blocks * s] = np.asarray(area_upper, dtype=np.float64).ravel()
     return solver.solve_lp(cost.tolist(), matrix, (lower.tolist(), upper.tolist()), (col_lower.tolist(), col_upper.tolist()),
-                           backend=options.backend, crossover=crossover)
+                           backend=options.backend, crossover=crossover, time_limit=time_limit)
 
 
 def _elongations(problem: _Problem, displacements: Any) -> Any:
@@ -301,6 +304,7 @@ def optimize_layout(gs: GroundStructure, restraints: Mapping[int, tuple[bool, ..
     solver.require(options.backend)
     import numpy as np
 
+    deadline = time.monotonic() + options.time_limit
     problem, forces, scaled = _scaled(gs, restraints, loads, options)
     joint = problem.joint_length
     limit = math.inf if options.initial_length is None else options.initial_length / problem.length_scale * (1 + TOLERANCE_FACTOR)
@@ -309,7 +313,7 @@ def optimize_layout(gs: GroundStructure, restraints: Mapping[int, tuple[bool, ..
     vertex = active.size == problem.lengths.size  # sin member adding, un solo LP con crossover
     while True:
         iterations += 1
-        solution = _solve(problem, active, scaled, options, crossover=vertex)
+        solution = _solve(problem, active, scaled, options, crossover=vertex, time_limit=_left(deadline))
         if solution.status != solver.OPTIMAL:
             return _failed(gs, solution.status, iterations, options, joint)
         displacements = _displacements(problem, solution, forces.shape[0])
@@ -328,7 +332,7 @@ def optimize_layout(gs: GroundStructure, restraints: Mapping[int, tuple[bool, ..
     if not vertex:  # los duales del punto interior certificaron el óptimo; el vértice, del mismo conjunto activo
         iterations += 1
         interior = solution.objective
-        solution = _solve(problem, active, scaled, options, crossover=True)
+        solution = _solve(problem, active, scaled, options, crossover=True, time_limit=_left(deadline))
         if solution.status != solver.OPTIMAL:
             return _failed(gs, solution.status, iterations, options, joint)
         displacements = _displacements(problem, solution, forces.shape[0])
@@ -338,6 +342,11 @@ def optimize_layout(gs: GroundStructure, restraints: Mapping[int, tuple[bool, ..
             warnings.append(f"El objetivo del LP final con crossover ({final * scale:.6g}) difiere del del punto interior "
                             f"({interior * scale:.6g}) en más de {VERTEX_TOLERANCE:g} relativo")
     return _result(gs, problem, (active, solution, displacements, forces), options, (iterations, tuple(warnings)))
+
+
+def _left(deadline: float) -> float:
+    """Lo que queda hasta deadline, en segundos (inf sin tope; al menos 1 ms, para que el solver devuelva time_limit)."""
+    return math.inf if math.isinf(deadline) else max(deadline - time.monotonic(), 1e-3)
 
 
 def characteristic_length(gs: GroundStructure) -> float:

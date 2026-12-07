@@ -485,22 +485,27 @@ def _vector(truss: Truss, layout: LayoutResult, length: float, force: float) -> 
 
 
 def _slp(truss: Truss, layout: LayoutResult, radii: Any, domain: Domain | None, options: LayoutOptions, stop: float,  # noqa: PLR0913, PLR0917
-         deadline: float = math.inf) -> Any:
+         deadline: float = math.inf) -> tuple[Any, bool]:
     """El NLP de la zona de movimiento por programación lineal secuencial con región de confianza (decisión del usuario,
     D-189; HG15 usa IPOPT): en cada iteración, el LP con el objetivo y B(x)·q_k linealizados en el punto actual (ec. 4 y
     5: ∇V y el jacobiano de B·q), las tensiones, la zona (octógono inscrito) y el dominio (ec. 16–17), con las
     coordenadas a menos de ρ del punto actual. La geometría que da se evalúa con el LP exacto: si su objetivo baja se
     acepta y ρ crece (×1.5, hasta la zona); si no, ρ se reduce a la mitad. Termina cuando ρ < stop o al llegar a
-    deadline (con el último punto aceptado, D-191). truss, layout, radii y domain ya escalados; devuelve las coordenadas
-    (n × 2)."""
+    deadline o cuando un LP termina por tiempo (con el último punto aceptado, D-191). truss, layout, radii y domain ya
+    escalados; devuelve las coordenadas (n × 2) y si algún LP terminó por tiempo."""
     import numpy as np
     from scipy import sparse
 
     locked = replace(truss, axes=tuple(axes if radii[k] > 0 else (False, False) for k, axes in enumerate(truss.axes)))
     assembly = _Assembly(locked, options)
     if assembly.coordinates == 0:
-        return assembly.base
+        return assembly.base, False
     lp_options = replace(options, joint_fraction=0.0, initial_length=None)
+
+    def left() -> float:
+        """Lo que queda del plazo de la GO, como tope de cada LP (D-191)."""
+        return math.inf if math.isinf(deadline) else max(deadline - time.monotonic(), 1e-3)
+
     both = [all(v >= 0 for v in assembly.var[k]) for k in range(len(truss.nodes))]
     side = np.array([radii[k] * (ZONE_SIDE if both[k] else 1.0) for k in range(len(truss.nodes))])
     reach = np.repeat(side[:, None], 2, axis=1)[assembly.var >= 0]
@@ -523,17 +528,22 @@ def _slp(truss: Truss, layout: LayoutResult, radii: Any, domain: Domain | None, 
         upper = np.concatenate([np.minimum(coords + rho, assembly.start + reach), np.full(assembly.size - assembly.coordinates, math.inf)])
         solution = solver.solve_lp(assembly.gradient(z).tolist(), SparseMatrix(tuple(matrix.row.tolist()), tuple(matrix.col.tolist()),
                                                                                tuple(matrix.data.tolist()), matrix.shape),
-                                   (rhs + fixed_lower, rhs + fixed_upper), (lower.tolist(), upper.tolist()), backend=options.backend)
+                                   (rhs + fixed_lower, rhs + fixed_upper), (lower.tolist(), upper.tolist()), backend=options.backend,
+                                   time_limit=left())
+        if solution.status == solver.TIME_LIMIT:
+            return assembly.unpack(z)[0], True
         accepted = False
         if solution.status == solver.OPTIMAL:
             moved = locked.with_nodes([tuple(float(c) for c in row) for row in assembly.unpack(solution.x)[0]])
-            trial = optimize_layout(moved.ground(), moved.restraint_map(), moved.loads, lp_options)
+            trial = optimize_layout(moved.ground(), moved.restraint_map(), moved.loads, replace(lp_options, time_limit=left()))
+            if trial.status == solver.TIME_LIMIT:
+                return assembly.unpack(z)[0], True
             if trial.status == solver.OPTIMAL and trial.objective < best * (1 - SLP_DECREASE):
                 z, best, accepted = _vector(moved, trial, 1.0, 1.0), trial.objective, True
         rho = np.minimum(rho * SLP_GROWTH, reach) if accepted else rho / 2
         if float(rho.max()) < stop:
             break
-    return assembly.unpack(z)[0]
+    return assembly.unpack(z)[0], False
 
 
 # --- Procedimiento ---
@@ -566,13 +576,25 @@ class _Procedure:
         self.tol = 1e-9 * options.spacing
         self.simple = domain is None or (domain.convex and not domain.openings)
         self.deadline = math.inf
+        self.timed_out = False  # un LP de la GO terminó por tiempo (D-191)
 
     def expired(self) -> bool:
-        """Si se agotó el plazo de la GO (D-191)."""
-        return time.monotonic() >= self.deadline
+        """Si se agotó el plazo de la GO: por el reloj o porque un LP terminó por tiempo, aunque el reloj no lo marque
+        todavía (D-191)."""
+        return self.timed_out or time.monotonic() >= self.deadline
+
+    def checked(self, result: LayoutResult) -> LayoutResult:
+        """Registra si el LP terminó por tiempo y lo devuelve."""
+        self.timed_out = self.timed_out or result.status == solver.TIME_LIMIT
+        return result
+
+    def timed(self) -> LayoutOptions:
+        """Las opciones del LP con lo que queda del plazo como tope (D-191)."""
+        left = math.inf if math.isinf(self.deadline) else max(self.deadline - time.monotonic(), 1e-3)
+        return replace(self.lp_options, time_limit=left)
 
     def lp(self, truss: Truss) -> LayoutResult:
-        return optimize_layout(truss.ground(), truss.restraint_map(), truss.loads, self.lp_options)
+        return self.checked(optimize_layout(truss.ground(), truss.restraint_map(), truss.loads, self.timed()))
 
     def better(self, candidate: LayoutResult, current: LayoutResult) -> bool:
         return candidate.status == solver.OPTIMAL and candidate.objective <= current.objective * (1 + REL)
@@ -621,10 +643,14 @@ class _Procedure:
             outline = tuple((p[0] / size, p[1] / size) for p in self.domain.outline)
             domain = Domain(outline, tuple(tuple((p[0] / size, p[1] / size) for p in o) for o in self.domain.openings))
         scaled = self.scaled(truss)
-        start = optimize_layout(scaled.ground(), scaled.restraint_map(), scaled.loads, self.lp_options)
+        start = self.checked(optimize_layout(scaled.ground(), scaled.restraint_map(), scaled.loads, self.timed()))
+        if start.status != solver.OPTIMAL:  # p. ej., time_limit: el paso no se da
+            return 0.0
         stop = self.options.move_tolerance * self.options.spacing / self.length
         for attempt in range(DOMAIN_RETRIES + 1):
-            coords = _slp(scaled, start, radii / self.length, domain, self.lp_options, stop, self.deadline) * self.length
+            coords, timed_out = _slp(scaled, start, radii / self.length, domain, self.lp_options, stop, self.deadline)
+            coords = coords * self.length
+            self.timed_out = self.timed_out or timed_out
             moved = truss.with_nodes([tuple(float(c) for c in row) for row in coords])
             outside = [] if self.simple else self.inside(moved)
             if not outside:
@@ -741,6 +767,9 @@ class _Procedure:
             movement = self.step(state)
             changed = self.tidy(state)
             changed = self.merge(state) or changed
+            if self.expired():  # un LP que terminó por tiempo no es un paso fallido ni una convergencia (D-191)
+                state.stop = STOP_TIME
+                return iteration
             stalled = stalled + 1 if before - state.layout.objective < STALL * before else 0
             if (movement < tolerance and not changed) or stalled >= STALL_STEPS:
                 state.stop = STOP_CONVERGED

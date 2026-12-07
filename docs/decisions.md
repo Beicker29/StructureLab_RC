@@ -5237,6 +5237,10 @@
   - FG-2.
 - **Pruebas:** `tests/test_stm_geometry.py` (35; Hemp, Michell y Chan lentas, con `@pytest.mark.slow` y
   `STRUCTURELAB_SLOW=1`).
+- **Nota posterior (2026-12-07, D-191):** en la SLP, HiGHS puede terminar un LP linealizado en model_status Unknown.
+  - Está confirmado en Chan single_area: punto interior con crossover y presolve.
+  - La causa probable es la escala de los coeficientes, con |A| desde 2·10⁻¹² y |c| desde 10⁻²⁰.
+  - `solver._highspy` reintenta una vez sin presolve (D-191).
 
 ### D-190: STM, fase F4c: layout sin cruces de bielas con MILP
 
@@ -5398,7 +5402,14 @@
     SLP y las fusiones).
     - Se revisa antes de cada iteración del lazo interno, en cada iteración de la SLP y en los LP de prueba de las
       fusiones.
-    - El MILP de partida recibe el menor entre su tope y lo que queda. Los LP no tienen tope propio.
+    - El MILP de partida recibe el menor entre su tope y lo que queda.
+    - Cada LP de los lazos recibe lo que queda del plazo: el linealizado de la SLP y los exactos por
+      `LayoutOptions.time_limit`, que reparte el tope entre los LP del member adding. El LP de partida y el del
+      posproceso no tienen tope.
+    - Un LP que termina por tiempo termina la GO con `"time_limit"` por su estado, aunque el reloj no marque todavía el
+      plazo vencido. Nunca cuenta como paso fallido ni como convergencia.
+    - El tope de 1 800 s no cubre el LP de partida ni el posproceso de cruces, así que el tiempo total de
+      `optimize_geometry` puede superarlo.
     - Al agotarse se conserva el mejor layout aceptado (nunca un paso de prueba) y siguen el posproceso de cruces y un
       aviso. Sin ningún paso aceptado, queda el layout inicial posprocesado.
     - `GeometryResult.stop_reason` registra el motivo: `"converged"`, `"iterations"` (`max_inner` o `max_outer`) o
@@ -5451,13 +5462,41 @@
       - un paso fallido no cuenta como estancamiento: se reduce el límite de movimiento y se reintenta un número acotado
         de veces;
       - si sigue fallando, para con `stop_reason = "step_failed"` y aviso, nunca `"converged"`;
-      - investigar el `error` del LP linealizado.
+      - investigar el `error` del LP linealizado (hecho: ver «Reintento de HiGHS sin presolve», abajo).
       - Para repetir la GO de Chan single_area sin el MILP, el arranque y el script están en `results/stm_diag/`, que
         Git ignora y no se versiona: `start_chan_single_area.pkl` y `step_diag.py`. Se corre desde la raíz con
         `python results/stm_diag/step_diag.py chan single_area load results/stm_diag/start_chan_single_area.pkl`.
       - D-189 no cambia hasta entonces, y el umbral de estancamiento sigue en 10⁻⁶.
     - **Observación:** desde unos 20 pasos, la GO de esa corrida baja unos 2·10⁻⁶ relativo por paso, apenas sobre el
       umbral, con movimiento de ~0.06. Seguiría hasta `max_inner`, y la corta el tope de 1 800 s.
+  - **Reintento de HiGHS sin presolve (decisión del usuario, 2026-12-07):**
+    - **Confirmado:** en el LP linealizado del paso 3 de esa GO (1 882 filas, 941 columnas, ρ = 0.23), HiGHS con punto
+      interior, crossover y presolve termina en model_status Unknown. El IPM y el crossover dan óptimo, pero la limpieza
+      tras el postsolve queda con una infactibilidad primal de 0.21.
+    - El mismo LP da Optimal con objetivo 165.37438 sin presolve, sin crossover, con símplex, con escalado y con scipy.
+      El punto actual es factible: residuo de equilibrio de 6·10⁻¹⁶.
+    - **Probable, no confirmado:** la causa es la escala de los coeficientes (|A| de 2·10⁻¹² a 1, |c| desde 1.4·10⁻²⁰,
+      lados derechos desde 2·10⁻²⁵), derivadas de fuerzas casi nulas.
+    - **Arreglo en `solver._highspy`:**
+      - solo con model_status Unknown, un reintento sin presolve desde un solver nuevo, con lo que quede del tope de
+        tiempo (`solve_lp(time_limit=...)`; sin tiempo, `error`);
+      - se acepta solo si es Optimal y cumple las tolerancias de factibilidad primal y dual del solver;
+      - no se reintenta por tiempo, iteraciones, infactible, no acotado ni UnboundedOrInfeasible;
+      - cada reintento va al log (`logging`, nivel INFO), sin aviso al usuario;
+      - si sigue sin resolverse, `LpSolution.detail` lleva el model_status y queda un aviso en el log.
+    - **Pruebas** (`tests/test_stm_solver.py`, fallaban antes):
+      - el LP capturado como fixture JSON (`tests/fixtures/stm/highs_unknown_lp.json`, 272 KB) da Optimal y 165.37438;
+      - con un HiGHS simulado, cinco casos: Unknown → Optimal reintenta una vez; Unknown → Unknown da error con su
+        estado; un reintento fuera de tolerancia da error; los demás estados no se reintentan; el reintento recibe el
+        tiempo restante.
+    - **Verificación con el arranque guardado de Chan single_area:**
+      - el paso 3 se acepta tras 7 reintentos (todos resueltos);
+      - queda un paso fallido, el 6. Ahí el LP linealizado da óptimo en todas las iteraciones, pero el volumen exacto
+        sube con todos los ρ;
+      - la GO para en el paso 6 como `converged`: con el criterio de movimiento, un paso fallido sin cambio de topología
+        cuenta como convergencia;
+      - V/PL = 5.24194, 315 s. Lo trata la parte A, `step_failed`.
+    - La parada de 5 s de la corrida original sigue sin confirmar.
   - **Pendiente (decisión del usuario):** medir el MILP solo frente a LP + posproceso, los dos sin GO. No se ha medido,
     así que no se afirma ninguna ventaja del MILP en esa ruta.
   - Chan two_areas da 9.47 frente al 5.2344 publicado: con dos casos de carga, two_areas suma acero y concreto de cada

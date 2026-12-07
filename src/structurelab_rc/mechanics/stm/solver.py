@@ -14,10 +14,18 @@ el MIP de HiGHS en los dos backends (highspy y scipy.optimize.milp), una brecha 
 Duales: un multiplicador por fila con una sola convención, y = ∂objetivo/∂(lado derecho) de la fila (la de row_dual de
 HiGHS y la de marginals de linprog). En el LP de volumen mínimo, los duales de las filas de equilibrio son los
 desplazamientos virtuales u del member adding (He, Gilbert y Song 2019, ec. 3–4; signo verificado en las pruebas).
+
+Reintento (decisión del usuario, D-191): si HiGHS termina un LP en model_status Unknown (visto en el LP linealizado de la
+SLP de la GO, con coeficientes de escalas muy distintas, tras el postsolve del presolve), se resuelve una sola vez más
+sin presolve, desde un solver limpio y con lo que quede del tope de tiempo; se acepta solo si es Optimal dentro de las
+tolerancias de factibilidad primal y dual. Cada reintento queda en el log; si sigue sin resolverse, el model_status va
+en LpSolution.detail.
 """
 
 import importlib.util
+import logging
 import math
+import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -28,6 +36,7 @@ OPTIMAL, INFEASIBLE, UNBOUNDED, ERROR = "optimal", "infeasible", "unbounded", "e
 FEASIBLE_SOLUTION = 2  # kSolutionStatusFeasible de HiGHS (info.primal_solution_status)
 TIME_LIMIT = "time_limit"  # el MIP se detuvo por tiempo: x es la mejor solución entera encontrada (si hay)
 BACKENDS = ("highspy", "scipy")
+LOG = logging.getLogger(__name__)
 INSTALL = "El modelo de bielas y tirantes necesita el extra opt: pip install structurelab-rc[opt]"
 
 Bounds = tuple[Sequence[float], Sequence[float]]
@@ -39,12 +48,14 @@ class SolverUnavailable(RuntimeError):
 
 @dataclass(frozen=True)
 class LpSolution:
-    """Estado (optimal, infeasible, unbounded o error), x, objetivo y un dual por fila (∂objetivo/∂lado derecho)."""
+    """Estado (optimal, infeasible, unbounded, time_limit o error), x, objetivo, un dual por fila (∂objetivo/∂lado
+    derecho) y, si no es óptimo, el diagnóstico del solver (el model_status de HiGHS)."""
 
     status: str
     x: tuple[float, ...]
     objective: float
     duals: tuple[float, ...]
+    detail: str = ""
 
 
 def _installed(name: str) -> bool:
@@ -61,13 +72,14 @@ def require(backend: str) -> None:
 
 
 def solve_lp(c: Sequence[float], matrix: SparseMatrix, row_bounds: Bounds, col_bounds: Bounds, backend: str = "highspy",  # noqa: PLR0913
-             *, crossover: bool = True) -> LpSolution:
+             *, crossover: bool = True, time_limit: float = math.inf) -> LpSolution:
     """min cᵀx con row_bounds = (l, u) de A·x y col_bounds = (l, u) de x; ±inf donde no hay cota. backend: highspy o
     scipy. crossover=False (solo highspy; scipy siempre lo hace): el óptimo del punto interior, que puede no ser un vértice,
-    para las iteraciones intermedias del member adding. SolverUnavailable si no está instalado."""
+    para las iteraciones intermedias del member adding. time_limit: tope en segundos (solo highspy, que lo reparte con
+    el reintento sin presolve, D-191). SolverUnavailable si no está instalado."""
     require(backend)
     if backend == "highspy":
-        return _highspy(c, matrix, row_bounds, col_bounds, crossover)
+        return _highspy(c, matrix, row_bounds, col_bounds, crossover, time_limit)
     return _scipy(c, matrix, row_bounds, col_bounds)
 
 
@@ -82,7 +94,9 @@ def _csc(matrix: SparseMatrix) -> tuple[Any, Any, Any]:
     return start, np.asarray(matrix.rows, dtype=np.int32)[order], np.asarray(matrix.values, dtype=np.float64)[order]
 
 
-def _highspy(c: Sequence[float], matrix: SparseMatrix, row_bounds: Bounds, col_bounds: Bounds, crossover: bool) -> LpSolution:
+def _highspy(c: Sequence[float], matrix: SparseMatrix, row_bounds: Bounds, col_bounds: Bounds, crossover: bool,  # noqa: PLR0913, PLR0917
+             time_limit: float = math.inf) -> LpSolution:
+    """El LP con HiGHS (punto interior, con o sin crossover) y, si termina en Unknown, un reintento sin presolve (D-191)."""
     import highspy  # extra opcional: solo se importa al usarlo
     import numpy as np
 
@@ -95,21 +109,61 @@ def _highspy(c: Sequence[float], matrix: SparseMatrix, row_bounds: Bounds, col_b
     lp.a_matrix_.format_ = highspy.MatrixFormat.kColwise
     lp.a_matrix_.num_row_, lp.a_matrix_.num_col_ = matrix.shape
     lp.a_matrix_.start_, lp.a_matrix_.index_, lp.a_matrix_.value_ = _csc(matrix)
+    started = time.monotonic()
+    h = _run_highs(lp, crossover, time_limit, presolve=True)
+    model = h.getModelStatus()
+    if model == highspy.HighsModelStatus.kUnknown:
+        left = time_limit - (time.monotonic() - started)
+        if left <= 0:
+            return _not_solved(ERROR, "HiGHS: Unknown; sin tiempo para el reintento sin presolve")
+        LOG.info("HiGHS terminó el LP en Unknown: se reintenta una vez sin presolve (D-191)")
+        h = _run_highs(lp, crossover, left, presolve=False)
+        if h.getModelStatus() != highspy.HighsModelStatus.kOptimal or not _within_tolerance(h):
+            info = h.getInfo()
+            detail = (f"HiGHS: Unknown; reintento sin presolve: {h.modelStatusToString(h.getModelStatus())} (infactibilidad "
+                      f"primal {info.max_primal_infeasibility:.2e}, dual {info.max_dual_infeasibility:.2e})")
+            LOG.warning(detail)
+            return _not_solved(ERROR, detail)
+        model = highspy.HighsModelStatus.kOptimal
+    statuses = {highspy.HighsModelStatus.kOptimal: OPTIMAL, highspy.HighsModelStatus.kInfeasible: INFEASIBLE,
+                highspy.HighsModelStatus.kUnbounded: UNBOUNDED, highspy.HighsModelStatus.kUnboundedOrInfeasible: INFEASIBLE,
+                highspy.HighsModelStatus.kTimeLimit: TIME_LIMIT}
+    status = statuses.get(model, ERROR)
+    if status != OPTIMAL:
+        return _not_solved(status, f"HiGHS: {h.modelStatusToString(model)}")
+    solution = h.getSolution()
+    return LpSolution(OPTIMAL, tuple(solution.col_value), float(h.getInfo().objective_function_value), tuple(solution.row_dual))
+
+
+def _run_highs(lp: Any, crossover: bool, time_limit: float, *, presolve: bool) -> Any:
+    """Un solver HiGHS nuevo (estado limpio) con el LP: punto interior, crossover según se pida, un hilo y el tope de
+    tiempo si es finito; sin presolve en el reintento."""
+    import highspy
+
     h = highspy.Highs()  # type: ignore[no-untyped-call]
     h.setOptionValue("output_flag", False)
     h.setOptionValue("threads", 1)
     h.setOptionValue("solver", "ipm")  # punto interior: en la ground structure, mucho más rápido que el símplex
     h.setOptionValue("run_crossover", "on" if crossover else "off")
+    if not presolve:
+        h.setOptionValue("presolve", "off")
+    if math.isfinite(time_limit):
+        h.setOptionValue("time_limit", float(time_limit))
     h.passModel(lp)
     h.run()
-    model = h.getModelStatus()
-    statuses = {highspy.HighsModelStatus.kOptimal: OPTIMAL, highspy.HighsModelStatus.kInfeasible: INFEASIBLE,
-                highspy.HighsModelStatus.kUnbounded: UNBOUNDED, highspy.HighsModelStatus.kUnboundedOrInfeasible: INFEASIBLE}
-    status = statuses.get(model, ERROR)
-    if status != OPTIMAL:
-        return LpSolution(status, (), math.nan, ())
-    solution = h.getSolution()
-    return LpSolution(OPTIMAL, tuple(solution.col_value), float(h.getInfo().objective_function_value), tuple(solution.row_dual))
+    return h
+
+
+def _within_tolerance(h: Any) -> bool:
+    """Si las infactibilidades primal y dual de la solución cumplen las tolerancias de factibilidad del solver."""
+    info = h.getInfo()
+    primal = h.getOptionValue("primal_feasibility_tolerance")[1]
+    dual = h.getOptionValue("dual_feasibility_tolerance")[1]
+    return bool(info.max_primal_infeasibility <= primal and info.max_dual_infeasibility <= dual)
+
+
+def _not_solved(status: str, detail: str) -> LpSolution:
+    return LpSolution(status, (), math.nan, (), detail)
 
 
 def _scipy(c: Sequence[float], matrix: SparseMatrix, row_bounds: Bounds, col_bounds: Bounds) -> LpSolution:
