@@ -1,0 +1,289 @@
+"""Operaciones de topología de la racionalización del modelo de bielas y tirantes (fase F4b, D-189), según He y Gilbert
+(2015), sección 3.3: extracción del layout del LP (3.3.5), fusión de cadenas colineales (3.3.5), grupos de fusión de
+nudos (3.3.3) y nudos de cruce (3.3.4). Neutras: no conocen φ ni numerales.
+
+`Truss` es la armadura en curso: nudos, barras, el nudo original de la ground structure de cada nudo (None si se creó
+en un cruce), sus restricciones, las cargas por combinación (vectores de dim·n) y los ejes en que cada nudo puede
+moverse en la optimización geométrica (fijos los cargados y los apoyados, salvo los declarados `movable`; D-189).
+"""
+
+import math
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
+
+from structurelab_rc.mechanics.stm.ground import GroundStructure
+from structurelab_rc.mechanics.stm.layout import LayoutOptions, LayoutResult, optimize_layout
+
+Coordinates = tuple[float, ...]
+MIN_THRESHOLD = 1e-9  # umbral de área mínimo de la extracción (fracción del máximo)
+CHAIN = 2  # barras de un nudo intermedio de una cadena colineal
+DISTINCT = 4  # nudos distintos de dos barras sin nudo común
+
+
+@dataclass(frozen=True)
+class Truss:
+    """La armadura en curso de la optimización geométrica (ver el docstring del módulo)."""
+
+    nodes: tuple[Coordinates, ...]
+    bars: tuple[tuple[int, int], ...]
+    origin: tuple[int | None, ...]
+    restraints: tuple[tuple[bool, ...], ...]
+    loads: tuple[tuple[float, ...], ...]
+    axes: tuple[tuple[bool, ...], ...]
+
+    @property
+    def dim(self) -> int:
+        return len(self.nodes[0]) if self.nodes else 2
+
+    @classmethod
+    def from_ground(cls, gs: GroundStructure, restraints: Mapping[int, tuple[bool, ...]], loads: Sequence[Sequence[float]],
+                    movable: Mapping[int, tuple[bool, ...]]) -> "Truss":
+        """Todos los nudos y barras de la ground structure. Fijos (ningún eje móvil) los nudos cargados en alguna
+        combinación y los apoyados, salvo los de `movable` (nudo → ejes en que puede moverse); libres los demás."""
+        dim = gs.dim
+        fixed = (False,) * dim
+        axes = []
+        for k in range(len(gs.nodes)):
+            loaded = any(load[dim * k + axis] != 0.0 for load in loads for axis in range(dim))
+            if k in movable:
+                axes.append(tuple(movable[k]))
+            elif loaded or any(restraints.get(k, fixed)):
+                axes.append(fixed)
+            else:
+                axes.append((True,) * dim)
+        return cls(gs.nodes, gs.bars, tuple(range(len(gs.nodes))), tuple(tuple(restraints.get(k, fixed)) for k in range(len(gs.nodes))),
+                   tuple(tuple(load) for load in loads), tuple(axes))
+
+    def loaded(self, node: int) -> bool:
+        dim = self.dim
+        return any(load[dim * node + axis] != 0.0 for load in self.loads for axis in range(dim))
+
+    def free(self, node: int) -> bool:
+        """Sin carga ni restricción y móvil en todos los ejes."""
+        return all(self.axes[node]) and not any(self.restraints[node]) and not self.loaded(node)
+
+    def ground(self) -> GroundStructure:
+        return GroundStructure(self.dim, self.nodes, self.bars, tuple(math.dist(self.nodes[a], self.nodes[b]) for a, b in self.bars))
+
+    def restraint_map(self) -> dict[int, tuple[bool, ...]]:
+        return {k: axes for k, axes in enumerate(self.restraints) if any(axes)}
+
+    def with_nodes(self, nodes: Sequence[Coordinates]) -> "Truss":
+        return replace(self, nodes=tuple(tuple(node) for node in nodes))
+
+    def rebuild(self, keep: Sequence[int], bars: Sequence[tuple[int, int]]) -> "Truss":
+        """La armadura con los nudos `keep` (índices actuales, en ese orden) y las barras dadas en índices actuales; las
+        barras repetidas y las de largo nulo se descartan."""
+        index = {old: new for new, old in enumerate(keep)}
+        dim = self.dim
+        pairs: list[tuple[int, int]] = []
+        seen: set[tuple[int, int]] = set()
+        for a, b in bars:
+            if a == b:
+                continue
+            key = (min(index[a], index[b]), max(index[a], index[b]))
+            if key not in seen:
+                seen.add(key)
+                pairs.append(key)
+        loads = tuple(tuple(load[dim * k + axis] for k in keep for axis in range(dim)) for load in self.loads)
+        return Truss(tuple(self.nodes[k] for k in keep), tuple(pairs), tuple(self.origin[k] for k in keep),
+                     tuple(self.restraints[k] for k in keep), loads, tuple(self.axes[k] for k in keep))
+
+    def subset(self, bars: Sequence[int]) -> "Truss":
+        """Solo las barras dadas (índices de self.bars) y los nudos que tocan alguna, más los cargados."""
+        chosen = [self.bars[i] for i in bars]
+        touched = {node for bar in chosen for node in bar} | {k for k in range(len(self.nodes)) if self.loaded(k)}
+        return self.rebuild(sorted(touched), chosen)
+
+
+@dataclass(frozen=True)
+class Extracted:
+    """El layout extraído: las barras de la ground structure que se conservan, el umbral de área usado y el LP sobre
+    ellas (D-189)."""
+
+    bars: tuple[int, ...]
+    threshold: float
+    layout: LayoutResult
+    warnings: tuple[str, ...] = ()
+
+
+def _total_areas(layout: LayoutResult) -> list[float]:
+    if layout.areas is not None:
+        return list(layout.areas)
+    return [a + b for a, b in zip(layout.steel_areas or (), layout.concrete_areas or (), strict=True)]
+
+
+def extract(gs: GroundStructure, restraints: Mapping[int, tuple[bool, ...]], loads: Sequence[Sequence[float]],  # noqa: PLR0913, PLR0917
+            layout: LayoutResult, options: LayoutOptions, tolerance: float) -> Extracted:
+    """Extracción del layout del LP (He y Gilbert 2015, sección 3.3.5): las barras de área > umbral·máximo se
+    re-resuelven con el LP (las mismas opciones, sin member adding); si el objetivo sube más que `tolerance` relativa o
+    el LP no es factible, el umbral se divide por 10 y se repite, hasta MIN_THRESHOLD (con aviso)."""
+    areas = _total_areas(layout)
+    largest = max(areas) if areas else 0.0
+    threshold = options.threshold
+    sub_options = replace(options, initial_length=None)
+    while True:
+        chosen = tuple(i for i, area in enumerate(areas) if area > threshold * largest)
+        sub = GroundStructure(gs.dim, gs.nodes, tuple(gs.bars[i] for i in chosen), tuple(gs.lengths[i] for i in chosen),
+                              overlapping=gs.overlapping)
+        result = optimize_layout(sub, restraints, loads, sub_options)
+        if result.status == "optimal" and result.objective <= layout.objective * (1 + tolerance):
+            return Extracted(chosen, threshold, result)
+        if threshold <= MIN_THRESHOLD:
+            return Extracted(chosen, threshold, result, (f"La extracción no recuperó el objetivo del LP con umbral {threshold:g}",))
+        threshold = max(threshold / 10, MIN_THRESHOLD)
+
+
+def _cross(u: Sequence[float], v: Sequence[float]) -> float:
+    return u[0] * v[1] - u[1] * v[0]
+
+
+def merge_collinear(truss: Truss, tol: float) -> Truss:
+    """Fusión de cadenas colineales (He y Gilbert 2015, sección 3.3.5): un nudo libre (sin carga ni restricción, móvil en
+    todos los ejes) con exactamente dos barras alineadas, a un lado y otro, se elimina y queda una sola barra. `tol`:
+    seno máximo del ángulo entre las dos barras."""
+    bars = list(truss.bars)
+    removed: set[int] = set()
+    changed = True
+    while changed:
+        changed = False
+        for node in range(len(truss.nodes)):
+            if node in removed or not truss.free(node):
+                continue
+            touching = [i for i, bar in enumerate(bars) if node in bar]
+            if len(touching) != CHAIN:
+                continue
+            ends = [bars[i][0] if bars[i][1] == node else bars[i][1] for i in touching]
+            p, a, b = truss.nodes[node], truss.nodes[ends[0]], truss.nodes[ends[1]]
+            u = [p[i] - a[i] for i in range(2)]
+            v = [b[i] - p[i] for i in range(2)]
+            norms = math.hypot(*u) * math.hypot(*v)
+            if abs(_cross(u, v)) > tol * norms or u[0] * v[0] + u[1] * v[1] <= 0:
+                continue
+            bars = [bar for i, bar in enumerate(bars) if i not in touching] + [(ends[0], ends[1])]
+            removed.add(node)
+            changed = True
+    keep = [k for k in range(len(truss.nodes)) if k not in removed]
+    return truss.rebuild(keep, bars)
+
+
+@dataclass(frozen=True)
+class MergeGroup:
+    """Un grupo de nudos a fundir y el punto de destino (He y Gilbert 2015, sección 3.3.3)."""
+
+    members: tuple[int, ...]
+    point: Coordinates
+
+
+def _components(nodes: Sequence[Coordinates], radius: float) -> list[list[int]]:
+    """Componentes conexas de los nudos a menos de `radius` (celdas de lado radius para no comparar todos los pares)."""
+    parent = list(range(len(nodes)))
+
+    def find(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    cells: dict[tuple[int, ...], list[int]] = {}
+    for k, node in enumerate(nodes):
+        cells.setdefault(tuple(math.floor(c / radius) for c in node), []).append(k)
+    for cell, members in cells.items():
+        for offset in ((dx, dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)):
+            other = cells.get((cell[0] + offset[0], cell[1] + offset[1]), [])
+            for i in members:
+                for j in other:
+                    if i < j and math.dist(nodes[i], nodes[j]) < radius:
+                        parent[find(i)] = find(j)
+    groups: dict[int, list[int]] = {}
+    for k in range(len(nodes)):
+        groups.setdefault(find(k), []).append(k)
+    return [sorted(group) for group in groups.values() if len(group) > 1]
+
+
+def merge_groups(nodes: Sequence[Coordinates], radius: float, axes: Mapping[int, tuple[bool, ...]]) -> list[MergeGroup]:
+    """Los grupos de nudos a menos de r_M (componentes conexas) y su destino, eje por eje: si algún miembro no puede
+    moverse en ese eje (fijo, o `movable` en otros ejes), el destino conserva su coordenada, y si dos miembros discrepan
+    en ella el grupo no se funde; si todos pueden, el promedio (el centroide de HG15; ajuste del usuario, D-189).
+    `axes`: nudo → ejes en que puede moverse (los que faltan, en todos)."""
+    tol = 1e-9 * radius
+    out = []
+    for members in _components(nodes, radius):
+        point = []
+        for axis in range(len(nodes[members[0]])):
+            restricted = [nodes[k][axis] for k in members if not axes.get(k, (True,) * len(nodes[k]))[axis]]
+            if restricted and max(restricted) - min(restricted) > tol:
+                break
+            point.append(restricted[0] if restricted else sum(nodes[k][axis] for k in members) / len(members))
+        else:
+            out.append(MergeGroup(tuple(members), tuple(point)))
+    return out
+
+
+def apply_merge(truss: Truss, group: MergeGroup) -> Truss:
+    """Funde el grupo en su menor índice, en el punto del grupo: restricciones por eje con o lógico, cargas sumadas, ejes
+    móviles con y lógico; el nudo original es el de un miembro restringido o cargado si lo hay."""
+    target = group.members[0]
+    dim = truss.dim
+    special = [k for k in group.members if any(truss.restraints[k]) or truss.loaded(k)]
+    nodes = list(truss.nodes)
+    nodes[target] = group.point
+    origin = list(truss.origin)
+    origin[target] = truss.origin[special[0]] if special else truss.origin[target]
+    restraints = list(truss.restraints)
+    restraints[target] = tuple(any(truss.restraints[k][axis] for k in group.members) for axis in range(dim))
+    axes = list(truss.axes)
+    axes[target] = tuple(all(truss.axes[k][axis] for k in group.members) for axis in range(dim))
+    loads = []
+    for load in truss.loads:
+        values = list(load)
+        for axis in range(dim):
+            values[dim * target + axis] = sum(load[dim * k + axis] for k in group.members)
+        loads.append(tuple(values))
+    merged = Truss(tuple(nodes), truss.bars, tuple(origin), tuple(restraints), tuple(loads), tuple(axes))
+    others = set(group.members[1:])
+    bars = [(target if a in others else a, target if b in others else b) for a, b in truss.bars]
+    return merged.rebuild([k for k in range(len(nodes)) if k not in others], bars)
+
+
+def crossovers(truss: Truss, tol: float) -> tuple[Truss, int]:
+    """Nudos en los cruces propios entre barras (He y Gilbert 2015, sección 3.3.4): fuera de los extremos (parámetro en
+    (tol, 1 − tol) en las dos barras) y sin nudo común; cada barra cruzada se parte en sus cruces. Devuelve la armadura y
+    cuántos nudos se crearon (los cruces que coinciden comparten nudo)."""
+    nodes = list(truss.nodes)
+    cuts: dict[int, list[tuple[float, int]]] = {}
+    created: list[int] = []
+    for i, (a, b) in enumerate(truss.bars):
+        p, r = nodes[a], [nodes[b][0] - nodes[a][0], nodes[b][1] - nodes[a][1]]
+        for j in range(i + 1, len(truss.bars)):
+            c, d = truss.bars[j]
+            if len({a, b, c, d}) < DISTINCT:
+                continue
+            q, s = nodes[c], [nodes[d][0] - nodes[c][0], nodes[d][1] - nodes[c][1]]
+            den = _cross(r, s)
+            if abs(den) <= tol * math.hypot(*r) * math.hypot(*s):
+                continue
+            w = [q[0] - p[0], q[1] - p[1]]
+            t, u = _cross(w, s) / den, _cross(w, r) / den
+            if not (tol < t < 1 - tol and tol < u < 1 - tol):
+                continue
+            point = (p[0] + t * r[0], p[1] + t * r[1])
+            scale = tol * max(math.hypot(*r), math.hypot(*s))
+            node = next((k for k in created if math.dist(nodes[k], point) <= scale), None)
+            if node is None:
+                nodes.append(point)
+                node = len(nodes) - 1
+                created.append(node)
+            cuts.setdefault(i, []).append((t, node))
+            cuts.setdefault(j, []).append((u, node))
+    if not created:
+        return truss, 0
+    bars: list[tuple[int, int]] = []
+    for i, (a, b) in enumerate(truss.bars):
+        chain = [a] + [node for _, node in sorted(cuts.get(i, []))] + [b]
+        bars += [(m, n) for m, n in zip(chain, chain[1:], strict=False) if m != n]
+    extra = len(created)
+    dim = truss.dim
+    grown = Truss(tuple(nodes), truss.bars, (*truss.origin, *([None] * extra)), (*truss.restraints, *([(False,) * dim] * extra)),
+                  tuple((*load, *([0.0] * (dim * extra))) for load in truss.loads), (*truss.axes, *([(True,) * dim] * extra)))
+    return grown.rebuild(list(range(len(nodes))), bars), extra

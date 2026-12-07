@@ -1,0 +1,389 @@
+{
+  "description": "Posición óptima de los nudos libres y volumen mínimo de armaduras pequeñas (optimización geométrica, D-189): LP por enumeración de vértices o estática de armaduras isostáticas, y Nelder–Mead con arranques múltiples.",
+  "tolerance_rel": 1e-09,
+  "cases": [
+    {
+      "id": "un-nudo-libre",
+      "description": "A(0, 0) y B(0, 2) articulados, carga vertical en D(3, 1) y el nudo libre C, con las barras A–C, B–C, C–D y A–D (isostática); una carga, σt = σc = 1",
+      "loads": [
+        {
+          "2": [
+            0.0,
+            -1.0
+          ]
+        }
+      ],
+      "sigma_t": 1.0,
+      "sigma_c": 1.0,
+      "formulation": "single_area",
+      "nodes": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          2.0
+        ],
+        [
+          3.0,
+          1.0
+        ],
+        [
+          1.5,
+          1.6
+        ]
+      ],
+      "bars": [
+        [
+          0,
+          3
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          3,
+          2
+        ],
+        [
+          0,
+          2
+        ]
+      ],
+      "supports": {
+        "0": [
+          true,
+          true
+        ],
+        "1": [
+          true,
+          true
+        ]
+      },
+      "free_nodes": [
+        3
+      ],
+      "start_objective": 9.765454545454544,
+      "objective": 9.549947784218306,
+      "position": [
+        1.9611142244439006,
+        1.644635571495976
+      ],
+      "restarts_agree": true
+    },
+    {
+      "id": "un-nudo-libre-tensiones",
+      "description": "el mismo con σt = 2 y σc = 1",
+      "loads": [
+        {
+          "2": [
+            0.0,
+            -1.0
+          ]
+        }
+      ],
+      "sigma_t": 2.0,
+      "sigma_c": 1.0,
+      "formulation": "single_area",
+      "nodes": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          2.0
+        ],
+        [
+          3.0,
+          1.0
+        ],
+        [
+          1.5,
+          1.6
+        ]
+      ],
+      "bars": [
+        [
+          0,
+          3
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          3,
+          2
+        ],
+        [
+          0,
+          2
+        ]
+      ],
+      "supports": {
+        "0": [
+          true,
+          true
+        ],
+        "1": [
+          true,
+          true
+        ]
+      },
+      "free_nodes": [
+        3
+      ],
+      "start_objective": 7.374090909090908,
+      "objective": 7.261542420588535,
+      "position": [
+        2.078947007159308,
+        1.5434486166545436
+      ],
+      "restarts_agree": true
+    },
+    {
+      "id": "dos-nudos-libres",
+      "description": "A y B articulados, carga en D(3, 1), nudos libres C y E con las barras A–C, B–C, A–E, C–E, C–D y E–D (isostática, sin cruces)",
+      "loads": [
+        {
+          "2": [
+            0.0,
+            -1.0
+          ]
+        }
+      ],
+      "sigma_t": 1.0,
+      "sigma_c": 1.0,
+      "formulation": "single_area",
+      "nodes": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          2.0
+        ],
+        [
+          3.0,
+          1.0
+        ],
+        [
+          1.4,
+          1.5
+        ],
+        [
+          1.6,
+          0.4
+        ]
+      ],
+      "bars": [
+        [
+          0,
+          3
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          0,
+          4
+        ],
+        [
+          3,
+          4
+        ],
+        [
+          3,
+          2
+        ],
+        [
+          4,
+          2
+        ]
+      ],
+      "supports": {
+        "0": [
+          true,
+          true
+        ],
+        "1": [
+          true,
+          true
+        ]
+      },
+      "free_nodes": [
+        3,
+        4
+      ],
+      "start_objective": 9.927879218738306,
+      "objective": 9.39535151098052,
+      "position": [
+        1.7309752690372529,
+        1.6017143275229735,
+        2.549507882632166,
+        0.6444151753344548
+      ],
+      "restarts_agree": true
+    },
+    {
+      "id": "dos-combinaciones-two-areas",
+      "description": "la armadura isostática de un nudo libre con dos combinaciones (vertical y con componente horizontal) en two_areas, σt = 2, σc = 1, w_steel = 1.5",
+      "loads": [
+        {
+          "2": [
+            0.0,
+            -1.0
+          ]
+        },
+        {
+          "2": [
+            1.0,
+            -0.6
+          ]
+        }
+      ],
+      "sigma_t": 2.0,
+      "sigma_c": 1.0,
+      "w_steel": 1.5,
+      "formulation": "two_areas",
+      "nodes": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          2.0
+        ],
+        [
+          3.0,
+          1.0
+        ],
+        [
+          1.5,
+          1.6
+        ]
+      ],
+      "bars": [
+        [
+          0,
+          3
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          3,
+          2
+        ],
+        [
+          0,
+          2
+        ]
+      ],
+      "supports": {
+        "0": [
+          true,
+          true
+        ],
+        "1": [
+          true,
+          true
+        ]
+      },
+      "free_nodes": [
+        3
+      ],
+      "start_objective": 8.569772727272728,
+      "objective": 8.409999999999997,
+      "position": [
+        2.0000000009673635,
+        1.599999999419568
+      ],
+      "restarts_agree": true
+    },
+    {
+      "id": "dos-combinaciones-single-area",
+      "description": "la misma con single_area, σt = 1, σc = 2 y la segunda combinación (1, 0.5), que manda en la barra A–D",
+      "loads": [
+        {
+          "2": [
+            0.0,
+            -1.0
+          ]
+        },
+        {
+          "2": [
+            1.0,
+            0.5
+          ]
+        }
+      ],
+      "sigma_t": 1.0,
+      "sigma_c": 2.0,
+      "formulation": "single_area",
+      "nodes": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          2.0
+        ],
+        [
+          3.0,
+          1.0
+        ],
+        [
+          1.5,
+          1.6
+        ]
+      ],
+      "bars": [
+        [
+          0,
+          3
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          3,
+          2
+        ],
+        [
+          0,
+          2
+        ]
+      ],
+      "supports": {
+        "0": [
+          true,
+          true
+        ],
+        "1": [
+          true,
+          true
+        ]
+      },
+      "free_nodes": [
+        3
+      ],
+      "start_objective": 9.092272727272725,
+      "objective": 9.074430881550636,
+      "position": [
+        1.3826941621569786,
+        1.710221389206669
+      ],
+      "restarts_agree": true
+    }
+  ]
+}

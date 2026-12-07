@@ -5127,6 +5127,117 @@
 - **Pruebas:** `tests/test_stm_joint.py` (33, dos lentas: Chan y Michell, con `@pytest.mark.slow` y
   `STRUCTURELAB_SLOW=1`).
 
+### D-189: STM, fase F4b: optimización geométrica
+
+- **Fecha:** 2026-12-07
+- **Alcance:** `mechanics/stm/simplify.py` (extracción, colineales, grupos de fusión, cruces) y `geometry.py` (derivadas,
+  NLP y procedimiento), neutros; sin entrada, engine ni memoria todavía. Plan aprobado por el usuario con ajustes.
+- **Fuente:** He y Gilbert (2015), secciones 3 y 4, leídas del PDF a pedido del usuario. Los datos se transcribieron a
+  NOTES.
+- **Criterios (decisiones del usuario):**
+  1. **Partida:** el LP sin longitud de nudo (`GeometryOptions.start = "lp"`, por omisión, como HG15: sección 3.4,
+     Fig. 6c, Tabla 1) o el layout de F4a (`"joint"`). El volumen de la optimización geométrica siempre va sin s.
+  2. **Extracción:** umbral de área y re-LP; si el objetivo sube más de 10⁻⁶ relativo, el umbral se divide por 10.
+     Luego, fusión de las cadenas colineales, salvo en nudos cargados, apoyados o `movable`.
+  3. **NLP:** variables x, a_t, a_c (o a) y q_k. Objetivo Σ l(x)·(w_steel·a_t + a_c), con B(x)·q_k = f_k para toda k y
+     las tensiones lineales.
+  4. **Movimiento:**
+     - quedan fijos los nudos cargados y los apoyados;
+     - los declarados `movable` (nudo → ejes) se mueven solo en sus ejes. En los medios modelos antisimétricos, los
+       nudos del eje están restringidos en x, pero se mueven a lo largo de x;
+     - los demás se mueven dentro de la zona r* = min(r_s, r_AB) − ε (ec. 13), con r_s = spacing y ε = 10⁻³·spacing
+       (HG15 no da el valor de ε).
+  5. **Dominio:**
+     - T_D·ν ≥ 0 con los lados a menos de r* del lado en que está el nudo (ec. 16–17); cerca de esquinas entrantes y
+       aberturas queda la intersección de semiplanos, que es conservadora;
+     - control posterior en contornos no convexos y con aberturas: toda barra debe cumplir `contains_segment`; si no,
+       el r* de sus nudos se reduce a la mitad hasta tres veces y después se fijan, con aviso.
+  6. **Solver: programación lineal secuencial con HiGHS** (decisión del usuario). Se aparta de HG15, que usa IPOPT. Lo
+     que se probó en HGS-1 de 20 × 10 (79 nudos y ~600 variables):
+     - **trust-constr** diverge desde el segundo paso (status 4, infactible). Con escalado y ajustes de barrera agota
+       1 000–3 000 iteraciones sin bajar el objetivo.
+     - **SLSQP** converge, pero tarda ~85 s por NLP (denso, O(n³)) y no escala a los nudos de cruce.
+     - **cyipopt** no tiene rueda para este Windows (`pip install cyipopt --only-binary=:all:` → «No matching
+       distribution»).
+  7. **La SLP:**
+     - en cada iteración, el LP con el objetivo y B(x)·q linealizados (ec. 4 y 5), las tensiones, la zona y el dominio,
+       con las coordenadas a menos de ρ;
+     - cada paso se evalúa con el LP exacto: se acepta si baja el objetivo, y entonces ρ crece ×1.5 hasta la zona; si
+       no, ρ se reduce a la mitad; termina con ρ < 10⁻⁴·spacing;
+     - la zona circular de HG15 (ec. 13) se aproxima con el **octógono inscrito** (|Δx|, |Δy| ≤ r·cos π/8 y
+       ±Δx ± Δy ≤ r·(cos π/8 + sin π/8)). La aproximación es lineal y **conservadora**: sus vértices están sobre el
+       círculo y el resto queda dentro, así que el nudo nunca sale de la zona de HG15 y dos zonas vecinas siguen
+       separadas por ε. El costo es un paso un poco más corto en las direcciones entre vértices (el octógono cubre 2√2/π ≈
+       90.0 % del área del círculo), que el recentrado compensa;
+     - las hessianas de las ec. 6–7 quedan implementadas y probadas, aunque la SLP no las usa.
+  8. **Fin del lazo interno:** cuando el descenso relativo del objetivo es < 10⁻⁶ en 3 iteraciones seguidas, o cuando el
+     movimiento máximo es < 10⁻⁴·spacing sin cambios de topología, lo que ocurra primero. Tope de 100 iteraciones, con
+     aviso. Medido en Hemp con el criterio de movimiento solo:
+     - 100 iteraciones (tope) en 694 s, con el movimiento estancado en 10⁻⁴–10⁻³·spacing y descensos de ~5·10⁻⁹ por
+       paso;
+     - con el criterio por objetivo habría parado en la iteración 24 (V = 4.336381 frente a 4.336326, 1.3·10⁻⁵
+       relativo).
+  9. **Fusión de nudos:**
+     - grupos a menos de r_M = ½ spacing (¼ en Michell, como HG15);
+     - el destino es el centroide; si un miembro es fijo o `movable`, se conserva su coordenada restringida y dos que
+       discrepan en ella no se funden;
+     - los candidatos se ordenan de menor a mayor subida del objetivo y se aceptan en ese orden si la subida es
+       ≤ 10⁻⁴ relativa;
+     - **tope acumulado:** 0.1 % del objetivo de partida; después, solo fusiones que no suban;
+     - si se rechaza un grupo de tres o más nudos, se reagrupa con r_M a la mitad;
+     - registro de rechazos por los nudos del grupo, que se vacía al cambiar la topología, y tope de seguridad de 200
+       LP de prueba por iteración, con aviso.
+  10. **Cruces** (`GeometryOptions.crossovers`): **False por omisión**; True reproduce el lazo externo de HG15.
+- **Diagnóstico de fusiones (HGS-1)** que fijó los valores:
+  - antes de los cruces, 91 intentos y **0 aceptados** con la tolerancia de 10⁻⁶. Las subidas van de 1.5·10⁻⁵ a
+    1.8·10⁻⁴, con mediana 4.9·10⁻⁵ (la aproximación del centroide que admite HG15 en la sección 3.4); 67 de los 91
+    quedaban por debajo de 10⁻⁴;
+  - con cruces, 3 567 intentos, porque el registro por coordenadas reintentaba los mismos grupos en cada paso;
+  - los cruces bajaron el volumen 0.17 % y llevaron los nudos de 79 a 203.
+- **Resultados con single_area**, con los valores por omisión (sin cruces) y partiendo del LP sin s:
+
+  | Caso | Malla | r_M | LP | GO | Publicado | Diferencia | Nudos (LP → GO) | Tiempo |
+  | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+  | Hemp | 30 × 15 | ½ | 4.35413 | 4.33627 | 4.3318 | +0.10 % | 118 → 74 | 70 s |
+  | Michell (φ = 90°) | medio 60 × 30 | ¼ | 2.57704 | 2.57402 | 2.5740 | 0.00 % | 48 → 13 | 86 s |
+  | Chan (dos casos) | 30 × 20 | ½ | 5.24497 | 5.23665 | 5.2344 | +0.04 % | 281 → 91 | 405 s |
+
+  Las tres cumplen V ≤ V_LP y quedan a menos de 0.5 % del publicado (criterio del usuario). **Los valores publicados
+  incluyen los nudos de cruce.**
+- **Hemp con `crossovers=True`**, a mano y no en la suite: 4.32917 (−0.06 % del publicado), 142 nudos (74 antes de los
+  cruces), 167 nudos de cruce, 60 fusiones, 249 s.
+- **Propiedades probadas** (tolerancia relativa 10⁻⁶; HGS-1, Hemp de 10 × 5 con el eje movible, X22-1 de 400 mm con
+  K = 4, `start = "joint"` y un dominio en L):
+  - objetivo ≤ LP de partida;
+  - equilibrio en toda combinación;
+  - nudos y barras dentro del dominio;
+  - los fijos sin mover y los `movable` solo en sus ejes;
+  - menos nudos que el LP, contados antes de la fase de cruces (decisión del usuario).
+- **Oráculo:** `tests/oracles/derive_stm_geometry.py` → `tests/oracles/mechanics/stm_geometry.json`, sin el paquete:
+  - el objetivo mínimo en función de la posición de uno o dos nudos libres: LP por enumeración de vértices, o estática
+    de armaduras isostáticas con dos combinaciones en two_areas y en single_area;
+  - Nelder–Mead en Python puro con cuatro arranques, que coinciden;
+  - se reporta el objetivo (con w_steel), que es lo que minimiza la optimización geométrica;
+  - la armadura de dos nudos libres se cambió por una sin barras que se crucen. La original (siete barras, con A–C y B–E
+    cruzadas) no servía como oráculo por dos razones:
+    - cuando se escribió, el plan tenía el lazo de cruces activo por omisión, que habría creado un nudo en el cruce. El
+      óptimo de la armadura con ese nudo extra es otro (más libertad, menos volumen) y no es el que calcula el oráculo,
+      que trabaja con la topología fija;
+    - aun con `crossovers=False`, dos barras que se cruzan sin nudo no son un modelo de bielas y tirantes válido, y el
+      resultado de la prueba dependería de esa opción.
+    La armadura nueva (A–C, B–C, A–E, C–E, C–D y E–D, isostática) no tiene cruces al inicio ni en el óptimo, así que el
+    oráculo vale con cualquier valor de `crossovers`.
+- **Derivadas:** las ec. 4–7 se derivaron analíticamente y se prueban contra diferencias finitas. Coinciden con el PDF,
+  salvo la fila de q de la ec. 7, que el texto extraído lee −Y/l³ y es −Y²/l³ (posible errata; la prueba lo fija con
+  X = 3 e Y = 4: −16/125). La hessiana numérica de las pruebas usa diferencias centradas de segundo orden con paso 10⁻⁴:
+  las diferencias de diferencias con pasos más chicos daban un ruido de 10⁻⁵.
+- **Fuera de F4b:**
+  - apoyos virtuales para equilibrios inestables (arco de Hemp, sin validar);
+  - rectas de apoyo oblicuas (`movable` solo con ejes cartesianos);
+  - FG-2.
+- **Pruebas:** `tests/test_stm_geometry.py` (35; Hemp, Michell y Chan lentas, con `@pytest.mark.slow` y
+  `STRUCTURELAB_SLOW=1`).
+
 ## Consultas abiertas
 
 ### C-017: presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163)

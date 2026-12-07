@@ -1,8 +1,8 @@
 # Especificación del módulo de bielas y tirantes (STM)
 
 Estado: **aprobada por el usuario con ajustes** (2026-12-04, D-184). F1 cerrada (D-185); F2 cerrada (D-186); F3 cerrada
-(D-187); F4a cerrada (D-188),
-pendiente la aprobación del usuario para abrir F4b.
+(D-187); F4a cerrada (D-188); F4b cerrada (D-189),
+pendiente la aprobación del usuario para abrir la fase siguiente.
 
 Fuente de las ecuaciones y los casos: [NOTES.md](NOTES.md) (claves `[X20-k]`, `[X22-k]`, `[X24-k]`, `[LG23-k]`,
 `[HGS19-k]`, `[HG15-k]`, `[FG20-k]` y `[M-k]` para lo propio del módulo). Las normas: ACI CODE-318-25, capítulo 23, y
@@ -14,9 +14,9 @@ NSR-10, Apéndice C-A, leídas de los PDF de `references/` en la fase F5.
 - [x] F1: dominio y ground structure (D-185, 2026-12-04).
 - [x] F2: LP de volumen mínimo con una carga, dos áreas por barra y *member adding* (D-186, 2026-12-05).
 - [x] F3: varias combinaciones (LP conjunto; MOST para comparar; `single_area` solo para validar) (D-187, 2026-12-05).
-- [x] F4a: costo por nudo (longitudes de nudo de Parkes) (D-188, 2026-12-05; pendiente la aprobación del usuario para
-  abrir F4b).
-- [ ] F4b: optimización geométrica.
+- [x] F4a: costo por nudo (longitudes de nudo de Parkes) (D-188, 2026-12-05).
+- [x] F4b: optimización geométrica (D-189, 2026-12-07; SLP con HiGHS; pendiente la aprobación del usuario para abrir la
+  fase siguiente).
 - [ ] F4c: sin cruces con MILP y restricciones perezosas (opcional).
 - [ ] F5: verificaciones ACI 318-25 cap. 23 y NSR-10 Apéndice C-A.
 - [ ] F6: dibujo SVG y memoria.
@@ -232,11 +232,13 @@ aprobación del usuario.
 - [HG15-2 a HG15-4]: extracción del layout (umbral y re-solución), fusión de colineales, límites de movimiento,
   restricciones de dominio, fusión de nudos, cruces y apoyos virtuales. Derivadas analíticas (las ec. 4–7 de HG15 se
   derivan aquí y se prueban contra diferencias finitas).
-- Solver: se propone en el plan de F4b. Candidatos: `scipy.optimize.minimize(method="trust-constr")` (no agrega
-  dependencias si scipy ya entró como respaldo) o `cyipopt` (IPOPT, el del artículo; dependencia nueva). Recomendación
-  inicial: trust-constr.
-- **Aceptación:** volumen tras F4b ≤ volumen del LP; HG15, columna «con optimización geométrica» (Hemp 4.3318; Michell
-  2.5740; arco de Hemp 3.1550; Chan 5.2344) y FG-2 (+0.8 % sobre V_T).
+- Solver (D-189): programación lineal secuencial con HiGHS y región de confianza; trust-constr divergía, SLSQP tardaba
+  ~85 s por NLP y cyipopt no se instala en Windows.
+- **Aceptación** (corregida en D-189): con single_area, desde el LP sin s y sin cruces (por omisión), V ≤ V_LP y a menos
+  de 0.5 % del publicado (que incluye cruces): Hemp 4.33627 (4.3318), Michell 2.57402 (2.5740), Chan 5.23665
+  (5.2344). Fuera: el arco de Hemp (apoyos virtuales) y FG-2. Propiedades: equilibrio para toda k, dominio, fijos y
+  `movable`, menos nudos que el LP antes de los cruces.
+- **Cerrada (D-189):** `simplify.py` y `geometry.py`; `crossovers` opcional (False por omisión).
 
 ### F4c: sin cruces con MILP (opcional)
 
@@ -318,4 +320,4 @@ aprobación del usuario.
 
 1. ~~Respaldo de scipy~~: cerrada en F2 (D-186), `scipy==1.18.1` en el extra `opt`.
 2. ~~`w_steel` con una sola área~~: cerrada en F2 (D-186), dos áreas por barra, a_t (acero) y a_c (concreto).
-3. **Solver de F4b:** trust-constr o cyipopt; se propone en el plan de F4b.
+3. ~~Solver de F4b~~: cerrada en D-189, SLP con HiGHS.

@@ -115,8 +115,17 @@ F4a y F4b; los **[VERIFICAR]** se derivan analíticamente (decisión del usuario
   min V = l(x, y)ᵀa, con B(x, y)·q = f (no lineal), −σ⁻·a ≤ q ≤ σ⁺·a y a ≥ 0. No convexo: óptimo local.
 - [HG15-3] Por barra AB (X = x_B − x_A, Y = y_B − y_A, l = √(X² + Y²)): V_AB = l·a; columna de equilibrio
   [−cos θ, −sin θ, cos θ, sin θ]; gradiente de V_AB respecto a (x_A, y_A, x_B, y_B, a, q) =
-  (−X·a/l, −Y·a/l, X·a/l, Y·a/l, l, 0). Jacobianos y hessianos completos (ec. 4–7 del artículo): **[VERIFICAR]**, se
-  derivan analíticamente en F4b y se prueban contra diferencias finitas.
+  (−X·a/l, −Y·a/l, X·a/l, Y·a/l, l, 0). Jacobianos y hessianos completos (ec. 4–7 del artículo): **resuelto en F4b
+  (D-189)**, derivados analíticamente y probados contra diferencias finitas; coinciden con el PDF salvo la fila de q de
+  la ec. 7, que el texto lee −Y/l³ y es −Y²/l³ (posible errata).
+- **Datos de la GO leídos del PDF de HG15 en F4b (D-189), secciones 3.3–4.2:** la GO parte del layout del **LP sin
+  longitud de nudo** (sección 3.4; Fig. 6c y Tabla 1: Hemp desde el LP de 30 × 15). Criterio de parada: movimiento
+  máximo < 10⁻⁴ (sección 3.4). r_s = la separación de la malla del LP; ε no se da. r_M = ½ de la separación (Tabla 2,
+  Hemp: r_M = 0.5 → 4.3318; 0.25 → 4.3304; 0.10 → 4.3283; 0 → 4.3295, más lento); en Michell y en el arco, ¼ (secciones
+  4.2–4.3). Michell: para formas antisimétricas, un grado de un apoyo se sustituye por la reacción P·cos φ/2 (nula con
+  φ = 90°). Tabla 1 (Hemp, GO): 30 × 15 → 4.3318; 60 × 30 → 4.3258; 90 × 45 → 4.3235; 120 × 60 → 4.3232; 150 × 75 →
+  4.3228. Tabla 3 (Michell, GO por φ): 0° 1.0; 10° 1.3333; 22.5° 1.7373; 45° 2.2691; 67.5° 2.5202; 80° 2.5657; 90°
+  2.5740. Los apoyos virtuales (sección 3.3.6) se usan en el arco de Hemp.
 - [HG15-4] Límite de movimiento: cada nudo j dentro de un círculo de radio r* alrededor de su posición inicial
   (‖νⱼ − ν⁰ⱼ‖² ≤ r*²) y de la caja |x − x⁰| ≤ r*, |y − y⁰| ≤ r*; r* = min(r_s, r_AB) − ε, con r_AB la mitad de la
   distancia al nudo vecino más cercano y r_s la separación de la malla.
