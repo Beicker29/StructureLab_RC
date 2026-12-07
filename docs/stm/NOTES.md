@@ -205,9 +205,10 @@ completa y las derivaciones analíticas del voladizo simple, y referencias) no s
   como incumbente. Las restricciones agregadas no se quitan, así que el óptimo es el del problema completo. Revisar
   solo en soluciones enteras resultó mejor que en cada relajación continua.
 - Después del MILP, optimización geométrica de HG15 (opcional) con los cruces convertidos en nudos.
-- Solver original: Gurobi 7.0.1 con *callbacks*, brecha de optimalidad de 0.01 %. **[VERIFICAR]** que HiGHS (highspy)
-  permita agregar restricciones perezosas dentro de un *callback* de MIP; si no, la alternativa equivalente es iterar
-  (resolver, agregar las restricciones violadas y volver a resolver), más lenta pero con el mismo óptimo.
+- Solver original: Gurobi 7.0.1 con *callbacks*, brecha de optimalidad de 0.01 %. **Resuelto en F4c (D-190):**
+  highspy 1.15.1 tiene `kCallbackMipDefineLazyConstraints`, pero su `HighsCallbackInput` no trae filas, así que desde
+  Python no se pueden agregar restricciones perezosas. Se itera (resolver, agregar las violadas y volver a resolver),
+  con el mismo óptimo.
 
 ### Casos de validación de FG20
 
@@ -228,8 +229,10 @@ completa y las derivaciones analíticas del voladizo simple, y referencias) no s
   de nudos η (volumen sobre V_T, MILP / MILP + GO): 3: +31.9 / +31.9 %; 4: +17.4 / +16.8 %; 5: +10.7 / +10.5 %; 6: +5.3 /
   +4.3 %; 7: +4.9 / +3.9 %; 8: +4.3 / +2.9 %; 9: +3.9 / +2.8 %; 10: +3.6 / +2.6 %; 11: +3.1 / +1.6 %; sin cruces y sin
   límite (12 nudos): +3.0 / +1.5 %. Con ángulo mínimo (MILP / GO): 45°: +6.3 / +5.4 %; 40°: +6.3 / +4.6 %; 35°: +5.1 /
-  +4.2 %; 30°: +5.0 / +2.5 %; 25°: +4.4 / +1.8 %; 20°: +4.3 / +1.6 %; 15°: +3.8 / +1.3 %. **[VERIFICAR]** la posición
-  exacta de los apoyos y si los 99 nudos son una malla de 11 × 9 (de la figura). **Oráculo para F2:** el volumen del
+  +4.2 %; 30°: +5.0 / +2.5 %; 25°: +4.4 / +1.8 %; 20°: +4.3 / +1.6 %; 15°: +3.8 / +1.3 %. La malla de 11 × 9 con
+  apoyos en (0, d) y (0, 3d) quedó confirmada en F2 (D-186). **F4c (D-190):** «sin cruces y sin límite» con el MILP del
+  módulo, en modo «all» y búsqueda «exhaustive» (4 851 barras con solapes): 40.599·Q·d (+2.96 % frente al +3.0 %
+  publicado), 15 nudos, 660 s. **Oráculo para F2:** el volumen del
   LP 40.45·Q·d con la misma malla.
 - **FG-3, ejemplo de luz (Fig. 13, Tabla 4):** dominio de 2d × 0.7d, apoyos articulados en las esquinas inferiores; dos
   casos de carga separados, Q hacia abajo en la base a √2/(1 + √2)·d de cada apoyo; 90 nudos. V_T = 3.44363·Q·d/σ (Sokół

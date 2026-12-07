@@ -5238,6 +5238,97 @@
 - **Pruebas:** `tests/test_stm_geometry.py` (35; Hemp, Michell y Chan lentas, con `@pytest.mark.slow` y
   `STRUCTURELAB_SLOW=1`).
 
+### D-190: STM, fase F4c: layout sin cruces de bielas con MILP
+
+- **Fecha:** 2026-12-07
+- **Alcance:** `mechanics/stm/milp.py` (nuevo); `solver.py` (`solve_milp`); `simplify.py` (`crossing_pairs`,
+  vectorizado y compartido con `crossovers`, `struts_of` y `resolve_strut_crossings`); `layout.py` (`_scaled`
+  compartido, `LayoutResult.candidates` y cotas de área en `_solve`); `geometry.py` (`start = "milp"`). Neutros. Plan
+  aprobado por el usuario con correcciones. F4c va antes que F5 (decisión del usuario).
+- **Criterio normativo:** ACI 318-25 23.2.5 y 23.2.6, y NSR-10 C-A.2.4. Los tirantes pueden cruzar bielas y otros
+  tirantes; las bielas se cortan o superponen solo en los nudos. El modo de diseño prohíbe solo los cruces
+  biela–biela; el de Fairclough y Gilbert (2020), que prohíbe todos, queda solo para validar.
+- **Formulación** (sobre el LP de F2/F3, con dos áreas, K combinaciones y costo por nudo):
+  - **`mode = "struts"`:** una binaria x_c,i por barra candidata, a_c,i ≤ M_i·x_c,i, y x_c,i + x_c,j ≤ 1 por par que
+    se cruza; a_t sin binaria. Una barra mixed cuenta como biela.
+  - **`mode = "all"`:** w_i por barra, a_t + a_c ≤ M·w y w_h + w_i ≤ 1 (FG20, ec. 2 y 5); exige w_steel = 1
+    (corrección del usuario).
+  - **Cruce:** cruce propio, con parámetro en (10⁻⁹, 1 − 10⁻⁹) en las dos barras y sin nudo común. Con una ground
+    structure con solapes, también los pares colineales que se superponen.
+- **Big-M acotado** (corrección del usuario): M_i = Ŵ/l̃_i, con Ŵ el objetivo del LP sobre las barras de la
+  triangulación de Delaunay de los nudos que están en la ground structure (plana, sin cruces).
+  - Las barras de la triangulación **siempre** están entre las candidatas: esa solución es factible en el MILP y su
+    objetivo acota el óptimo, l̃_i·a_c,i ≤ objetivo ≤ Ŵ.
+  - Si ese LP no es factible (por ejemplo, en ground structures armadas a mano a las que les falta una arista), se usa
+    la M de FG20 (ec. 2b), 20·máx|f|/mín(σ), con aviso.
+- **Restricciones perezosas por iteración:** highspy 1.15.1 tiene `kCallbackMipDefineLazyConstraints`, pero su
+  `HighsCallbackInput` solo trae `user_solution`, `setSolution`, `repairSolution` y `user_interrupt`: desde Python no se
+  pueden devolver filas. Por eso se itera (FG20, Algoritmo 1): se resuelve el MILP, se buscan los pares que se cruzan
+  entre las barras activas de la solución entera y se agregan los que faltan, hasta que no falta ninguno. Las
+  restricciones no se quitan.
+- **Arranque en caliente** (decisión del usuario): cada MILP del lazo parte (Highs.setSolution) de la solución de la
+  vuelta anterior si sigue siendo factible con las filas nuevas, o de la de la triangulación, que siempre lo es.
+  scipy.optimize.milp no admite arranque y lo ignora.
+- **Posproceso de respaldo** (decisión del usuario): si el MILP llega al tope de tiempo, o al de iteraciones, o no da
+  solución, y quedan cruces de bielas, se inserta un nudo en cada cruce entre bielas y se resuelve el LP una vez
+  (`resolve_strut_crossings`, sin longitud de nudo). El resultado nunca sale con cruces biela–biela sin nudo; se reportan
+  los nudos insertados (`inserted`) y los cruces que queden tras ese LP (`remaining`).
+- **Búsqueda (`MilpOptions.search`, qué barras son candidatas):** los nombres los eligió el usuario para que fueran
+  intuitivos. Siempre se agrega la triangulación. Las búsquedas reducidas son una heurística: el óptimo es el del
+  conjunto, no el de toda la ground structure.
+  - «fast»: las barras con área en el LP. El MILP más chico y rápido; puede perder volumen.
+  - «thorough»: el conjunto activo final del member adding. Volumen igual al de toda la ground structure en los casos
+    medidos; en problemas grandes puede llegar al tope (y entonces actúa el posproceso).
+  - «exhaustive»: toda la ground structure. El óptimo exacto, pero el más lento; solo para validar.
+  - **«auto», por omisión** (decisión del usuario): primero «thorough» con un tope corto (`auto_limit`, 60 s); si
+    termina en óptimo se usa, y si no, «fast» con el tiempo que queda. `MilpResult.search` dice cuál quedó.
+  - Medición de la heurística en X22-1 (K = 4, two_areas):
+
+    | Malla | Búsqueda | Barras | Estado | V frente al LP | Tiempo |
+    | --- | --- | --- | --- | --- | --- |
+    | 400 mm | fast | 63 de 163 | óptimo | +2.263 % | 4.2 s |
+    | 400 mm | thorough | 80 de 163 | óptimo | +1.479 % | 5.6 s |
+    | 400 mm | exhaustive | 163 de 163 | óptimo | +1.479 % | 14.7 s |
+    | 200 mm | fast | 225 de 1 328 | óptimo (brecha 5·10⁻⁵) | +1.44 % | 118 s |
+    | 200 mm | thorough | 347 de 1 328 | tope de 600 s (brecha 1.5·10⁻²), con 22 nudos de respaldo | +1.09 % | 603 s |
+
+    - En 400 mm, «fast» pierde 0.77 % de volumen frente al óptimo de toda la ground structure, que «thorough» alcanza.
+      «auto» usa «thorough».
+    - En 200 mm no son comparables: «thorough» no terminó, y su volumen menor sale de los 22 nudos insertados en los
+      cruces, que le dan más libertad. Con el `auto_limit` de 60 s, «auto» terminaría con «fast».
+- **Mediciones** (este PC):
+  - **HGS-1 con una carga:** el LP no tiene cruces biela–biela (la red de Michell cruza tirantes con bielas), así que
+    el modo «struts» da el volumen del LP. En 10 × 5: 0.7 s. En 20 × 10: 2.1 s. El modo «all» da +0.96 % en 10 × 5
+    (72 pares, 13 iteraciones, 18.6 s) y +0.30 % en 20 × 10, este con tope de 600 s y brecha de 2.3·10⁻³.
+  - **X22-1 de 400 mm:** el LP tiene 12 cruces de bielas (las mixed cuentan como bielas) y el MILP los elimina con
+    +1.48 %. En 200 mm hay 85.
+  - **FG-2, modo «all», single_area** (FG20: «sin cruces y sin límite de nudos», +3.0 % sobre V_T = 39.43·Q·d,
+    12 nudos):
+    - con búsqueda «thorough» (416 de 4 851 barras): 40.667·Q·d (+3.14 % sobre V_T; +0.14 % sobre lo publicado),
+      24 nudos, 16 s;
+    - con «exhaustive» (todas las barras) y tope de 3 600 s: **40.599·Q·d** (+2.96 % sobre V_T; −0.03 % frente a lo publicado), óptimo
+      con brecha de 8.9·10⁻⁵, 133 pares en 13 iteraciones, 15 nudos (FG20: 12), 660 s.
+    - Es una medición manual, no una prueba obligatoria (decisión del usuario).
+- **Integración con la GO:** `GeometryOptions.start = "milp"` parte del layout del MILP. El posproceso de cruces del
+  plan aprobado para después (D-191) queda como respaldo para lo que la GO vuelva a cruzar.
+- **Oráculo:** `tests/oracles/derive_stm_crossings.py` → `tests/oracles/mechanics/stm_crossings.json`. Enumera vértices
+  y descarta los que tienen bielas cruzadas (modo «struts») o barras activas cruzadas (modo «all»):
+
+  | Caso | LP | «struts» | «all» |
+  | --- | --- | --- | --- |
+  | Dos bielas cruzadas | 4 | 6 | 6 |
+  | Tirante que cruza una biela | 6 | 6 | 7 |
+  | Sin cruces (viga de dos cargas de F2) | 160 | 160 | 160 |
+
+  - El primer diseño del caso de dos bielas no las cruzaba (el LP preferia las barras ortogonales, con V = 3). Se cambió
+    antes de congelar el oráculo.
+- **Pruebas:** `tests/test_stm_milp.py` (23; FG-2 con «exhaustive», lenta). La prueba del oráculo admite el aviso de
+  la M de FG20 en las ground structures armadas a mano.
+- **Riesgos:**
+  - el tiempo del MILP: cada vuelta del lazo es un MILP nuevo;
+  - las búsquedas reducidas son heurísticas (0.77 % medido con «fast» en X22-1 de 400 mm);
+  - el límite de nudos, el ángulo mínimo y la simetría de FG20 quedan fuera de F4c.
+
 ## Consultas abiertas
 
 ### C-017: presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163)

@@ -8,6 +8,9 @@ interior de HiGHS con crossover (D-186): la solución es un vértice, con sus du
 highspy) el punto interior es todavía más rápido, pero su óptimo puede no ser un vértice: el member adding lo usa en sus
 iteraciones intermedias y cierra con crossover.
 
+solve_milp() (fase F4c, D-190) resuelve el mismo modelo con columnas enteras (las binarias del layout sin cruces), con
+el MIP de HiGHS en los dos backends (highspy y scipy.optimize.milp), una brecha relativa y un tope de tiempo; sin duales.
+
 Duales: un multiplicador por fila con una sola convención, y = ∂objetivo/∂(lado derecho) de la fila (la de row_dual de
 HiGHS y la de marginals de linprog). En el LP de volumen mínimo, los duales de las filas de equilibrio son los
 desplazamientos virtuales u del member adding (He, Gilbert y Song 2019, ec. 3–4; signo verificado en las pruebas).
@@ -22,6 +25,8 @@ from typing import Any
 from structurelab_rc.mechanics.stm.ground import SparseMatrix
 
 OPTIMAL, INFEASIBLE, UNBOUNDED, ERROR = "optimal", "infeasible", "unbounded", "error"
+FEASIBLE_SOLUTION = 2  # kSolutionStatusFeasible de HiGHS (info.primal_solution_status)
+TIME_LIMIT = "time_limit"  # el MIP se detuvo por tiempo: x es la mejor solución entera encontrada (si hay)
 BACKENDS = ("highspy", "scipy")
 INSTALL = "El modelo de bielas y tirantes necesita el extra opt: pip install structurelab-rc[opt]"
 
@@ -137,3 +142,89 @@ def _scipy(c: Sequence[float], matrix: SparseMatrix, row_bounds: Bounds, col_bou
         np.add.at(duals, below, marginals[: len(below)])
         np.add.at(duals, above, -marginals[len(below):])
     return LpSolution(OPTIMAL, tuple(float(v) for v in result.x), float(result.fun), tuple(float(v) for v in duals))
+
+
+@dataclass(frozen=True)
+class MilpSolution:
+    """Estado (optimal, time_limit, infeasible, unbounded o error), x (la mejor solución entera; vacía si no hay),
+    objetivo y la brecha relativa entre ese objetivo y la cota dual."""
+
+    status: str
+    x: tuple[float, ...]
+    objective: float
+    gap: float
+
+
+def solve_milp(c: Sequence[float], matrix: SparseMatrix, row_bounds: Bounds, col_bounds: Bounds,  # noqa: PLR0913, PLR0917
+               integrality: Sequence[int], backend: str = "highspy", *, gap: float = 1e-4, time_limit: float = math.inf,
+               start: Sequence[float] | None = None) -> MilpSolution:
+    """min cᵀx con las cotas de filas y columnas de solve_lp y las columnas con integrality = 1 enteras (0: continuas).
+    gap: brecha relativa de parada (10⁻⁴, la de Fairclough y Gilbert 2020); time_limit en segundos (con tope, el estado
+    es time_limit y x la mejor solución entera, si hay); start: una solución factible para arrancar en caliente
+    (Highs.setSolution; scipy.optimize.milp no la admite y la ignora)."""
+    require(backend)
+    if backend == "highspy":
+        return _highspy_milp(c, matrix, row_bounds, col_bounds, integrality, (gap, time_limit), start)
+    return _scipy_milp(c, matrix, row_bounds, col_bounds, integrality, gap, time_limit)
+
+
+def _highspy_milp(c: Sequence[float], matrix: SparseMatrix, row_bounds: Bounds, col_bounds: Bounds,  # noqa: PLR0913, PLR0917
+                  integrality: Sequence[int], limits: tuple[float, float], start: Sequence[float] | None) -> MilpSolution:
+    import highspy  # extra opcional: solo se importa al usarlo
+    import numpy as np
+
+    inf = highspy.kHighsInf
+    lp = highspy.HighsLp()
+    lp.num_row_, lp.num_col_ = matrix.shape
+    lp.col_cost_ = np.asarray(c, dtype=np.float64)
+    lp.col_lower_, lp.col_upper_ = (np.clip(np.asarray(b, dtype=np.float64), -inf, inf) for b in col_bounds)
+    lp.row_lower_, lp.row_upper_ = (np.clip(np.asarray(b, dtype=np.float64), -inf, inf) for b in row_bounds)
+    lp.a_matrix_.format_ = highspy.MatrixFormat.kColwise
+    lp.a_matrix_.num_row_, lp.a_matrix_.num_col_ = matrix.shape
+    lp.a_matrix_.start_, lp.a_matrix_.index_, lp.a_matrix_.value_ = _csc(matrix)
+    lp.integrality_ = [highspy.HighsVarType.kInteger if flag else highspy.HighsVarType.kContinuous for flag in integrality]
+    gap, time_limit = limits
+    h = highspy.Highs()  # type: ignore[no-untyped-call]
+    h.setOptionValue("output_flag", False)
+    h.setOptionValue("threads", 1)
+    h.setOptionValue("mip_rel_gap", gap)
+    if math.isfinite(time_limit):
+        h.setOptionValue("time_limit", float(time_limit))
+    h.passModel(lp)
+    if start is not None:
+        warm = highspy.HighsSolution()
+        warm.col_value = np.asarray(start, dtype=np.float64)
+        warm.value_valid = True
+        h.setSolution(warm)
+    h.run()
+    model = h.getModelStatus()
+    statuses = {highspy.HighsModelStatus.kOptimal: OPTIMAL, highspy.HighsModelStatus.kInfeasible: INFEASIBLE,
+                highspy.HighsModelStatus.kUnbounded: UNBOUNDED, highspy.HighsModelStatus.kUnboundedOrInfeasible: INFEASIBLE,
+                highspy.HighsModelStatus.kTimeLimit: TIME_LIMIT}
+    status = statuses.get(model, ERROR)
+    info = h.getInfo()
+    has_solution = status in {OPTIMAL, TIME_LIMIT} and info.primal_solution_status == FEASIBLE_SOLUTION
+    if not has_solution:
+        return MilpSolution(status, (), math.nan, math.nan)
+    return MilpSolution(status, tuple(h.getSolution().col_value), float(info.objective_function_value), float(info.mip_gap))
+
+
+def _scipy_milp(c: Sequence[float], matrix: SparseMatrix, row_bounds: Bounds, col_bounds: Bounds,  # noqa: PLR0913, PLR0917
+                integrality: Sequence[int], gap: float, time_limit: float) -> MilpSolution:
+    import numpy as np
+    from scipy.optimize import Bounds as ScipyBounds
+    from scipy.optimize import LinearConstraint, milp
+    from scipy.sparse import csr_matrix
+
+    a = csr_matrix((matrix.values, (matrix.rows, matrix.cols)), shape=matrix.shape)
+    options: dict[str, Any] = {"mip_rel_gap": gap}
+    if math.isfinite(time_limit):
+        options["time_limit"] = float(time_limit)
+    result = milp(np.asarray(c, dtype=np.float64), integrality=np.asarray(integrality, dtype=np.int64),
+                  bounds=ScipyBounds(*(np.asarray(b, dtype=np.float64) for b in col_bounds)),
+                  constraints=LinearConstraint(a, *(np.asarray(b, dtype=np.float64) for b in row_bounds)), options=options)
+    statuses = {0: OPTIMAL, 1: TIME_LIMIT, 2: INFEASIBLE, 3: UNBOUNDED}
+    status = statuses.get(int(result.status), ERROR)
+    if result.x is None:
+        return MilpSolution(status, (), math.nan, math.nan)
+    return MilpSolution(status, tuple(float(v) for v in result.x), float(result.fun), float(getattr(result, "mip_gap", 0.0) or 0.0))

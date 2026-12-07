@@ -38,6 +38,7 @@ from structurelab_rc.mechanics.stm import solver
 from structurelab_rc.mechanics.stm.domain import Domain
 from structurelab_rc.mechanics.stm.ground import GroundStructure, SparseMatrix
 from structurelab_rc.mechanics.stm.layout import TWO_AREAS, LayoutOptions, LayoutResult, optimize_layout
+from structurelab_rc.mechanics.stm.milp import MilpOptions, optimize_layout_milp
 from structurelab_rc.mechanics.stm.simplify import (
     Coordinates,
     MergeGroup,
@@ -60,7 +61,7 @@ PAIR = 2  # un grupo de más nudos puede partirse reduciendo r_M
 MERGE_TRIALS = 200  # tope de seguridad de LP de prueba de fusión por iteración (con aviso)
 STALL = 1e-6  # descenso relativo del objetivo por iteración por debajo del cual el lazo interno no progresa (D-189)
 STALL_STEPS = 3  # iteraciones seguidas sin progreso que terminan el lazo interno (D-189)
-START_LP, START_JOINT = "lp", "joint"
+START_LP, START_JOINT, START_MILP = "lp", "joint", "milp"
 ZONE_SIDE = math.cos(math.pi / 8)  # medio lado del octógono inscrito en la zona circular, en radios
 ZONE_DIAGONAL = math.cos(math.pi / 8) + math.sin(math.pi / 8)  # ±Δx ± Δy del octógono inscrito, en radios
 SLP_ITERATIONS = 200  # tope de iteraciones de la SLP en una zona
@@ -74,7 +75,8 @@ AXIS = (0, 1, 0, 1)  # el eje de cada coordenada local [x_A, y_A, x_B, y_B]
 class GeometryOptions:
     """spacing: la separación de la malla del LP (r_s, base de r_M, de ε y de la tolerancia de movimiento); merge_radius
     (r_M / spacing; HG15 usa ½ y ¼ en Michell); move_tolerance (movimiento máximo / spacing para terminar el lazo interno;
-    10⁻⁴ en HG15); gap (ε / spacing); extraction_tolerance (relativa); topes de los lazos; crossovers (el lazo externo de
+    10⁻⁴ en HG15); gap (ε / spacing); extraction_tolerance (relativa); topes de los lazos; milp (las opciones del MILP de
+    F4c con start = "milp", D-190); crossovers (el lazo externo de
     nudos de cruce de HG15, opcional: baja el volumen pero multiplica los nudos, D-189); movable (nudo de la ground
     structure → ejes en que puede moverse) y start ("lp" o "joint")."""
 
@@ -88,6 +90,7 @@ class GeometryOptions:
     crossovers: bool = False
     movable: Mapping[int, tuple[bool, ...]] = field(default_factory=dict)
     start: str = START_LP
+    milp: MilpOptions = field(default_factory=MilpOptions)
 
 
 @dataclass(frozen=True)
@@ -729,17 +732,21 @@ class _Procedure:
 def optimize_geometry(gs: GroundStructure, restraints: Mapping[int, tuple[bool, ...]], loads: Sequence[Sequence[float]],  # noqa: PLR0913, PLR0917
                       layout_options: LayoutOptions, options: GeometryOptions, domain: Domain | None = None) -> GeometryResult:
     """Optimización geométrica (HG15, sección 3.4) del layout del LP de la ground structure con las restricciones y las
-    cargas dadas: start = "lp" parte del LP sin longitud de nudo (como HG15) y "joint" del de F4a (layout_options con
-    joint_fraction > 0). El volumen de la optimización geométrica siempre va sin longitud de nudo (D-189). ValueError si
-    start no existe o si "joint" no trae joint_fraction > 0; SolverUnavailable si falta el extra opt."""
-    if options.start not in {START_LP, START_JOINT}:
-        raise ValueError(f"start desconocido: {options.start} (lp o joint)")
+    cargas dadas: start = "lp" parte del LP sin longitud de nudo (como HG15), "joint" del de F4a (layout_options con
+    joint_fraction > 0) y "milp" del layout sin cruces de bielas de F4c (options.milp, D-190). El volumen de la
+    optimización geométrica siempre va sin longitud de nudo (D-189). ValueError si start no existe o si "joint" no trae
+    joint_fraction > 0; SolverUnavailable si falta el extra opt."""
+    if options.start not in {START_LP, START_JOINT, START_MILP}:
+        raise ValueError(f"start desconocido: {options.start} (lp, joint o milp)")
     if options.start == START_JOINT and layout_options.joint_fraction <= 0:
         raise ValueError("start = 'joint' exige layout_options con joint_fraction > 0 (el layout de F4a)")
     solver.require("scipy")
     solver.require(layout_options.backend)
     start_options = layout_options if options.start == START_JOINT else replace(layout_options, joint_fraction=0.0)
-    start = optimize_layout(gs, restraints, loads, start_options)
+    if options.start == START_MILP:
+        start = optimize_layout_milp(gs, restraints, loads, start_options, options.milp).layout
+    else:
+        start = optimize_layout(gs, restraints, loads, start_options)
     if start.status != solver.OPTIMAL:
         raise ValueError(f"El LP de partida no es óptimo: {start.status}")
     extracted = extract(gs, restraints, loads, start, start_options, options.extraction_tolerance)

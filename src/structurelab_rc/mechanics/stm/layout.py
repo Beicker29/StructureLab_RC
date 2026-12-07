@@ -111,7 +111,8 @@ class LayoutResult:
     w_steel; None en single_area), sin la longitud de nudo; objective, el del LP (con l + s y w_steel). mixed: las barras
     que trabajan a tracción y a compresión. Métricas de construibilidad (D-188): joint_length (s, en las unidades de la
     entrada), active_bars (los miembros), active_nodes (los nudos que tocan algún miembro) y ties (los miembros que
-    trabajan a tracción: tie o mixed)."""
+    trabajan a tracción: tie o mixed). candidates: las barras del último LP (el conjunto activo final del member
+    adding; todas sin él), el conjunto candidato del MILP de F4c (D-190)."""
 
     status: str
     formulation: str
@@ -133,6 +134,7 @@ class LayoutResult:
     active_bars: int = 0
     active_nodes: int = 0
     ties: int = 0
+    candidates: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -206,7 +208,8 @@ def _lp_matrix(problem: _Problem, active: Any, combinations: int, options: Layou
                         tuple(np.concatenate(vals).tolist()), shape)
 
 
-def _solve(problem: _Problem, active: Any, loads: Any, options: LayoutOptions, crossover: bool) -> solver.LpSolution:
+def _solve(problem: _Problem, active: Any, loads: Any, options: LayoutOptions, crossover: bool,  # noqa: PLR0913, PLR0917
+           area_upper: Any = None) -> solver.LpSolution:
     """El LP sobre las barras activas en la formulación de las opciones; loads: K × dim·n. crossover=False: óptimo del
     punto interior (no necesariamente un vértice), para las iteraciones intermedias del member adding. El costo de cada
     área es l + s (D-188)."""
@@ -225,6 +228,8 @@ def _solve(problem: _Problem, active: Any, loads: Any, options: LayoutOptions, c
     upper = np.concatenate([rhs, np.zeros(inequalities)])
     col_lower = np.concatenate([np.zeros(blocks * s), np.full(combinations * s, -math.inf)])
     col_upper = np.full(blocks * s + combinations * s, math.inf)
+    if area_upper is not None:  # cotas de las áreas (blocks × s): el LP con las binarias del MILP fijadas (F4c, D-190)
+        col_upper[: blocks * s] = np.asarray(area_upper, dtype=np.float64).ravel()
     return solver.solve_lp(cost.tolist(), matrix, (lower.tolist(), upper.tolist()), (col_lower.tolist(), col_upper.tolist()),
                            backend=options.backend, crossover=crossover)
 
@@ -261,6 +266,22 @@ def _additions(violated: int, potential: int) -> int:
     return max(1, math.ceil(count))
 
 
+def _scaled(gs: GroundStructure, restraints: Mapping[int, tuple[bool, ...]], loads: Sequence[Sequence[float]],
+            options: LayoutOptions) -> tuple[_Problem, Any, Any]:
+    """El problema escalado (D-187: fuerzas entre máx|f|, longitudes entre la barra más larga, costos l + s, D-188), las
+    fuerzas en las unidades de la entrada y las escaladas (K × dim·n). Lo comparten el LP y el MILP (F4c, D-190)."""
+    import numpy as np
+
+    forces = np.asarray(loads, dtype=np.float64).reshape(len(loads), gs.dim * len(gs.nodes))
+    problem = _problem(gs, restraints)
+    joint = options.joint_fraction * characteristic_length(gs)
+    force_scale = float(np.abs(forces).max()) if forces.size and np.abs(forces).max() > 0 else 1.0
+    length_scale = float(problem.lengths.max()) if problem.lengths.size else 1.0
+    problem = replace(problem, lengths=problem.lengths / length_scale, costs=(problem.lengths + joint) / length_scale,
+                      force_scale=force_scale, length_scale=length_scale, joint_length=joint)
+    return problem, forces, forces / force_scale
+
+
 def optimize_layout(gs: GroundStructure, restraints: Mapping[int, tuple[bool, ...]], loads: Sequence[Sequence[float]],
                     options: LayoutOptions) -> LayoutResult:
     """El LP de volumen mínimo de dos áreas sobre la ground structure (sus barras son las potenciales), con las
@@ -280,15 +301,9 @@ def optimize_layout(gs: GroundStructure, restraints: Mapping[int, tuple[bool, ..
     solver.require(options.backend)
     import numpy as np
 
-    forces = np.asarray(loads, dtype=np.float64).reshape(len(loads), gs.dim * len(gs.nodes))
-    problem = _problem(gs, restraints)
-    joint = options.joint_fraction * characteristic_length(gs)
-    force_scale = float(np.abs(forces).max()) if forces.size and np.abs(forces).max() > 0 else 1.0
-    length_scale = float(problem.lengths.max()) if problem.lengths.size else 1.0
-    problem = replace(problem, lengths=problem.lengths / length_scale, costs=(problem.lengths + joint) / length_scale,
-                      force_scale=force_scale, length_scale=length_scale, joint_length=joint)
-    scaled = forces / force_scale
-    limit = math.inf if options.initial_length is None else options.initial_length / length_scale * (1 + TOLERANCE_FACTOR)
+    problem, forces, scaled = _scaled(gs, restraints, loads, options)
+    joint = problem.joint_length
+    limit = math.inf if options.initial_length is None else options.initial_length / problem.length_scale * (1 + TOLERANCE_FACTOR)
     active = np.flatnonzero(problem.lengths <= limit)
     iterations, warnings = 0, []
     vertex = active.size == problem.lengths.size  # sin member adding, un solo LP con crossover
@@ -419,4 +434,4 @@ def _result(gs: GroundStructure, problem: _Problem, state: tuple[Any, solver.LpS
         mixed=tuple(member.bar for member in members if member.kind == MIXED), warnings=warnings,
         joint_length=problem.joint_length,
         active_bars=len(members), active_nodes=len({node for member in members for node in member.nodes}),
-        ties=sum(member.kind in {TIE, MIXED} for member in members))
+        ties=sum(member.kind in {TIE, MIXED} for member in members), candidates=tuple(int(i) for i in active))

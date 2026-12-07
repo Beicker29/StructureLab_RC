@@ -1,8 +1,8 @@
 # Especificación del módulo de bielas y tirantes (STM)
 
 Estado: **aprobada por el usuario con ajustes** (2026-12-04, D-184). F1 cerrada (D-185); F2 cerrada (D-186); F3 cerrada
-(D-187); F4a cerrada (D-188); F4b cerrada (D-189),
-pendiente la aprobación del usuario para abrir la fase siguiente.
+(D-187); F4a cerrada (D-188); F4b cerrada (D-189); F4c
+cerrada (D-190), antes de F5 por decisión del usuario; sigue el plan aprobado del posproceso de cruces y F5a (D-191).
 
 Fuente de las ecuaciones y los casos: [NOTES.md](NOTES.md) (claves `[X20-k]`, `[X22-k]`, `[X24-k]`, `[LG23-k]`,
 `[HGS19-k]`, `[HG15-k]`, `[FG20-k]` y `[M-k]` para lo propio del módulo). Las normas: ACI CODE-318-25, capítulo 23, y
@@ -15,10 +15,15 @@ NSR-10, Apéndice C-A, leídas de los PDF de `references/` en la fase F5.
 - [x] F2: LP de volumen mínimo con una carga, dos áreas por barra y *member adding* (D-186, 2026-12-05).
 - [x] F3: varias combinaciones (LP conjunto; MOST para comparar; `single_area` solo para validar) (D-187, 2026-12-05).
 - [x] F4a: costo por nudo (longitudes de nudo de Parkes) (D-188, 2026-12-05).
-- [x] F4b: optimización geométrica (D-189, 2026-12-07; SLP con HiGHS; pendiente la aprobación del usuario para abrir la
-  fase siguiente).
-- [ ] F4c: sin cruces con MILP y restricciones perezosas (opcional).
-- [ ] F5: verificaciones ACI 318-25 cap. 23 y NSR-10 Apéndice C-A.
+- [x] F4b: optimización geométrica (D-189, 2026-12-07; SLP con HiGHS).
+- [x] F4c: layout sin cruces de bielas con MILP (D-190, 2026-12-07; restricciones de cruce por iteración, búsqueda
+  «auto»).
+- [ ] F5a: perfil normativo (φ, βs, βc, f'c, fy) → σc y σt del LP; área de los tirantes; rechazo de single_area; y el
+  posproceso de cruces de la GO (D-191, plan aprobado).
+- [ ] F5b: geometría de nudos y bielas (anchos con el espesor real, CCC/CCT/CTT, placas, apoyo en tramo con la reacción
+  total, anclaje) y el refuerzo distribuido mínimo (ACI 23.5; NSR C-A.3.3) que justifica βs = 0.75 (si no se cumple,
+  0.4 en ACI y 0.60λ en NSR).
+- [ ] F5c: combinaciones NSR-10/ACI desde cargas base, con generación incremental de combinaciones (riesgo 11).
 - [ ] F6: dibujo SVG y memoria.
 - [ ] F7: 3D y cabezales de pilotes.
 - [ ] F8: optimización de costo (dimensiones), con prioridad en cabezales.
@@ -240,14 +245,22 @@ aprobación del usuario.
   `movable`, menos nudos que el LP antes de los cruces.
 - **Cerrada (D-189):** `simplify.py` y `geometry.py`; `crossovers` opcional (False por omisión).
 
-### F4c: sin cruces con MILP (opcional)
+### F4c: sin cruces de bielas con MILP
 
-- [FG20-2 a FG20-8] con HiGHS: banderas de barra y de nudo, límite de nudos, restricciones de no cruce y de ángulo
-  mínimo como perezosas. Si highspy no admite agregarlas en un *callback*, se iteran (resolver, agregar las violadas,
-  volver a resolver), con el mismo óptimo.
-- **Aceptación:** FG-1 con 3 nudos (2.553, 2.158 y 2.000 d·Q/σ) y FG-2 con límite de nudos (Tabla 2 de FG20).
+- [FG20-2] y [FG20-5] ajustados a la norma (ACI 23.2.5–23.2.6; NSR C-A.2.4): binaria sobre el área de concreto y
+  x_c,i + x_c,j ≤ 1 para los pares que se cruzan (modo «struts»); el modo «all» de FG20 (todas las barras) solo para
+  validar. Las restricciones se agregan por iteración, porque highspy no admite filas perezosas desde Python. Big-M con
+  la triangulación, arranque en caliente, posproceso de respaldo y búsqueda «auto» (`thorough`, y si no termina,
+  `fast`).
+- Fuera: límite de nudos, ángulo mínimo y simetría de FG20.
+- **Aceptación** (corregida en D-190): el oráculo propio (bielas cruzadas, tirante que cruza una biela, sin cruces) y
+  las propiedades (sin cruces de bielas, equilibrio, V_MILP ≥ V_LP, V(struts) ≤ V(all)). FG-2 «sin cruces» como
+  medición manual: 40.599·Q·d con «exhaustive» (FG20: 40.61).
+- **Cerrada (D-190):** `milp.py`, `solve_milp` y `crossing_pairs`.
 
 ### F5: verificaciones ACI 318-25 cap. 23 y NSR-10 Apéndice C-A
+
+Dividida en F5a, F5b y F5c (decisión del usuario; ver el checklist). F5a tiene un plan aprobado (D-191).
 
 - En `codes/<perfil>/strut_and_tie.py`: resistencia efectiva de bielas y nudos (βs, βn y los demás factores del
   capítulo), φ, resistencia de los tirantes y su anclaje en la zona nodal extendida, con el numeral de cada función. Los

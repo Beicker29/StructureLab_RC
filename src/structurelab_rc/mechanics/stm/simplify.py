@@ -8,7 +8,7 @@ moverse en la optimización geométrica (fijos los cargados y los apoyados, salv
 """
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 
 from structurelab_rc.mechanics.stm.ground import GroundStructure
@@ -17,7 +17,6 @@ from structurelab_rc.mechanics.stm.layout import LayoutOptions, LayoutResult, op
 Coordinates = tuple[float, ...]
 MIN_THRESHOLD = 1e-9  # umbral de área mínimo de la extracción (fracción del máximo)
 CHAIN = 2  # barras de un nudo intermedio de una cadena colineal
-DISTINCT = 4  # nudos distintos de dos barras sin nudo común
 
 
 @dataclass(frozen=True)
@@ -246,36 +245,67 @@ def apply_merge(truss: Truss, group: MergeGroup) -> Truss:
     return merged.rebuild([k for k in range(len(nodes)) if k not in others], bars)
 
 
-def crossovers(truss: Truss, tol: float) -> tuple[Truss, int]:
-    """Nudos en los cruces propios entre barras (He y Gilbert 2015, sección 3.3.4): fuera de los extremos (parámetro en
-    (tol, 1 − tol) en las dos barras) y sin nudo común; cada barra cruzada se parte en sus cruces. Devuelve la armadura y
-    cuántos nudos se crearon (los cruces que coinciden comparten nudo)."""
+def crossing_pairs(nodes: Sequence[Coordinates], bars: Sequence[tuple[int, int]], subset: Iterable[int], tol: float,
+                   overlapping: bool = False) -> list[tuple[int, int]]:
+    """Los pares (i < j) de barras del subconjunto que se cruzan fuera de sus extremos: los segmentos se cortan con
+    parámetro en (tol, 1 − tol) en los dos y sin nudo común (He y Gilbert 2015, sección 3.3.4; Fairclough y Gilbert
+    2020, ec. 5). Con overlapping, también los pares colineales que se superponen en un tramo de largo relativo > tol
+    (con solapes, una barra larga puede superponerse a otra). Vectorizado con numpy; lo comparten el MILP de F4c y
+    crossovers (D-190)."""
+    import numpy as np
+
+    index = np.array(sorted(set(subset)), dtype=np.int64)
+    if index.size < CHAIN:
+        return []
+    pts = np.asarray(nodes, dtype=np.float64)[:, :2]
+    ends = np.asarray(bars, dtype=np.int64)[index]
+    p, r = pts[ends[:, 0]], pts[ends[:, 1]] - pts[ends[:, 0]]
+    length = np.hypot(r[:, 0], r[:, 1])
+    first, second = np.triu_indices(index.size, k=1)
+    shared = ((ends[first, 0] == ends[second, 0]) | (ends[first, 0] == ends[second, 1])
+              | (ends[first, 1] == ends[second, 0]) | (ends[first, 1] == ends[second, 1]))
+    ri, rj = r[first], r[second]
+    den = ri[:, 0] * rj[:, 1] - ri[:, 1] * rj[:, 0]
+    w = p[second] - p[first]
+    parallel = np.abs(den) <= tol * length[first] * length[second]
+    safe = np.where(parallel, 1.0, den)
+    t = (w[:, 0] * rj[:, 1] - w[:, 1] * rj[:, 0]) / safe
+    u = (w[:, 0] * ri[:, 1] - w[:, 1] * ri[:, 0]) / safe
+    proper = ~parallel & ~shared & (t > tol) & (t < 1 - tol) & (u > tol) & (u < 1 - tol)
+    if overlapping:
+        offset = np.abs(w[:, 0] * ri[:, 1] - w[:, 1] * ri[:, 0]) / length[first]  # distancia de la recta i al inicio de j
+        a = ((p[second] - p[first]) * ri).sum(axis=1) / length[first] ** 2
+        b = ((p[second] + rj - p[first]) * ri).sum(axis=1) / length[first] ** 2
+        overlap = np.minimum(np.maximum(a, b), 1.0) - np.maximum(np.minimum(a, b), 0.0)
+        proper |= parallel & (offset <= tol * length[first]) & (overlap > tol)
+    found = sorted((int(index[i]), int(index[j])) for i, j in zip(first[proper], second[proper], strict=True))
+    return [(min(i, j), max(i, j)) for i, j in found]
+
+
+def crossovers(truss: Truss, tol: float, subset: Iterable[int] | None = None) -> tuple[Truss, int]:
+    """Nudos en los cruces propios entre barras (He y Gilbert 2015, sección 3.3.4; detectados con crossing_pairs), solo
+    entre las barras de `subset` si se da (las bielas, D-190): cada barra cruzada se parte en sus cruces. Devuelve la
+    armadura y cuántos nudos se crearon (los cruces que coinciden comparten nudo)."""
     nodes = list(truss.nodes)
     cuts: dict[int, list[tuple[float, int]]] = {}
     created: list[int] = []
-    for i, (a, b) in enumerate(truss.bars):
+    chosen = range(len(truss.bars)) if subset is None else subset
+    for i, j in crossing_pairs(truss.nodes, truss.bars, chosen, tol):
+        (a, b), (c, d) = truss.bars[i], truss.bars[j]
         p, r = nodes[a], [nodes[b][0] - nodes[a][0], nodes[b][1] - nodes[a][1]]
-        for j in range(i + 1, len(truss.bars)):
-            c, d = truss.bars[j]
-            if len({a, b, c, d}) < DISTINCT:
-                continue
-            q, s = nodes[c], [nodes[d][0] - nodes[c][0], nodes[d][1] - nodes[c][1]]
-            den = _cross(r, s)
-            if abs(den) <= tol * math.hypot(*r) * math.hypot(*s):
-                continue
-            w = [q[0] - p[0], q[1] - p[1]]
-            t, u = _cross(w, s) / den, _cross(w, r) / den
-            if not (tol < t < 1 - tol and tol < u < 1 - tol):
-                continue
-            point = (p[0] + t * r[0], p[1] + t * r[1])
-            scale = tol * max(math.hypot(*r), math.hypot(*s))
-            node = next((k for k in created if math.dist(nodes[k], point) <= scale), None)
-            if node is None:
-                nodes.append(point)
-                node = len(nodes) - 1
-                created.append(node)
-            cuts.setdefault(i, []).append((t, node))
-            cuts.setdefault(j, []).append((u, node))
+        q, s = nodes[c], [nodes[d][0] - nodes[c][0], nodes[d][1] - nodes[c][1]]
+        den = _cross(r, s)
+        w = [q[0] - p[0], q[1] - p[1]]
+        t, u = _cross(w, s) / den, _cross(w, r) / den
+        point = (p[0] + t * r[0], p[1] + t * r[1])
+        scale = tol * max(math.hypot(*r), math.hypot(*s))
+        node = next((k for k in created if math.dist(nodes[k], point) <= scale), None)
+        if node is None:
+            nodes.append(point)
+            node = len(nodes) - 1
+            created.append(node)
+        cuts.setdefault(i, []).append((t, node))
+        cuts.setdefault(j, []).append((u, node))
     if not created:
         return truss, 0
     bars: list[tuple[int, int]] = []
@@ -287,3 +317,23 @@ def crossovers(truss: Truss, tol: float) -> tuple[Truss, int]:
     grown = Truss(tuple(nodes), truss.bars, (*truss.origin, *([None] * extra)), (*truss.restraints, *([(False,) * dim] * extra)),
                   tuple((*load, *([0.0] * (dim * extra))) for load in truss.loads), (*truss.axes, *([(True,) * dim] * extra)))
     return grown.rebuild(list(range(len(nodes))), bars), extra
+
+
+def struts_of(layout: LayoutResult) -> list[int]:
+    """Las barras que trabajan a compresión en alguna combinación (strut o mixed): las que la norma no deja cruzar fuera
+    de un nudo (D-190)."""
+    return [member.bar for member in layout.members if member.kind in {"strut", "mixed"}]
+
+
+def resolve_strut_crossings(truss: Truss, layout: LayoutResult, options: LayoutOptions, tol: float) -> tuple[Truss, LayoutResult, int, int]:
+    """Posproceso de cruces (decisión del usuario, D-190): un nudo en cada cruce entre bielas del layout (el LP de la
+    armadura) y el LP una sola vez sobre las barras partidas, sin longitud de nudo (el layout anterior sigue siendo
+    factible, así que el objetivo no sube). Devuelve la armadura, su LP, los nudos insertados y los cruces de bielas que
+    quedan sin nudo tras el LP (si una barra pasó de tirante a biela; no se itera)."""
+    crossed, created = crossovers(truss, tol, struts_of(layout))
+    if not created:
+        return truss, layout, 0, 0
+    result = optimize_layout(crossed.ground(), crossed.restraint_map(), crossed.loads,
+                             replace(options, initial_length=None, joint_fraction=0.0))
+    remaining = len(crossing_pairs(crossed.nodes, crossed.bars, struts_of(result), tol)) if result.status == "optimal" else 0
+    return crossed, result, created, remaining
