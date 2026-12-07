@@ -44,10 +44,12 @@ from structurelab_rc.mechanics.stm.simplify import (
     MergeGroup,
     Truss,
     apply_merge,
+    crossing_pairs,
     crossovers,
     extract,
     merge_collinear,
     merge_groups,
+    resolve_strut_crossings,
 )
 
 REL = 1e-6  # tolerancia relativa del objetivo: aceptar un paso, una fusión o un retiro de barras (D-187)
@@ -62,6 +64,7 @@ MERGE_TRIALS = 200  # tope de seguridad de LP de prueba de fusión por iteració
 STALL = 1e-6  # descenso relativo del objetivo por iteración por debajo del cual el lazo interno no progresa (D-189)
 STALL_STEPS = 3  # iteraciones seguidas sin progreso que terminan el lazo interno (D-189)
 START_LP, START_JOINT, START_MILP = "lp", "joint", "milp"
+STRUTS_ONLY, EVERY_CROSSING, NO_CROSSING = "struts", "all", "none"  # final_crossings (D-191)
 ZONE_SIDE = math.cos(math.pi / 8)  # medio lado del octógono inscrito en la zona circular, en radios
 ZONE_DIAGONAL = math.cos(math.pi / 8) + math.sin(math.pi / 8)  # ±Δx ± Δy del octógono inscrito, en radios
 SLP_ITERATIONS = 200  # tope de iteraciones de la SLP en una zona
@@ -77,7 +80,9 @@ class GeometryOptions:
     (r_M / spacing; HG15 usa ½ y ¼ en Michell); move_tolerance (movimiento máximo / spacing para terminar el lazo interno;
     10⁻⁴ en HG15); gap (ε / spacing); extraction_tolerance (relativa); topes de los lazos; milp (las opciones del MILP de
     F4c con start = "milp", D-190); crossovers (el lazo externo de
-    nudos de cruce de HG15, opcional: baja el volumen pero multiplica los nudos, D-189); movable (nudo de la ground
+    nudos de cruce de HG15, opcional: baja el volumen pero multiplica los nudos, D-189); final_crossings (posproceso:
+    "struts", nudos en los cruces entre bielas, que es lo que exigen ACI 23.2.6 y NSR C-A.2.4; "all", en todos; "none",
+    sin posproceso; D-191); movable (nudo de la ground
     structure → ejes en que puede moverse) y start ("lp" o "joint")."""
 
     spacing: float
@@ -88,6 +93,7 @@ class GeometryOptions:
     max_inner: int = 100
     max_outer: int = 10
     crossovers: bool = False
+    final_crossings: str = STRUTS_ONLY
     movable: Mapping[int, tuple[bool, ...]] = field(default_factory=dict)
     start: str = START_LP
     milp: MilpOptions = field(default_factory=MilpOptions)
@@ -98,7 +104,8 @@ class GeometryResult:
     """La armadura optimizada: su ground structure (nudos y barras finales), el LP en esa geometría (sin longitud de
     nudo), el LP de partida, el nudo original de cada nudo (None si se creó en un cruce), sus restricciones y cargas (para
     verificar el equilibrio), las iteraciones de los lazos, las fusiones, los nudos de cruce creados, los nudos activos al
-    terminar el primer lazo interno (antes de los cruces) y los avisos."""
+    terminar el primer lazo interno (antes de los cruces) y los avisos; y el posproceso de cruces (D-191): los cruces del
+    modelo antes de él (todos), los nudos insertados y los cruces que quedan sin nudo tras su LP."""
 
     status: str
     ground: GroundStructure
@@ -113,6 +120,9 @@ class GeometryResult:
     crossovers: int
     nodes_before_crossovers: int
     warnings: tuple[str, ...] = ()
+    crossings_found: int = 0
+    crossings_resolved: int = 0
+    crossings_remaining: int = 0
 
 
 # --- Derivadas por barra (HG15, ec. 4–7) ---
@@ -738,6 +748,8 @@ def optimize_geometry(gs: GroundStructure, restraints: Mapping[int, tuple[bool, 
     joint_fraction > 0; SolverUnavailable si falta el extra opt."""
     if options.start not in {START_LP, START_JOINT, START_MILP}:
         raise ValueError(f"start desconocido: {options.start} (lp, joint o milp)")
+    if options.final_crossings not in {STRUTS_ONLY, EVERY_CROSSING, NO_CROSSING}:
+        raise ValueError(f"final_crossings desconocido: {options.final_crossings} (struts, all o none)")
     if options.start == START_JOINT and layout_options.joint_fraction <= 0:
         raise ValueError("start = 'joint' exige layout_options con joint_fraction > 0 (el layout de F4a)")
     solver.require("scipy")
@@ -756,6 +768,32 @@ def optimize_geometry(gs: GroundStructure, restraints: Mapping[int, tuple[bool, 
     state = _State(truss, procedure.lp(truss), warnings=list(extracted.warnings))
     state.budget = MERGE_BUDGET * state.layout.objective
     inner, outer = procedure.run(state)
+    found, resolved, remaining = _final_crossings(state, layout_options, options.final_crossings)
     final = state.truss
     return GeometryResult(state.layout.status, final.ground(), state.layout, start, final.origin, final.restraint_map(), final.loads,
-                          inner, outer, state.merges, state.crossovers, state.nodes_before_crossovers, tuple(state.warnings))
+                          inner, outer, state.merges, state.crossovers, state.nodes_before_crossovers, tuple(state.warnings),
+                          found, resolved, remaining)
+
+
+def _final_crossings(state: _State, layout_options: LayoutOptions, mode: str) -> tuple[int, int, int]:
+    """Posproceso de cruces (decisión del usuario, D-191): con "struts", nudos en los cruces entre bielas (las barras a
+    compresión en alguna combinación) y el LP una vez; con "all", en todos los cruces. Devuelve los cruces del modelo
+    antes del posproceso (todos), los nudos insertados y los cruces que quedan sin nudo; avisa si el objetivo sube o si
+    quedan cruces."""
+    truss = state.truss
+    found = len(crossing_pairs(truss.nodes, truss.bars, [member.bar for member in state.layout.members], CROSSING))
+    if mode == NO_CROSSING or not found:
+        return found, 0, 0
+    crossed, layout, inserted, remaining = resolve_strut_crossings(truss, state.layout, layout_options, CROSSING,
+                                                                  every=mode == EVERY_CROSSING)
+    if not inserted:
+        return found, 0, 0
+    if layout.status != solver.OPTIMAL:
+        state.warnings.append(f"El LP del posproceso de cruces no es óptimo ({layout.status}): se conserva el modelo sin él")
+        return found, 0, 0
+    if layout.objective > state.layout.objective * (1 + REL):
+        state.warnings.append("El objetivo subió en el posproceso de cruces")
+    if remaining:
+        state.warnings.append(f"Tras el LP del posproceso quedan {remaining} cruces sin nudo")
+    state.truss, state.layout = crossed, layout
+    return found, inserted, remaining

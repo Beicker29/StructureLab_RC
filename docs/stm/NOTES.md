@@ -671,7 +671,9 @@ económicos. Fluencia del acero 580 MPa en todo el artículo.
   (a⁺ de tracción y a⁻ de compresión) para que el peso aplique solo al acero.
 - [M-3] Tensiones del LP (decisión del usuario): σt = φ·fy y σc = φ·0.85·βs·f'c, con βs = 0.75 por omisión (supone el
   refuerzo distribuido de ACI 23.5) y φ = 0.75; todo parametrizable. La verificación de F5 sigue siendo obligatoria.
-  **[VERIFICAR] en F5** contra el PDF de cada perfil.
+  **Verificado en F5a (D-191)** contra el PDF de cada perfil: ACI Tabla 21.2.1(g), ec. 23.4.3 (con βc = 1 en el LP) y
+  Tabla 23.4.3(a)(d); NSR C.9.3.2.6, ec. (C-A-3) y C-A.3.2.2(a). fy ≤ 550 MPa (ACI Tabla 20.2.2.4(a); NSR C.9.4). La
+  tabla completa de numerales está en D-191.
 - MOST con GS (comparación, X22): para cada vector base Bi, un LP de una carga; el modelo compuesto comparte los nudos
   de carga y apoyo. La superposición de soluciones de vectores base es una cota superior del LP conjunto [M-1].
 

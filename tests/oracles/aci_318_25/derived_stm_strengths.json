@@ -1,0 +1,197 @@
+{
+  "description": "φ, βs, βc, fce, σc y σt del LP y área de los tirantes, de las tablas del PDF de la norma (D-191).",
+  "tolerance_rel": 1e-12,
+  "phi": 0.75,
+  "fy_max": 550.0,
+  "beta_s": [
+    {
+      "category": "tension_zone",
+      "lam": 1.0,
+      "beta_s": 0.4
+    },
+    {
+      "category": "beam_column_joint",
+      "lam": 1.0,
+      "beta_s": 0.75
+    },
+    {
+      "category": "boundary",
+      "lam": 1.0,
+      "beta_s": 1.0
+    },
+    {
+      "category": "distributed_reinforcement",
+      "lam": 1.0,
+      "beta_s": 0.75
+    },
+    {
+      "category": "diagonal_tension_checked",
+      "lam": 1.0,
+      "beta_s": 0.75
+    },
+    {
+      "category": "other",
+      "lam": 1.0,
+      "beta_s": 0.4
+    }
+  ],
+  "beta_c": [
+    {
+      "a1": null,
+      "a2": null,
+      "beta_c": 1.0
+    },
+    {
+      "a1": 1.0,
+      "a2": 1.0,
+      "beta_c": 1.0
+    },
+    {
+      "a1": 1.0,
+      "a2": 3.0,
+      "beta_c": 1.7320508075688772
+    },
+    {
+      "a1": 1.0,
+      "a2": 9.0,
+      "beta_c": 2.0
+    }
+  ],
+  "stresses": [
+    {
+      "fc": 21.0,
+      "fy": 420.0,
+      "category": "distributed_reinforcement",
+      "beta_c": 1.0,
+      "fce": 13.3875,
+      "sigma_c": 10.040624999999999,
+      "sigma_t": 315.0
+    },
+    {
+      "fc": 21.0,
+      "fy": 420.0,
+      "category": "distributed_reinforcement",
+      "beta_c": 2.0,
+      "fce": 26.775,
+      "sigma_c": 20.081249999999997,
+      "sigma_t": 315.0
+    },
+    {
+      "fc": 21.0,
+      "fy": 690.0,
+      "category": "distributed_reinforcement",
+      "beta_c": 1.0,
+      "fce": 13.3875,
+      "sigma_c": 10.040624999999999,
+      "sigma_t": 412.5
+    },
+    {
+      "fc": 21.0,
+      "fy": 690.0,
+      "category": "distributed_reinforcement",
+      "beta_c": 2.0,
+      "fce": 26.775,
+      "sigma_c": 20.081249999999997,
+      "sigma_t": 412.5
+    },
+    {
+      "fc": 28.0,
+      "fy": 420.0,
+      "category": "distributed_reinforcement",
+      "beta_c": 1.0,
+      "fce": 17.849999999999998,
+      "sigma_c": 13.3875,
+      "sigma_t": 315.0
+    },
+    {
+      "fc": 28.0,
+      "fy": 420.0,
+      "category": "distributed_reinforcement",
+      "beta_c": 2.0,
+      "fce": 35.699999999999996,
+      "sigma_c": 26.775,
+      "sigma_t": 315.0
+    },
+    {
+      "fc": 28.0,
+      "fy": 690.0,
+      "category": "distributed_reinforcement",
+      "beta_c": 1.0,
+      "fce": 17.849999999999998,
+      "sigma_c": 13.3875,
+      "sigma_t": 412.5
+    },
+    {
+      "fc": 28.0,
+      "fy": 690.0,
+      "category": "distributed_reinforcement",
+      "beta_c": 2.0,
+      "fce": 35.699999999999996,
+      "sigma_c": 26.775,
+      "sigma_t": 412.5
+    },
+    {
+      "fc": 35.0,
+      "fy": 420.0,
+      "category": "distributed_reinforcement",
+      "beta_c": 1.0,
+      "fce": 22.3125,
+      "sigma_c": 16.734375,
+      "sigma_t": 315.0
+    },
+    {
+      "fc": 35.0,
+      "fy": 420.0,
+      "category": "distributed_reinforcement",
+      "beta_c": 2.0,
+      "fce": 44.625,
+      "sigma_c": 33.46875,
+      "sigma_t": 315.0
+    },
+    {
+      "fc": 35.0,
+      "fy": 690.0,
+      "category": "distributed_reinforcement",
+      "beta_c": 1.0,
+      "fce": 22.3125,
+      "sigma_c": 16.734375,
+      "sigma_t": 412.5
+    },
+    {
+      "fc": 35.0,
+      "fy": 690.0,
+      "category": "distributed_reinforcement",
+      "beta_c": 2.0,
+      "fce": 44.625,
+      "sigma_c": 33.46875,
+      "sigma_t": 412.5
+    }
+  ],
+  "default_category": "distributed_reinforcement",
+  "ties": [
+    {
+      "force": 500000.0,
+      "fy": 420.0,
+      "area": 1587.3015873015872,
+      "nominal_1000": 420000.0
+    },
+    {
+      "force": 500000.0,
+      "fy": 690.0,
+      "area": 1212.121212121212,
+      "nominal_1000": 550000.0
+    },
+    {
+      "force": 1200000.0,
+      "fy": 420.0,
+      "area": 3809.5238095238096,
+      "nominal_1000": 420000.0
+    },
+    {
+      "force": 1200000.0,
+      "fy": 690.0,
+      "area": 2909.090909090909,
+      "nominal_1000": 550000.0
+    }
+  ]
+}

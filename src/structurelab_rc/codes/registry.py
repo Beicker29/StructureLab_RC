@@ -15,6 +15,7 @@ from structurelab_rc.codes.aci_318_25 import retaining_wall as aci_retaining_wal
 from structurelab_rc.codes.aci_318_25 import seismic as aci_seismic
 from structurelab_rc.codes.aci_318_25 import shear as aci_shear
 from structurelab_rc.codes.aci_318_25 import strength_assumptions as aci_strength_assumptions
+from structurelab_rc.codes.aci_318_25 import strut_and_tie as aci_strut_and_tie
 from structurelab_rc.codes.aci_318_25 import torsion as aci_torsion
 from structurelab_rc.codes.nsr_10 import bearing as nsr_bearing
 from structurelab_rc.codes.nsr_10 import deep_beam as nsr_deep_beam
@@ -28,6 +29,7 @@ from structurelab_rc.codes.nsr_10 import retaining_wall as nsr_retaining_wall
 from structurelab_rc.codes.nsr_10 import seismic as nsr_seismic
 from structurelab_rc.codes.nsr_10 import shear as nsr_shear
 from structurelab_rc.codes.nsr_10 import strength_assumptions as nsr_strength_assumptions
+from structurelab_rc.codes.nsr_10 import strut_and_tie as nsr_strut_and_tie
 from structurelab_rc.codes.nsr_10 import torsion as nsr_torsion
 
 
@@ -322,6 +324,24 @@ class RetainingWall(Protocol):
     def stem_front_max_spacing(self, h: float) -> float: ...
 
 
+class StrutAndTie(Protocol):
+    def clauses(self) -> dict[str, str]: ...
+
+    def strength_reduction(self) -> float: ...
+
+    def default_strut_category(self) -> str: ...
+
+    def strut_coefficient(self, category: str, lam: float) -> float | None: ...
+
+    def confinement_factor(self, a1: float | None, a2: float | None) -> float: ...
+
+    def strut_effective_strength(self, fc: float, beta_s: float, beta_c: float) -> float: ...
+
+    def tie_yield_limit(self) -> float: ...
+
+    def tie_nominal_strength(self, ats: float, fy: float) -> float: ...
+
+
 @dataclass(frozen=True)
 class Profile:
     id: str
@@ -338,12 +358,14 @@ class Profile:
     detailing: Detailing
     pile_cap: PileCap
     retaining_wall: RetainingWall
+    strut_and_tie: StrutAndTie
 
 
 PROFILES = {
     "aci-318-25": Profile("aci-318-25", aci_strength_assumptions, aci_flexure, aci_shear, aci_torsion, aci_seismic, aci_footing,
                           aci_development, aci_bearing, aci_plain, aci_deep_beam, aci_detailing, aci_pile_cap,
-                          aci_retaining_wall),
+                          aci_retaining_wall, aci_strut_and_tie),
     "nsr-10": Profile("nsr-10", nsr_strength_assumptions, nsr_flexure, nsr_shear, nsr_torsion, nsr_seismic, nsr_footing,
-                      nsr_development, nsr_bearing, nsr_plain, nsr_deep_beam, nsr_detailing, nsr_pile_cap, nsr_retaining_wall),
+                      nsr_development, nsr_bearing, nsr_plain, nsr_deep_beam, nsr_detailing, nsr_pile_cap, nsr_retaining_wall,
+                      nsr_strut_and_tie),
 }

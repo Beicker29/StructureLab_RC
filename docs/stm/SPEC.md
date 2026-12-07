@@ -2,7 +2,7 @@
 
 Estado: **aprobada por el usuario con ajustes** (2026-12-04, D-184). F1 cerrada (D-185); F2 cerrada (D-186); F3 cerrada
 (D-187); F4a cerrada (D-188); F4b cerrada (D-189); F4c
-cerrada (D-190), antes de F5 por decisión del usuario; sigue el plan aprobado del posproceso de cruces y F5a (D-191).
+cerrada (D-190), antes de F5 por decisión del usuario; F5a y el posproceso de cruces cerrados (D-191).
 
 Fuente de las ecuaciones y los casos: [NOTES.md](NOTES.md) (claves `[X20-k]`, `[X22-k]`, `[X24-k]`, `[LG23-k]`,
 `[HGS19-k]`, `[HG15-k]`, `[FG20-k]` y `[M-k]` para lo propio del módulo). Las normas: ACI CODE-318-25, capítulo 23, y
@@ -18,8 +18,8 @@ NSR-10, Apéndice C-A, leídas de los PDF de `references/` en la fase F5.
 - [x] F4b: optimización geométrica (D-189, 2026-12-07; SLP con HiGHS).
 - [x] F4c: layout sin cruces de bielas con MILP (D-190, 2026-12-07; restricciones de cruce por iteración, búsqueda
   «auto»).
-- [ ] F5a: perfil normativo (φ, βs, βc, f'c, fy) → σc y σt del LP; área de los tirantes; rechazo de single_area; y el
-  posproceso de cruces de la GO (D-191, plan aprobado).
+- [x] F5a: perfil normativo (φ, βs, βc, f'c, fy) → σc y σt del LP; área de los tirantes; rechazo de single_area; y el
+  posproceso de cruces de la GO (D-191, 2026-12-07).
 - [ ] F5b: geometría de nudos y bielas (anchos con el espesor real, CCC/CCT/CTT, placas, apoyo en tramo con la reacción
   total, anclaje) y el refuerzo distribuido mínimo (ACI 23.5; NSR C-A.3.3) que justifica βs = 0.75 (si no se cumple,
   0.4 en ACI y 0.60λ en NSR).
@@ -260,7 +260,16 @@ aprobación del usuario.
 
 ### F5: verificaciones ACI 318-25 cap. 23 y NSR-10 Apéndice C-A
 
-Dividida en F5a, F5b y F5c (decisión del usuario; ver el checklist). F5a tiene un plan aprobado (D-191).
+Dividida en F5a, F5b y F5c (decisión del usuario; ver el checklist). F5a cerrada (D-191): `codes/<perfil>/strut_and_tie.py`
+(φ, βs, βc, fce, tirante) y `domain/strut_and_tie/` (`lp_stresses` y `tie_requirements`).
+
+**Flujo de diseño por omisión (decisión del usuario, D-191, para el engine de F6):**
+
+1. LP del perfil: σt y σc de `lp_stresses` (F5a);
+2. MILP sin cruces de bielas, `search = "auto"` (F4c, D-190);
+3. GO con `start = "milp"` (F4b, D-189);
+4. posproceso de cruces `final_crossings = "struts"` (D-191);
+5. verificaciones de F5 sobre el resultado (`tie_requirements` y, en F5b, bielas, nudos y refuerzo distribuido).
 
 - En `codes/<perfil>/strut_and_tie.py`: resistencia efectiva de bielas y nudos (βs, βn y los demás factores del
   capítulo), φ, resistencia de los tirantes y su anclaje en la zona nodal extendida, con el numeral de cada función. Los

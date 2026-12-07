@@ -20,8 +20,8 @@ situaciones.
 **Prioridad actual (decisión del usuario, 2026-12-04): módulo de bielas y tirantes (STM), fases F1–F3 en 2D** (D-184;
 plan, fases y criterios en [docs/stm/SPEC.md](stm/SPEC.md)). Cerradas F1, dominio y ground structure (D-185); F2, LP
 de volumen mínimo con dos áreas por barra y *member adding* (D-186); F3, varias combinaciones (D-187); F4a, costo por
-nudo (D-188); F4b, optimización geométrica (D-189); y F4c, layout sin cruces de bielas con MILP (D-190). Sigue F5,
-dividida en F5a, F5b y F5c. F7 (3D y cabezales) se alinea con el módulo de cabezales y F8 (optimización de costo) prioriza los cabezales.
+nudo (D-188); F4b, optimización geométrica (D-189); F4c, layout sin cruces de bielas con MILP (D-190); y F5a, tensiones normativas del LP y área de los tirantes, con el
+posproceso de cruces (D-191). Siguen F5b y F5c. F7 (3D y cabezales) se alinea con el módulo de cabezales y F8 (optimización de costo) prioriza los cabezales.
 
 Después, el usuario elige entre:
 

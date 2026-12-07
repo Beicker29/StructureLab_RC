@@ -24,7 +24,7 @@ from structurelab_rc.mechanics.stm.geometry import GeometryOptions, GeometryResu
 from structurelab_rc.mechanics.stm.ground import GroundStructure, equilibrium_matrix, ground_structure
 from structurelab_rc.mechanics.stm.layout import LayoutOptions, optimize_layout
 from structurelab_rc.mechanics.stm.loads import combine, nodal_forces
-from structurelab_rc.mechanics.stm.simplify import Truss, crossovers, merge_collinear, merge_groups
+from structurelab_rc.mechanics.stm.simplify import Truss, crossing_pairs, crossovers, merge_collinear, merge_groups
 
 ORACLE = json.loads((Path(__file__).parent / "oracles" / "mechanics" / "stm_geometry.json").read_text(encoding="utf-8"))
 REL = 1e-6  # tolerancia relativa de las comparaciones de volumen (D-187)
@@ -389,6 +389,46 @@ def test_a_non_convex_domain_keeps_every_bar_inside() -> None:
     loads = [nodal_forces(len(gs.nodes), 2, {_node(gs, (4.0, 0.5)): (0.0, -1.0)})]
     result = optimize_geometry(gs, restraints, loads, LayoutOptions(1.0, 1.0), GeometryOptions(spacing=0.5), domain)
     _check_properties(result, (gs, restraints, loads), domain, {})
+
+
+# --- Posproceso de cruces (D-191) ---
+
+
+def _strut_crossings(result: GeometryResult) -> list[tuple[int, int]]:
+    struts = [member.bar for member in result.layout.members if member.kind in {"strut", "mixed"}]
+    return crossing_pairs(result.ground.nodes, result.ground.bars, struts, 1e-9)
+
+
+def test_the_final_layout_has_no_strut_crossings(hgs1: dict[str, Any]) -> None:
+    """Con final_crossings = "struts" (por omisión): nudos en los cruces de bielas que dejó la GO y el LP una vez; el
+    resultado no tiene cruces biela–biela sin nudo (ACI 23.2.6; NSR C-A.2.4) y reporta los conteos."""
+    result = hgs1["result"]
+    assert GeometryOptions(spacing=1.0).final_crossings == "struts"
+    assert _strut_crossings(result) == []
+    assert result.crossings_remaining == 0
+    assert result.crossings_found >= result.crossings_resolved >= 0
+
+
+def test_final_crossings_options() -> None:
+    """"none" no toca el resultado de la GO; "struts" no sube el objetivo (el layout anterior sigue siendo factible);
+    "all" deja el modelo sin ningún cruce sin nudo (Hemp grueso, 10 × 5)."""
+    problem, domain, movable, spacing = _hemp(divisions=10)
+    gs, restraints, loads = problem
+    options = LayoutOptions(1.0, 1.0, formulation="single_area")
+
+    def run(mode: str) -> GeometryResult:
+        return optimize_geometry(gs, restraints, loads, options, GeometryOptions(spacing=spacing, movable=movable, final_crossings=mode),
+                                 domain)
+
+    none, struts, every = run("none"), run("struts"), run("all")
+    assert none.crossings_resolved == 0 and none.crossings_remaining == 0
+    assert struts.layout.objective <= none.layout.objective * (1 + REL)
+    assert _strut_crossings(struts) == []
+    assert crossing_pairs(every.ground.nodes, every.ground.bars, [m.bar for m in every.layout.members], 1e-9) == []
+    assert every.crossings_resolved >= struts.crossings_resolved
+    assert max(_residuals(every)) < 1e-6
+    with pytest.raises(ValueError, match="final_crossings"):
+        run("otro")
 
 
 # --- Topología (simplify.py) ---

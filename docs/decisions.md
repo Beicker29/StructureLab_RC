@@ -5329,6 +5329,91 @@
   - las búsquedas reducidas son heurísticas (0.77 % medido con «fast» en X22-1 de 400 mm);
   - el límite de nudos, el ángulo mínimo y la simetría de FG20 quedan fuera de F4c.
 
+### D-191: STM, posproceso de cruces y fase F5a: tensiones normativas del LP y área de los tirantes
+
+- **Fecha:** 2026-12-07
+- **Alcance:**
+  - `mechanics/stm/geometry.py` (`final_crossings`) y `simplify.py` (`resolve_strut_crossings` con `every`);
+  - `codes/aci_318_25/strut_and_tie.py` y `codes/nsr_10/strut_and_tie.py` (nuevos) y `codes/registry.py`;
+  - `domain/strut_and_tie/` (nuevo).
+  - Plan aprobado por el usuario y guardado para después de F4c.
+- **Lectura de la norma:**
+  - ACI CODE-318-25: el capítulo 23, la Tabla 21.2.1 y la Tabla 20.2.2.4(a), con capa de texto;
+  - NSR-10 Título C: el Apéndice C-A (C-463 a C-473), C.9.3.2.6 (C-139) y C.9.4 (C-141). El PDF está escaneado y se
+    leyó como imagen, página por página.
+
+  | Concepto | ACI 318-25 | NSR-10 |
+  | --- | --- | --- |
+  | Cruces | 23.2.5: los tirantes pueden cruzar bielas y otros tirantes; 23.2.6: las bielas se cortan o superponen solo en nudos | C-A.2.4: igual |
+  | Resistencia de diseño | 23.3.1: φFns ≥ Fus, φFnt ≥ Fut, φFnn ≥ Fun | C-A.2.6, ec. (C-A-1): φFn ≥ Fu |
+  | φ | Tabla 21.2.1(g): 0.75 | C.9.3.2.6: 0.75 |
+  | fce de la biela | ec. 23.4.3: 0.85·βc·βs·f'c | ec. (C-A-3): 0.85·βs·f'c (sin βc) |
+  | βs | Tabla 23.4.3(a): (a) zona a tracción 0.4; (b) nudo viga-columna 0.75; (c) de borde 1.0; (d) interior con refuerzo de la Tabla 23.5.1 0.75; (e) interior que cumple 23.4.4 0.75; (f) los demás 0.4 | C-A.3.2.1 uniforme 1.0; C-A.3.2.2(a) botella con refuerzo de C-A.3.3 0.75; (b) sin él 0.60λ; C-A.3.2.3 a tracción 0.40; C-A.3.2.4 los demás 0.60λ |
+  | βc | Tabla 23.4.3(b): mín(√(A2/A1), 2.0) con superficie de apoyo; si no, 1.0 | no existe |
+  | Tirante | ec. 23.7.2: Fnt = Ats·fy (Atp = 0) | ec. (C-A-6): Fnt = Ats·fy (Atp = 0) |
+  | fy máximo | Tabla 20.2.2.4(a): tirantes longitudinales 550 MPa | C.9.4: 550 MPa |
+
+- **Posproceso de cruces de la GO** (`GeometryOptions.final_crossings`):
+  - `"struts"` (por omisión): nudos solo en los cruces entre bielas (barras a compresión en alguna combinación), que es
+    lo que exigen las dos normas;
+  - `"all"`: en todos los cruces;
+  - `"none"`: sin posproceso.
+  - Se insertan los nudos y se resuelve el LP una sola vez sobre las barras partidas (`resolve_strut_crossings`, el
+    mismo del respaldo del MILP de D-190). El objetivo no sube, porque el layout anterior sigue siendo factible.
+  - `GeometryResult` reporta los cruces antes del posproceso (`crossings_found`, todos), los nudos insertados
+    (`crossings_resolved`) y los cruces que quedan sin nudo tras el LP (`crossings_remaining`).
+  - Mediciones con la GO de HG15 (`start = "lp"`, sin `crossovers`, single_area):
+
+    | Caso | Cruces | De bielas (nudos insertados) | Restantes | Nudos (antes → después) | V/PL |
+    | --- | --- | --- | --- | --- | --- |
+    | Hemp | 149 | 22 | 0 | 74 → 96 | 4.33627 (sin cambio) |
+    | Michell | 0 | 0 | 0 | 13 → 13 | 2.57402 |
+    | Chan (dos casos de carga) | 62 | 62 | 0 | 91 → 153 | 5.23665 (sin cambio) |
+
+    - En Chan todos los cruces son de bielas, porque las barras que cambian de signo son mixed. El volumen no cambia: el
+      LP de las barras partidas reparte las mismas fuerzas.
+    - Con `start = "milp"`, el flujo por omisión, la GO parte sin cruces de bielas y el posproceso solo cubre los que
+      ella cree.
+- **Flujo de diseño por omisión** (decisión del usuario, para el engine de F6): el MILP con `search = "auto"` (F4c), la GO
+  con `start = "milp"` (F4b) y el posproceso de cruces `"struts"`. Queda en la SPEC.
+- **F5a, perfil normativo:**
+  - `codes/<perfil>/strut_and_tie.py`, con los mismos nombres públicos en los dos perfiles (prueba de conformidad):
+    `clauses`, `strength_reduction`, `default_strut_category`, `strut_coefficient(category, lam)`,
+    `confinement_factor(a1, a2)`, `strut_effective_strength(fc, beta_s, beta_c)`, `tie_yield_limit` y
+    `tie_nominal_strength(ats, fy)`.
+  - Las categorías de biela usan el vocabulario de cada perfil; una categoría del otro perfil da `BLOCKED`.
+    - ACI: `tension_zone`, `beam_column_joint`, `boundary`, `distributed_reinforcement`, `diagonal_tension_checked` y
+      `other`.
+    - NSR: `uniform`, `bottle_reinforced`, `bottle_unreinforced`, `tension` y `other`.
+  - NSR-10 no tiene βc: `confinement_factor` devuelve 1.0, sin usar la tabla de ACI (sin respaldo cruzado).
+- **`domain/strut_and_tie/lp_stresses`:**
+  - σt = φ·mín(fy, 550) y σc = φ·fce, con la categoría por omisión del perfil: ACI `distributed_reinforcement` y NSR
+    `bottle_reinforced`, con βs = 0.75 ([M-3]);
+  - βc = 1.0 en el LP: los nudos de apoyo no se conocen antes del layout, así que es conservador; βc > 1 entra en F5b;
+  - fy limitado a 550 MPa en los dos perfiles;
+  - devuelve φ, βs, βc, fce, el fy de diseño y los numerales, para la memoria;
+  - con concreto liviano (λ sin definir, D-028) devuelve `INCOMPLETE`, y con una categoría inexistente, `BLOCKED`.
+- **`tie_requirements`:** por miembro a tracción (tie o mixed), Fut = la mayor tracción, la combinación que manda y
+  Ats,req = Fut/(φ·fy). Coincide con el área de acero del LP resuelto con esas tensiones; la prueba lo verifica en
+  X22-1. Devuelve el Check «Tirantes».
+  - **Rechazo de single_area:** `BLOCKED` («single_area solo valida contra lo publicado», D-187), sin calcular áreas.
+- **Ajuste del usuario para F5b:** verificar el refuerzo distribuido mínimo (ACI 23.5; NSR C-A.3.3) que justifica
+  βs = 0.75 en el LP. Si no se cumple, βs = 0.4 (ACI) o 0.60λ (NSR).
+- **Oráculo:** `tests/oracles/derive_stm_strengths.py` → `tests/oracles/aci_318_25/derived_stm_strengths.json` y
+  `tests/oracles/nsr_10/derived_stm_strengths.json`:
+  - las tablas transcritas del PDF (βs con λ = 1 y, en NSR, λ = 0.75);
+  - βc con A2/A1 = 1, 3 y 9;
+  - fce, σc y σt con f'c = 21, 28 y 35 MPa y fy = 420 y 690 (690 se limita a 550);
+  - Ats de dos fuerzas.
+  - No se usó un ejemplo publicado (MNL-17 o Wight): los dos están en ACI 318-19, sin βc, y no hacía falta para F5a.
+- **Riesgos:**
+  - el LP usa una sola σc: una biela de borde queda conservadora y una de tracción (βs = 0.4) dará FAIL en F5b;
+  - quedan fuera de F5a el preesfuerzo (Atp = 0) y los requisitos sísmicos de ACI 23.11.
+- **Pruebas:**
+  - `tests/test_stm_strengths.py` (12, en los dos perfiles);
+  - dos nuevas del posproceso en `tests/test_stm_geometry.py`;
+  - la de conformidad cubre los nombres públicos.
+
 ## Consultas abiertas
 
 ### C-017: presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163)

@@ -325,15 +325,19 @@ def struts_of(layout: LayoutResult) -> list[int]:
     return [member.bar for member in layout.members if member.kind in {"strut", "mixed"}]
 
 
-def resolve_strut_crossings(truss: Truss, layout: LayoutResult, options: LayoutOptions, tol: float) -> tuple[Truss, LayoutResult, int, int]:
-    """Posproceso de cruces (decisión del usuario, D-190): un nudo en cada cruce entre bielas del layout (el LP de la
-    armadura) y el LP una sola vez sobre las barras partidas, sin longitud de nudo (el layout anterior sigue siendo
-    factible, así que el objetivo no sube). Devuelve la armadura, su LP, los nudos insertados y los cruces de bielas que
-    quedan sin nudo tras el LP (si una barra pasó de tirante a biela; no se itera)."""
-    crossed, created = crossovers(truss, tol, struts_of(layout))
+def resolve_strut_crossings(truss: Truss, layout: LayoutResult, options: LayoutOptions, tol: float,  # noqa: PLR0913
+                            every: bool = False) -> tuple[Truss, LayoutResult, int, int]:
+    """Posproceso de cruces (decisiones del usuario, D-190 y D-191): un nudo en cada cruce entre bielas del layout (el LP
+    de la armadura), o en todos los cruces con every, y el LP una sola vez sobre las barras partidas, sin longitud de
+    nudo (el layout anterior sigue siendo factible, así que el objetivo no sube). Devuelve la armadura, su LP, los nudos
+    insertados y los cruces que quedan sin nudo tras el LP (de bielas, o todos con every; si una barra pasó de tirante a
+    biela, no se itera)."""
+    crossed, created = crossovers(truss, tol, None if every else struts_of(layout))
     if not created:
         return truss, layout, 0, 0
     result = optimize_layout(crossed.ground(), crossed.restraint_map(), crossed.loads,
                              replace(options, initial_length=None, joint_fraction=0.0))
-    remaining = len(crossing_pairs(crossed.nodes, crossed.bars, struts_of(result), tol)) if result.status == "optimal" else 0
-    return crossed, result, created, remaining
+    if result.status != "optimal":
+        return crossed, result, created, 0
+    left = [member.bar for member in result.members] if every else struts_of(result)
+    return crossed, result, created, len(crossing_pairs(crossed.nodes, crossed.bars, left, tol))
