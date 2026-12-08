@@ -18,6 +18,8 @@ NSR-10, Apéndice C-A, leídas de los PDF de `references/` en la fase F5.
 - [x] F4b: optimización geométrica (D-189, 2026-12-07; SLP con HiGHS).
 - [x] F4c: layout sin cruces de bielas con MILP (D-190, 2026-12-07; restricciones de cruce por iteración, búsqueda
   «auto»).
+- F4 congelada (D-191, 2026-12-08): flujo por omisión LP → GO → posproceso «struts»; un ejemplo publicado que se
+  reproduce dentro del 0.5 % se da por terminado.
 - [x] F5a: perfil normativo (φ, βs, βc, f'c, fy) → σc y σt del LP; área de los tirantes; rechazo de single_area; y el
   posproceso de cruces de la GO (D-191, 2026-12-07).
 - [ ] F5b: geometría de nudos y bielas (anchos con el espesor real, CCC/CCT/CTT, placas, apoyo en tramo con la reacción

@@ -5458,15 +5458,19 @@
       `stop_reason = "converged"`. Es la explicación probable de la GO de 5 s, sin confirmar.
     - **Ruta por omisión, limpia:** LP → GO en Hemp y Chan two_areas, con el mismo registro: 0 pasos fallidos, parada por
       convergencia, 67 s y 373 s.
-    - **Pendiente, en un cambio aparte (propuesta sin implementar):**
-      - un paso fallido no cuenta como estancamiento: se reduce el límite de movimiento y se reintenta un número acotado
-        de veces;
-      - si sigue fallando, para con `stop_reason = "step_failed"` y aviso, nunca `"converged"`;
-      - investigar el `error` del LP linealizado (hecho: ver «Reintento de HiGHS sin presolve», abajo).
+    - **Criterio `step_failed`, probado y descartado (2026-12-08):**
+      - Se implementó sin commit: un paso sin aceptar no contaba como convergencia; era estacionario si el descenso
+        relativo predicho con el ρ inicial era ≤ 10⁻⁶ y, si no, paso fallido, con `"step_failed"` tras 3 fallos o
+        sin cambio de topología.
+      - Cuatro de los cinco casos del oráculo de la GO terminaban en `"step_failed"` con el volumen del oráculo (a
+        10⁻⁸). Las posiciones quedan convergidas a ~2·10⁻³, y con el ρ inicial eso predice un descenso de 2–4·10⁻⁵
+        relativo, frente a 1.3·10⁻³ en el paso 6 de Chan.
+      - **Decisión del usuario:** se revierte y F4 queda congelada (ver abajo). Las derivadas sí se verificaron:
+        ∇V coincide con diferencias finitas (error relativo 7.5·10⁻¹⁰).
       - Para repetir la GO de Chan single_area sin el MILP, el arranque y el script están en `results/stm_diag/`, que
         Git ignora y no se versiona: `start_chan_single_area.pkl` y `step_diag.py`. Se corre desde la raíz con
         `python results/stm_diag/step_diag.py chan single_area load results/stm_diag/start_chan_single_area.pkl`.
-      - D-189 no cambia hasta entonces, y el umbral de estancamiento sigue en 10⁻⁶.
+      - D-189 no cambia, y el umbral de estancamiento sigue en 10⁻⁶.
     - **Observación:** desde unos 20 pasos, la GO de esa corrida baja unos 2·10⁻⁶ relativo por paso, apenas sobre el
       umbral, con movimiento de ~0.06. Seguiría hasta `max_inner`, y la corta el tope de 1 800 s.
   - **Reintento de HiGHS sin presolve (decisión del usuario, 2026-12-07):**
@@ -5497,6 +5501,14 @@
         cuenta como convergencia;
       - V/PL = 5.24194, 315 s. Lo trata la parte A, `step_failed`.
     - La parada de 5 s de la corrida original sigue sin confirmar.
+  - **F4 congelada (decisión del usuario, 2026-12-08):**
+    - Las diferencias que quedan entre rutas y criterios (≈ 0.01 %) no justifican más criterios.
+    - **Regla:** si un ejemplo publicado se reproduce dentro del 0.5 %, se da por terminado.
+    - Los casos de HG15 (tabla de flujos, arriba) cumplen la regla en single_area: Hemp 4.33627 frente a 4.3318
+      (+0.10 %), Michell 2.57402 frente a 2.574 (0.00 %) y Chan 5.23665 frente a 5.2344 (+0.04 %).
+    - Se conservan la corrección del flujo, los topes de tiempo (MILP y GO) y el reintento de HiGHS sin presolve. El
+      flujo por omisión es LP → GO → posproceso «struts» (SPEC); el MILP y `crossovers = "struts"` en el lazo quedan
+      como opciones.
   - **Pendiente (decisión del usuario):** medir el MILP solo frente a LP + posproceso, los dos sin GO. No se ha medido,
     así que no se afirma ninguna ventaja del MILP en esa ruta.
   - Chan two_areas da 9.47 frente al 5.2344 publicado: con dos casos de carga, two_areas suma acero y concreto de cada
