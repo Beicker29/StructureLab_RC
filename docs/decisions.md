@@ -5551,6 +5551,104 @@
   - dos nuevas del posproceso en `tests/test_stm_geometry.py`;
   - la de conformidad cubre los nombres públicos.
 
+### D-192: STM, fase F5b-1: bielas, nudos con placa, tirantes, anclaje y refuerzo distribuido con la geometría real
+
+- **Fecha:** 2026-12-08
+- **Alcance:**
+  - `codes/aci_318_25/strut_and_tie.py` y `codes/nsr_10/strut_and_tie.py`: `strut_category`, `node_coefficient`,
+    `node_effective_strength`, `strut_nominal_strength`, `node_nominal_strength`, `min_strut_tie_angle`,
+    `distributed_reinforcement`, `distributed_required` y `seismic_scope`, con los mismos nombres en los dos perfiles
+    (prueba de conformidad) y el protocolo `StrutAndTie` de `codes/registry.py`.
+  - `mechanics/stm/nodal.py` (nuevo, neutro): ws, ℓanc, ángulo agudo y distancia a un borde paralelo.
+  - `mechanics/polygon.py`: `frustum_base` (A2 del tronco 1:2) y `ray_exit`.
+  - `domain/strut_and_tie/`: `details.py`, `classification.py` y `checks.py` (`stm_checks`).
+  - `domain/footing/connection.bearing_area` usa `frustum_base` (DRY; misma fórmula, huellas sin cambio).
+  - `reporting/glossary.py` y `reporting/document.py`: nombres y capítulo «Revisión de bielas, nudos y tirantes».
+- **Lectura de la norma:** ACI CODE-318-25 (SI) 23.2–23.10 y 22.8; NSR-10 C-A.1–C-A.5 y C.9.3.2.6. La transcripción,
+  con páginas, está en `docs/stm/NOTES.md`. ACI 23.11 y NSR C-A no traen más requisitos para F5b-1.
+- **Decisiones (aprobadas por el usuario, 2026-12-08):**
+  1. **Fórmulas del comentario** permitidas, citadas como base en cada Check: ws = h·cosθ + ℓ·sinθ (ACI R23.2.6 y
+     Fig. R23.2.6b; NSR C-RA.1 y Fig. C-RA.1.5), wt = 2·(distancia de la cara al centroide del refuerzo) (R23.8.1;
+     C-RA.4.2) y ℓanc = e + ℓb/2 + (wt/2)/tanθ (R23.8.4; C-RA.4.3).
+  2. **F5b dividida:** F5b-1 (esta) y F5b-2, los nudos interiores sin placa, que se planea a continuación. Hasta
+     entonces, los nudos interiores y los extremos de biela en ellos dan `INCOMPLETE` con el ancho requerido.
+  3. **Bielas:**
+     - de borde (ACI Tabla 23.4.3(a)(c), βs = 1.0; NSR C-A.3.2.1, sección uniforme): eje a ≤ 10° (parámetro
+       `boundary_angle`) de un borde del dominio y a no más de la mitad de su ancho (área de concreto del LP / espesor)
+       más el recubrimiento. Es la única clasificación que sube βs: la nota dice «clasificada como de borde
+       automaticamente; verificar»;
+     - interiores: βs = 0.75 con el refuerzo distribuido; si no, 0.4 (ACI fila (f)) o 0.60λ (NSR C-A.3.2.2(b));
+     - en zona a tracción (0.4): solo declarada por el usuario (`roles`);
+     - la fila (e) de ACI (ec. 23.4.4) no se usa;
+     - una biela con los dos extremos en la misma placa es interna a esa zona nodal (como B1-B2 en Wight, Ej. 17-1):
+       no se verifica como biela ni entra en el refuerzo distribuido.
+  4. **βs reducido que no alcanza:** `FAIL` con la nota de las dos salidas (colocar el refuerzo distribuido para
+     justificar 0.75, o repetir el LP con `lp_stresses(category=...)`). Sin re-LP automático.
+  5. **Nudos por combinación:** CCC, CCT o CTT según los tirantes que ancla en esa combinación; cargas y reacciones
+     cuentan como compresión, salvo las que tiran de una placa.
+  6. **Nudo con placa:** la placa se reparte entre las bielas en proporción a la componente normal de su fuerza; la
+     altura h de cada biela es el wt del tirante anclado en su nudo o, sin tirante, la cara trasera requerida por su
+     componente paralela, F·cosθ/(φ·fce·t).
+  7. **Apoyo en tramo:** los nudos de una placa forman una sola zona nodal con la fuerza normal total.
+  8. **βc (solo ACI):** A1 = ℓb·bp y A2 = base del tronco 1:2 contenido en el elemento (22.8.3.2), con el mismo
+     retiro en todos los lados (la regla de las zapatas). Con la placa del ancho del elemento, βc = 1. NSR: 1.0.
+  9. **Sísmico:** con el nivel `special` en ACI, un solo Check `BLOCKED` (23.11 no implementado).
+  10. **NSR con f′c > 40 MPa:** el refuerzo de C-A.3.3.1 da `BLOCKED` y los puntales interiores van con 0.60λ.
+- **Hallazgo de la lectura (ACI):** 23.5.1 de ACI 318-25 hace **obligatorio** el refuerzo distribuido mínimo en las
+  regiones D, salvo bielas restringidas (23.5.3). Texto exacto del PDF (edición SI, pág. impresa 486–489, extraído con
+  `pdftotext` para confirmarlo a pedido del usuario):
+  - 23.5.1: «In D-regions designed using the strut-and-tie method, minimum distributed reinforcement shall be in
+    accordance with Table 23.5.1.» Sin condición sobre βs.
+  - Tabla 23.5.1: «Not restrained — Orthogonal grid — 0.0025 in each direction (a)»; «Not restrained — Reinforcement in
+    one direction crossing strut at angle α — 0.0025/sin²α1 (b)»; «Restrained in accordance with 23.5.3 — Distributed
+    reinforcement not required (c)».
+  - 23.5.3: «Struts are considered laterally restrained if they are restrained perpendicular to the plane of the
+    strut-and-tie model in accordance with (a), (b), or (c): (a) The discontinuity region is continuous perpendicular to
+    the plane of the strut-and-tie model. (b) The concrete restraining the strut extends beyond each side face of the
+    strut a distance not less than half the width of the strut. (c) The strut is in a joint that is restrained in
+    accordance with 15.5.2.5.»
+  - R23.5 (comentario) lo confirma: «Although minimum distributed reinforcement is not required where interior struts
+    are laterally restrained, …».
+  - Las filas (e) y (f) de la Tabla 23.4.3(a) («Not satisfying (a) or (b) of Table 23.5.1») quedan para las bielas
+    restringidas, que no llevan la malla. Sin malla, el Check «Refuerzo distribuido» da `FAIL` en ACI (con
+  `restrained`, `PASS`) y las bielas interiores van con 0.4. En NSR (C-A.3.3) solo se exige para usar 0.75: sin malla,
+  `PASS` con 0.60λ. Lo distingue `distributed_required()` de cada perfil.
+- **Bielas restringidas (ACI 23.5.3, pedido del usuario):** se declaran con el caso (a), (b) o (c), para todo el
+  elemento (`StmDetails.restraint`) o por biela (`restrained_struts`, que manda). No exigen malla (Tabla 23.5.1, fila
+  (c)); basta una biela interior no restringida sin malla para el `FAIL`; un caso inexistente da `BLOCKED`; el numeral
+  citado incluye el caso (p. ej. «23.5.3(b)»). En NSR no cambia nada. Para F7 queda en la SPEC la verificación
+  automática de 23.5.3(b) en 3D (concreto a cada lado ≥ ½ ancho de la biela), para que los cabezales sin malla no den
+  `FAIL` en ACI.
+- **Otros criterios:**
+  - el anclaje se verifica donde el tirante termina (ningún otro tirante sigue en línea recta); en un nudo interior,
+    `INCOMPLETE` (F5b-2);
+  - la longitud requerida es la de `domain/development.py` (rectas o ganchos), sin factor de refuerzo en exceso;
+  - el ángulo biela–tirante se verifica por nudo con el menor de todas las combinaciones;
+  - en NSR, fce del puntal en cada extremo es la menor entre la del puntal y la del nodo (C-A.3.1).
+- **Selección de barras de los tirantes:** pasa a F6, con la memoria y el despiece (ajuste del usuario). F5b verifica
+  el refuerzo declarado.
+- **Oráculo:** `tests/oracles/derive_stm_checks.py` → `tests/oracles/aci_318_25/derived_stm_checks.json` y
+  `tests/oracles/nsr_10/derived_stm_checks.json`:
+  - βn, fce y Fnn de los nudos; la Tabla 23.5.1 y (C-A-4) con capas de prueba; ws; ℓanc; tolerancia 10⁻⁹;
+  - **Wight 9.ª ed., Ej. 17-1** (viga de gran altura, ACI 318-25, in.-lb) en SI con factores exactos y tolerancia de
+    1 % (decisión del usuario): fuerzas (745 y 574 kips en las bielas, 427 en el tirante), fce (2720, 3400 y
+    2550 psi), anchos requeridos (10.8 y 8.3 in), placa de la columna (6.66 + 4.16 in), ws en A (19.9 in), Ats
+    (9.49 in²) y malla (0.00278).
+  - Las cargas de los subnudos B1 y B2 se calculan por estática con la geometría del libro (611.2 y 381.8 kips): con
+    los 611 y 382 redondeados del libro, la cercha no cierra el equilibrio (LP infactible).
+  - Los valores cortados en el PDF se reconstruyeron (574 kips y ws en A) y se marcan en el JSON. No se usaron los
+    Ej. 17-2 (βs = 0.60 heredado de 318-14) ni 17-4 (φ = 0.65 en un tirante).
+  - No hay ejemplo en SI ni con βc > 1 en `references/`: el MNL-17 está escaneado y no se pudo leer.
+- **DRY:**
+  - se reutilizan `domain/development.py`, `domain/shear_strength.concrete_lambda`, `tie_requirements`,
+    `lp_stresses`, `mechanics/polygon.py`, `Check` y el catálogo de barras;
+  - `frustum_base` reemplaza la copia del tronco 1:2 de las zapatas.
+  - **Corrección de semántica (decisión del usuario, 2026-12-08):** `lp_stresses` (F5a) calculaba λ por su cuenta y
+    daba `INCOMPLETE` con el concreto liviano. Ahora usa `domain/shear_strength.concrete_type_lambda` (la misma de
+    `concrete_lambda`) y da `BLOCKED`: lo no implementado es `BLOCKED`; `INCOMPLETE` queda para los datos faltantes
+    (CLAUDE.md). Se actualizó la prueba de F5a (`test_unknown_category_and_lightweight_concrete_block`).
+- **Pruebas:** `tests/test_stm_checks.py` (20, fallaban antes); conformidad; zapatas, glosario y memoria sin cambios.
+
 ## Consultas abiertas
 
 ### C-017: presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163)

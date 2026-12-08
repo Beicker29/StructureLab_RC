@@ -1,0 +1,74 @@
+"""Datos de la verificación de bielas y tirantes con la geometría real (fase F5b-1, D-192), en mm: espesor, placas de
+apoyo y de carga, refuerzo de cada tirante, malla distribuida y anulaciones de la clasificación de las bielas. En F6 los
+llena la entrada del proyecto (model/strut_and_tie.py)."""
+
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from typing import Literal
+
+RESTRAINT_CASES = ("a", "b", "c")  # ACI 23.5.3: (a) región continua fuera del plano; (b) concreto a cada lado ≥ ½ ancho
+# de la biela; (c) biela en un nudo restringido según 15.5.2.5
+
+
+@dataclass(frozen=True)
+class Plate:
+    """Placa de apoyo o de carga sobre un borde del dominio: los nudos del layout que toma (varios en un apoyo en tramo,
+    que forma una sola zona nodal con la reacción total, D-192), su largo en el plano (ℓb), la dirección de su superficie
+    (vector en el plano) y su ancho fuera del plano (None: el espesor del elemento)."""
+
+    nodes: tuple[int, ...]
+    length: float
+    direction: tuple[float, float] = (1.0, 0.0)
+    depth: float | None = None
+
+
+@dataclass(frozen=True)
+class TieBars:
+    """Refuerzo declarado de un tirante: designación del catálogo y número de barras; centroid_depth, la distancia de la
+    cara del concreto al centroide del refuerzo (wt = 2·centroid_depth, R23.8.1 / C-RA.4.2); el extremo (recto o gancho
+    estándar), el recubrimiento libre (lateral y del extremo) y la separación libre entre barras."""
+
+    designation: str
+    count: int
+    centroid_depth: float
+    end: Literal["straight", "hook90", "hook180"] = "hook90"
+    cover: float = 50.0
+    clear_spacing: float = 50.0
+
+
+@dataclass(frozen=True)
+class MeshLayer:
+    """Una capa del refuerzo distribuido: designación, separación (mm) y dirección (grados desde el eje x)."""
+
+    designation: str
+    spacing: float
+    angle: float
+
+
+@dataclass(frozen=True)
+class DistributedMesh:
+    """Refuerzo distribuido: las capas (una dirección o una malla ortogonal), el número de planos a través del espesor y
+    la separación entre planos (mm)."""
+
+    layers: tuple[MeshLayer, ...]
+    planes: int
+    plane_spacing: float
+
+
+@dataclass(frozen=True)
+class StmDetails:
+    """Lo que la verificación necesita además del layout: espesor y recubrimiento (mm); placas; refuerzo de los tirantes
+    (barra de la ground structure → barras); malla distribuida; la restricción lateral de las bielas según ACI 23.5.3
+    (caso "a", "b" o "c"), para todo el elemento (restraint) o por biela (restrained_struts, que manda), con la que no se
+    exige malla (Tabla 23.5.1, fila (c)); anulaciones del papel de las bielas (barra → "interior" o "tension"); y el
+    ángulo máximo (grados) con un borde para clasificar una biela como de borde (D-192)."""
+
+    thickness: float
+    cover: float
+    plates: tuple[Plate, ...] = ()
+    ties: Mapping[int, TieBars] = field(default_factory=dict)
+    mesh: DistributedMesh | None = None
+    restraint: str | None = None
+    restrained_struts: Mapping[int, str] = field(default_factory=dict)
+    roles: Mapping[int, str] = field(default_factory=dict)
+    boundary_angle: float = 10.0

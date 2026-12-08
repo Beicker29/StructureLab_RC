@@ -85,6 +85,15 @@ CHECKS: tuple[tuple[str, str, str, str], ...] = (
     ("Cortante de esquina del pilote", "one_way", "Vu", "φ·vc·b·d"),
     ("Punzonamiento", "punching", "vu", "φvc"),
     ("Pilotes: momento no resistido", "geotechnical", "M", "–"),
+    # Bielas y tirantes (D-191, D-192): verificaciones con la geometría real.
+    ("Bielas y tirantes", "requirements", "", ""),
+    ("Biela", "strut_and_tie", "Fus", "φFns"),
+    ("Nudo", "strut_and_tie", "fu", "φfce"),
+    ("Tirante: area", "strut_and_tie", "Ats,req", "Ats"),
+    ("Tirante: anclaje", "development", "ℓd", "ℓanc"),
+    ("Tirantes", "strut_and_tie", "", "Ats,req"),
+    ("Angulo biela-tirante", "requirements", "θ,mín", "θ"),
+    ("Refuerzo distribuido", "requirements", "ρ,mín", "ρ"),
     ("Cabezal: verificacion estructural", "flexure", "", ""),
     ("Cabezal:", "requirements", "mínimo", "declarado"),
     ("Desarrollo malla", "development", "ℓ requerida", "ℓ disponible"),
@@ -210,6 +219,17 @@ VALUES = {
     "bslab sin recortar": ("Ancho c + 3h, antes de recortarlo con los bordes de la zapata", "c + 3h"),
     "A1": ("Área cargada", "A1"),
     "A2": ("Base del tronco de pirámide de apoyo", "A2"),
+    "beta s": ("Coeficiente de biela", "βs"),
+    "beta c": ("Factor de confinamiento de biela y nudo", "βc"),
+    "fce": ("Resistencia efectiva a compresión del concreto", "fce"),
+    "w req": ("Ancho requerido de la biela", "ws,req"),
+    "R placa": ("Fuerza normal sobre la placa", "R"),
+    "l req": ("Largo de placa requerido", "ℓb,req"),
+    "theta min": ("Menor ángulo entre biela y tirante en el nudo", "θ"),
+    "rho min": ("Cuantía mínima de refuerzo distribuido", "ρ,mín"),
+    "alpha1 [deg]": ("Ángulo entre el refuerzo y la biela", "α1"),
+    "indice": ("Índice del refuerzo que atraviesa el puntal, Σ(Asi/(bs·si))·sen αi", "Σ"),
+    "indice min": ("Índice mínimo del refuerzo que atraviesa el puntal", "Σ,mín"),
     "beta1": ("Factor del bloque de esfuerzos", "β1"),
     "b": ("Ancho efectivo de la sección", "b"),
     "h": ("Altura de la sección", "h"),
@@ -289,7 +309,7 @@ _ACCENTS = {"Presion": "Presión", "Flexion": "Flexión", "Deformacion": "Deform
             "Validacion": "Validación", "distribucion": "distribución", "Area": "Área", "Retraccion": "Retracción",
             "cuantia": "cuantía", "fisuracion": "fisuración", "deformacion": "deformación",
             "Direccion": "Dirección", "flexion": "flexión", "torsion": "torsión", "tension": "tensión",
-            "ubicacion": "ubicación", "talon": "talón"}
+            "ubicacion": "ubicación", "talon": "talón", "Angulo": "Ángulo"}
 
 
 def display(name: str) -> str:

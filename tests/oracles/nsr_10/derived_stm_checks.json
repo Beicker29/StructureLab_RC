@@ -1,0 +1,213 @@
+{
+  "description": "βn, fce y Fnn de los nudos, refuerzo distribuido, ws, ℓanc y (ACI) Wight Ej. 17-1 en SI (D-192).",
+  "tolerance_rel": 1e-09,
+  "phi": 0.75,
+  "angle_min": 25.0,
+  "nodes": [
+    {
+      "kind": "CCC",
+      "fc": 21.0,
+      "beta_c": 1.0,
+      "beta_n": 1.0,
+      "fce": 17.849999999999998,
+      "fnn_1000": 17849.999999999996
+    },
+    {
+      "kind": "CCC",
+      "fc": 28.0,
+      "beta_c": 1.0,
+      "beta_n": 1.0,
+      "fce": 23.8,
+      "fnn_1000": 23800.0
+    },
+    {
+      "kind": "CCC",
+      "fc": 35.0,
+      "beta_c": 1.0,
+      "beta_n": 1.0,
+      "fce": 29.75,
+      "fnn_1000": 29750.0
+    },
+    {
+      "kind": "CCT",
+      "fc": 21.0,
+      "beta_c": 1.0,
+      "beta_n": 0.8,
+      "fce": 14.280000000000001,
+      "fnn_1000": 14280.000000000002
+    },
+    {
+      "kind": "CCT",
+      "fc": 28.0,
+      "beta_c": 1.0,
+      "beta_n": 0.8,
+      "fce": 19.040000000000003,
+      "fnn_1000": 19040.000000000004
+    },
+    {
+      "kind": "CCT",
+      "fc": 35.0,
+      "beta_c": 1.0,
+      "beta_n": 0.8,
+      "fce": 23.8,
+      "fnn_1000": 23800.0
+    },
+    {
+      "kind": "CTT",
+      "fc": 21.0,
+      "beta_c": 1.0,
+      "beta_n": 0.6,
+      "fce": 10.71,
+      "fnn_1000": 10710.0
+    },
+    {
+      "kind": "CTT",
+      "fc": 28.0,
+      "beta_c": 1.0,
+      "beta_n": 0.6,
+      "fce": 14.280000000000001,
+      "fnn_1000": 14280.000000000002
+    },
+    {
+      "kind": "CTT",
+      "fc": 35.0,
+      "beta_c": 1.0,
+      "beta_n": 0.6,
+      "fce": 17.85,
+      "fnn_1000": 17850.0
+    }
+  ],
+  "distributed": [
+    {
+      "layers": [
+        [
+          258.0,
+          200.0,
+          0.0
+        ],
+        [
+          258.0,
+          200.0,
+          90.0
+        ]
+      ],
+      "thickness": 300.0,
+      "planes": 2,
+      "plane_spacing": 220.0,
+      "strut_angle": 50.0,
+      "fc": 28.0,
+      "index": 0.006057977827063724,
+      "ok": true
+    },
+    {
+      "layers": [
+        [
+          142.0,
+          250.0,
+          0.0
+        ],
+        [
+          142.0,
+          250.0,
+          90.0
+        ]
+      ],
+      "thickness": 300.0,
+      "planes": 2,
+      "plane_spacing": 220.0,
+      "strut_angle": 50.0,
+      "fc": 28.0,
+      "index": 0.002667388686645113,
+      "ok": false
+    },
+    {
+      "layers": [
+        [
+          516.0,
+          200.0,
+          90.0
+        ]
+      ],
+      "thickness": 300.0,
+      "planes": 2,
+      "plane_spacing": 220.0,
+      "strut_angle": 55.0,
+      "fc": 28.0,
+      "index": 0.004932757352618996,
+      "ok": false
+    },
+    {
+      "layers": [
+        [
+          516.0,
+          200.0,
+          90.0
+        ]
+      ],
+      "thickness": 300.0,
+      "planes": 2,
+      "plane_spacing": 220.0,
+      "strut_angle": 20.0,
+      "fc": 28.0,
+      "index": 0.008081356538758811,
+      "ok": true
+    },
+    {
+      "layers": [
+        [
+          258.0,
+          200.0,
+          0.0
+        ],
+        [
+          258.0,
+          200.0,
+          90.0
+        ]
+      ],
+      "thickness": 300.0,
+      "planes": 2,
+      "plane_spacing": 220.0,
+      "strut_angle": 50.0,
+      "fc": 42.0,
+      "index": null,
+      "ok": null
+    }
+  ],
+  "widths": [
+    {
+      "height": 150.0,
+      "length": 300.0,
+      "angle": 55.0,
+      "ws": 331.78207873935446
+    },
+    {
+      "height": 0.0,
+      "length": 400.0,
+      "angle": 30.0,
+      "ws": 199.99999999999997
+    },
+    {
+      "height": 200.0,
+      "length": 0.0,
+      "angle": 45.0,
+      "ws": 141.4213562373095
+    }
+  ],
+  "anchorage": [
+    {
+      "end": 400.0,
+      "plate": 450.0,
+      "tie": 230.0,
+      "angle": 55.1,
+      "available": 705.225111204112
+    },
+    {
+      "end": 300.0,
+      "plate": 200.0,
+      "tie": 150.0,
+      "angle": 40.0,
+      "available": 489.38151944456575
+    }
+  ]
+}

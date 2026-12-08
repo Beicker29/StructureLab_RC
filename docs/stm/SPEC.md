@@ -22,12 +22,16 @@ NSR-10, Apéndice C-A, leídas de los PDF de `references/` en la fase F5.
   reproduce dentro del 0.5 % se da por terminado.
 - [x] F5a: perfil normativo (φ, βs, βc, f'c, fy) → σc y σt del LP; área de los tirantes; rechazo de single_area; y el
   posproceso de cruces de la GO (D-191, 2026-12-07).
-- [ ] F5b: geometría de nudos y bielas (anchos con el espesor real, CCC/CCT/CTT, placas, apoyo en tramo con la reacción
-  total, anclaje) y el refuerzo distribuido mínimo (ACI 23.5; NSR C-A.3.3) que justifica βs = 0.75 (si no se cumple,
-  0.4 en ACI y 0.60λ en NSR).
+- [x] F5b-1: bielas, nudos con placa (incluido el apoyo en tramo), βc, tirantes (área y anclaje), ángulo de 25° y
+  refuerzo distribuido con el βs que resulta (si no se cumple, 0.4 en ACI y 0.60λ en NSR) (D-192, 2026-12-08).
+- [ ] F5b-2: nudos interiores sin placa: cada cara con el ancho que requiere su barra, F/(φ·0.85·βn·f'c·t), y
+  verificación de que las zonas nodales y las bielas quepan sin superponerse (propuesta en D-192; plan propio).
 - [ ] F5c: combinaciones NSR-10/ACI desde cargas base, con generación incremental de combinaciones (riesgo 11).
-- [ ] F6: dibujo SVG y memoria.
+- [ ] F6: dibujo SVG, memoria, despiece y selección de las barras de los tirantes (D-192).
 - [ ] F7: 3D y cabezales de pilotes.
+  - Verificación automática de ACI 23.5.3(b) en 3D: el concreto a cada lado de la biela ≥ la mitad de su ancho; con eso
+    las bielas de los cabezales quedan restringidas sin malla (Tabla 23.5.1, fila (c)) sin declararlo (D-192). En F5b-1
+    la restricción se declara (`StmDetails.restraint` o `restrained_struts`).
 - [ ] F8: optimización de costo (dimensiones), con prioridad en cabezales.
 
 Prioridad en el ROADMAP (decisión del usuario): F1–F3 (2D) ahora; F7 alineada con el módulo de cabezales.
@@ -263,7 +267,9 @@ aprobación del usuario.
 ### F5: verificaciones ACI 318-25 cap. 23 y NSR-10 Apéndice C-A
 
 Dividida en F5a, F5b y F5c (decisión del usuario; ver el checklist). F5a cerrada (D-191): `codes/<perfil>/strut_and_tie.py`
-(φ, βs, βc, fce, tirante) y `domain/strut_and_tie/` (`lp_stresses` y `tie_requirements`).
+(φ, βs, βc, fce, tirante) y `domain/strut_and_tie/` (`lp_stresses` y `tie_requirements`). F5b-1 cerrada (D-192):
+`stm_checks` (bielas, nudos con placa, tirantes, anclaje, ángulo y refuerzo distribuido) con `mechanics/stm/nodal.py`.
+F5b-2 (nudos interiores) sigue, con su propio plan.
 
 **Flujo de diseño por omisión (decisión del usuario, D-191, corregida tras medir; para el engine de F6):**
 

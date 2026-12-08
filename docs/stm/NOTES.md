@@ -699,6 +699,37 @@ económicos. Fluencia del acero 580 MPa en todo el artículo.
 
 ---
 
+## Normas de F5b: ACI CODE-318-25 (SI), capítulo 23, y NSR-10, Apéndice C-A (D-192)
+
+Leídas el 2026-12-08 por agentes de solo lectura. En el PDF de ACI (edición SI) la página física es la impresa + 1; en
+el de NSR-10 (escaneado), el índice del PDF es la página impresa + 10.
+
+| Tema | ACI 318-25 (págs. impresas) | NSR-10 (págs. impresas) |
+| --- | --- | --- |
+| Geometría | 23.2.2: el modelo debe ser coherente con las dimensiones de bielas, tirantes, zonas nodales y apoyos; 23.2.6: las bielas se cortan solo en nudos; 23.2.7: biela–tirante ≥ 25° (479–484) | C-A.2.3, C-A.2.4; C-A.2.5: ≥ 25° (C-468 a C-470) |
+| Resistencia de diseño | 23.3.1: φFns ≥ Fus, φFnt ≥ Fut, φFnn ≥ Fun; φ = 0.75 (Tabla 21.2.1(g)) (484) | C-A.2.6 (C-A-1); C.9.3.2.6, φ = 0.75 |
+| Biela | 23.4.1: Fns = fce·Acs (+ A′s·f′s), en cada extremo, el menor; 23.4.3: fce = 0.85·βc·βs·f′c; Tabla 23.4.3(a) βs; Tabla 23.4.3(b) βc = mín(√(A2/A1), 2.0) con superficie de apoyo (484–486) | C-A.3.1 (C-A-2): fce = menor de la del puntal (C-A.3.2) y la del nodo (C-A.5.2); (C-A-3) 0.85·βs·f′c (C-470 a C-472) |
+| Comprobación de 23.4.4 | Vu ≤ φ·0.42·tanθ·λ·λs·√f′c·bw·d, λs de 23.4.4.1 (486); no se usa (D-192) | no existe |
+| Refuerzo distribuido | 23.5.1 (obligatorio en regiones D): Tabla 23.5.1, malla 0.0025 en cada dirección o 0.0025/sin²α1 en una; restringida (23.5.3) no requiere; 23.5.2: s ≤ 300 mm, α1 ≥ 40°, dos planos si b > 250 mm, planos a ≤ 600 mm (486–489) | C-A.3.3 (solo para βs = 0.75); C-A.3.3.1 (f′c ≤ 40 MPa): Σ(Asi/(bs·si))·sen αi ≥ 0.003 (C-A-4); C-A.3.3.2: una dirección con α ≥ 40° (C-472, C-473) |
+| Tirante | 23.7.2: Fnt = Ats·fy (+ Atp·Δfp); 23.8.1: eje del refuerzo = eje del tirante; 23.8.5: la fuerza se desarrolla donde el centroide sale de la zona nodal extendida (489–491) | C-A.4.1 (C-A-6); C-A.4.2; C-A.4.3.1–C-A.4.3.4 (C-473, C-474) |
+| Nudo | 23.9.1: Fnn = fce·Anz; 23.9.2: fce = 0.85·βc·βn·f′c; Tabla 23.9.2 βn: 1.0 / 0.80 / 0.60; 23.9.4: Anz, la menor entre la cara ⟂ a Fus y la sección ⟂ a la resultante (491, 492) | C-A.5.1 (rotulada «(A-7)»): Fnn = fce·Anz; (C-A-8) 0.85·βn·f′c; C-A.5.2.1–3: 1.0 / 0.80 / 0.60 (C-475, C-476) |
+| Aplastamiento (A2) | 22.8.3.2: A2, base del mayor tronco de pirámide 1V:2H contenido en el apoyo (468, 469) | no aplica a βc |
+| Sísmico | 23.11 (SDC D–F): fce × 0.8, tirantes a 1.25fy (494–496) | no tiene |
+| Solo comentario | ws = wt·cosθ + ℓb·sinθ (Fig. R23.2.6b); wt de una capa = db + 2·recubrimiento y wt,max = Fnt/(fce·bs) (R23.8.1); ℓanc (R23.8.4) | C-RA.1 y Fig. C-RA.1.5; C-RA.4.2; C-RA.4.3 |
+
+Erratas o ambigüedades del original anotadas:
+
+- ACI 23.4.1 (edición SI) dice «Grade 40 or 60» por 280 o 420.
+- En el texto extraído de la Tabla 23.4.3(a), la fila (c) «Boundary» queda alineada de forma ambigua; R23.4.3 la aplica
+  a toda biela de borde.
+- La referencia «ℓanc, see R23.8.2» de las figuras R23.2.6 corresponde a R23.8.4.
+- En NSR-10, C-A.3.3 cita «C.3.2.2(a)» por C-A.3.2.2(a), la ecuación de C-A.5.1 está rotulada «(A-7)» y el Reglamento
+  no define «zona nodal extendida» (solo el comentario C-RA.1).
+
+Ejemplo resuelto para validar: Wight 9.ª ed., Ej. 17-1 (viga de gran altura, ACI 318-25, in.-lb), PDF 2338–2362. La
+transcripción del agente y los valores reconstruidos están en `tests/oracles/derive_stm_checks.py`. El MNL-17(21) está
+escaneado sin capa de texto y no se pudo leer; la guía CRSI no usa bielas y tirantes.
+
 ## Datos que no se pudieron extraer con seguridad
 
 Resumen de los **[VERIFICAR]** del documento:

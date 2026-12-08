@@ -1,6 +1,10 @@
-"""Verificaciones de los modelos de bielas y tirantes (fase F5, D-191): elección de cláusula y armado de cada Check,
-con las fórmulas del perfil en codes/<perfil>/strut_and_tie.py."""
+"""Verificaciones de los modelos de bielas y tirantes (fase F5, D-191 y D-192): elección de cláusula y armado de cada
+Check, con las fórmulas del perfil en codes/<perfil>/strut_and_tie.py."""
 
+from structurelab_rc.domain.strut_and_tie.checks import stm_checks
+from structurelab_rc.domain.strut_and_tie.classification import node_kinds, strut_roles
+from structurelab_rc.domain.strut_and_tie.details import DistributedMesh, MeshLayer, Plate, StmDetails, TieBars
 from structurelab_rc.domain.strut_and_tie.strengths import LpStresses, TieDemand, TieRequirements, lp_stresses, tie_requirements
 
-__all__ = ["LpStresses", "TieDemand", "TieRequirements", "lp_stresses", "tie_requirements"]
+__all__ = ["DistributedMesh", "LpStresses", "MeshLayer", "Plate", "StmDetails", "TieBars", "TieDemand", "TieRequirements",
+           "lp_stresses", "node_kinds", "stm_checks", "strut_roles", "tie_requirements"]

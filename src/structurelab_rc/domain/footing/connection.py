@@ -28,6 +28,7 @@ from structurelab_rc.domain.footing.loads import FactoredCase
 from structurelab_rc.domain.footing.mesh import BarRow, mat_rows
 from structurelab_rc.domain.status import Status
 from structurelab_rc.errors import incomplete
+from structurelab_rc.mechanics.polygon import frustum_base
 from structurelab_rc.model.combined import CombinedFooting
 from structurelab_rc.model.footing import Dowels, Footing, FootingBase, FootingBody
 
@@ -120,8 +121,7 @@ def bearing_area(footing: FootingBase, support: Support) -> tuple[float, float]:
                                    min(support.x + support.cx / 2 + 2 * depth, last))
     gaps = (last - (support.x + support.cx / 2), support.x - support.cx / 2 - first,
             high - (support.y + support.cy / 2), support.y - support.cy / 2 - low)
-    spread = min(2 * depth, *gaps)
-    return support.cx * support.cy, (support.cx + 2 * spread) * (support.cy + 2 * spread)
+    return support.cx * support.cy, frustum_base(support.cx, support.cy, depth, gaps)
 
 
 def bearing_checks(

@@ -12,10 +12,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from structurelab_rc.domain.strut_and_tie import lp_stresses, tie_requirements
 
 from structurelab_rc.codes.registry import PROFILES
 from structurelab_rc.domain.status import Status
+from structurelab_rc.domain.strut_and_tie import lp_stresses, tie_requirements
 from structurelab_rc.mechanics.stm.domain import effective_domain
 from structurelab_rc.mechanics.stm.ground import ground_structure
 from structurelab_rc.mechanics.stm.layout import LayoutOptions, optimize_layout
@@ -69,11 +69,13 @@ def test_the_default_category_assumes_distributed_reinforcement(name: str) -> No
 
 
 @pytest.mark.parametrize("name", CASES)
-def test_unknown_category_blocks_and_lightweight_concrete_is_incomplete(name: str) -> None:
+def test_unknown_category_and_lightweight_concrete_block(name: str) -> None:
+    """Lo no implementado es BLOCKED (D-192): una categoría que no existe en el perfil y el concreto liviano (D-028), con
+    el mismo λ compartido de domain/shear_strength."""
     blocked = lp_stresses(PROFILES[name], 28.0, 420.0, "inexistente")
     assert blocked.status == Status.BLOCKED and blocked.errors
-    incomplete = lp_stresses(PROFILES[name], 28.0, 420.0, concrete="lightweight")
-    assert incomplete.status == Status.INCOMPLETE and incomplete.errors
+    lightweight = lp_stresses(PROFILES[name], 28.0, 420.0, concrete="lightweight")
+    assert lightweight.status == Status.BLOCKED and lightweight.errors
 
 
 def test_aci_categories_are_not_nsr_categories() -> None:

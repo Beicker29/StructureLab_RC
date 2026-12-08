@@ -7,7 +7,8 @@
 - Tirantes: por miembro que trabaja a tracción (tie o mixed), la mayor tracción entre combinaciones (Fut, la que
   manda) y Ats,req = Fut/(φ·fy) (ACI 23.3.1(b) y 23.7.2; NSR C-A.2.6 y C-A.4.1). Con σt = φ·fy coincide con el área
   de acero del LP.
-- single_area solo valida contra lo publicado (D-187): F5 la rechaza con BLOCKED.
+- single_area solo valida contra lo publicado (D-187): F5 la rechaza con BLOCKED. El concreto liviano (λ no
+  implementado, D-028) también da BLOCKED (D-192).
 """
 
 import math
@@ -15,8 +16,9 @@ from dataclasses import dataclass, field
 
 from structurelab_rc.codes.registry import Profile
 from structurelab_rc.domain.check import Check, check_from_errors
+from structurelab_rc.domain.shear_strength import concrete_type_lambda
 from structurelab_rc.domain.status import Status
-from structurelab_rc.errors import StructuredError, blocked, incomplete
+from structurelab_rc.errors import StructuredError, blocked
 from structurelab_rc.mechanics.stm.layout import SINGLE_AREA, LayoutResult
 
 TIES = "Tirantes"
@@ -70,10 +72,9 @@ def lp_stresses(profile: Profile, fc: float, fy: float, category: str | None = N
     code = profile.strut_and_tie
     chosen = category or code.default_strut_category()
     clauses = code.clauses()
-    lam = profile.strength_assumptions.concrete_lambda(concrete)
-    if lam is None:
-        return _failed(Status.INCOMPLETE, chosen, clauses,
-                       incomplete(f"λ no está definido para el concreto «{concrete}» (D-028)", concrete=concrete))
+    lam = concrete_type_lambda(profile, concrete)
+    if isinstance(lam, StructuredError):  # lo no implementado es BLOCKED (D-192)
+        return _failed(Status.BLOCKED, chosen, clauses, lam)
     beta_s = code.strut_coefficient(chosen, lam)
     if beta_s is None:
         return _failed(Status.BLOCKED, chosen, clauses,

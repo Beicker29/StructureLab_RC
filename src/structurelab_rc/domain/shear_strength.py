@@ -14,7 +14,12 @@ from structurelab_rc.model.project import Materials
 
 
 def concrete_lambda(profile: Profile, materials: Materials) -> float | StructuredError:
-    lam = profile.strength_assumptions.concrete_lambda(materials.concrete)
+    return concrete_type_lambda(profile, materials.concrete)
+
+
+def concrete_type_lambda(profile: Profile, concrete: str) -> float | StructuredError:
+    """λ del tipo de concreto declarado; el concreto liviano no está implementado (D-028): BLOCKED."""
+    lam = profile.strength_assumptions.concrete_lambda(concrete)
     if lam is None:
         return blocked("El concreto liviano no esta implementado (D-028)")
     return lam

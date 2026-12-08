@@ -202,3 +202,31 @@ def inset(polygon: tuple[Point, ...], distance: float) -> tuple[Point, ...]:
         t = ((q[0] - p[0]) * e[1] - (q[1] - p[1]) * e[0]) / cross
         points.append((p[0] + t * d[0], p[1] + t * d[1]))
     return tuple(points)
+
+
+def frustum_base(width: float, length: float, depth: float, gaps: tuple[float, ...]) -> float:
+    """Área de la base inferior del tronco de pirámide de pendiente 1 vertical a 2 horizontal bajo un área cargada
+    rectangular width × length (mm), contenido en el apoyo: el mismo retiro en todos los lados, el menor entre 2·depth y
+    las holguras hasta los bordes (gaps). Es la geometría de A2 del aplastamiento y del confinamiento de bielas y nudos;
+    la comparten las zapatas y el STM (D-192)."""
+    spread = min(2 * depth, *gaps)
+    return (width + 2 * spread) * (length + 2 * spread)
+
+
+def ray_exit(point: Point, direction: Point, polygons: tuple[tuple[Point, ...], ...]) -> float:
+    """Distancia desde point, por la dirección unitaria direction, hasta el primer cruce con un lado de los polígonos
+    (math.inf si no lo corta). Los cruces a menos de _NEAR de point no cuentan (el punto puede estar sobre un borde)."""
+    best = math.inf
+    px, py = point
+    dx, dy = direction
+    for polygon in polygons:
+        for (ax, ay), (bx, by) in _edges(polygon):
+            ex, ey = bx - ax, by - ay
+            cross = dx * ey - dy * ex
+            if abs(cross) < _TOLERANCE:
+                continue
+            t = ((ax - px) * ey - (ay - py) * ex) / cross
+            u = ((ax - px) * dy - (ay - py) * dx) / cross
+            if t > _NEAR and -_TOLERANCE <= u <= 1 + _TOLERANCE:
+                best = min(best, t)
+    return best

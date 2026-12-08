@@ -50,6 +50,7 @@ _CHAPTER_TITLES = {
     "punching": "Revisión de cortante en dos direcciones (punzonamiento)",
     "development": "Revisión de desarrollo y anclaje del refuerzo",
     "bearing": "Revisión de aplastamiento y pasadores",
+    "strut_and_tie": "Revisión de bielas, nudos y tirantes",
     "other": "Otras revisiones",
 }
 _BEAM_CONVENTIONS = (
