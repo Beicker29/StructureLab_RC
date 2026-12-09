@@ -268,17 +268,6 @@ def test_single_area_is_blocked() -> None:
     assert len(checks) == 1 and checks[0].status == Status.BLOCKED
 
 
-def test_an_interior_node_is_incomplete_until_f5b2() -> None:
-    """Sin placa en C, el extremo de la biela B2-C queda INCOMPLETE con su ancho requerido (F5b-2)."""
-    case = _wight()
-    plates = tuple(plate for plate in case["details"].plates if plate.nodes != (3,))
-    details = StmDetails(**{**case["details"].__dict__, "plates": plates})
-    checks = stm_checks(case["basis"], case["layout"], case["domain"], case["loads"], details)
-    strut = _by(checks, "Biela", "barra 2")
-    assert strut.status == Status.INCOMPLETE and "F5b-2" in strut.errors[0].message
-    assert _values(strut)["w req"] > 0
-
-
 def test_a_shallow_strut_tie_angle_fails() -> None:
     """23.2.7 / C-A.2.5: biela y tirante a menos de 25° en un nudo."""
     nodes = ((0.0, 0.0), (1000.0, 1000.0 * math.tan(math.radians(20.0))), (2000.0, 0.0))

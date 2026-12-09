@@ -87,6 +87,8 @@ CHECKS: tuple[tuple[str, str, str, str], ...] = (
     ("Pilotes: momento no resistido", "geotechnical", "M", "–"),
     # Bielas y tirantes (D-191, D-192): verificaciones con la geometría real.
     ("Bielas y tirantes", "requirements", "", ""),
+    ("Biela: cabida", "strut_and_tie", "", ""),
+    ("Tirante: cabida", "strut_and_tie", "", ""),
     ("Biela", "strut_and_tie", "Fus", "φFns"),
     ("Nudo", "strut_and_tie", "fu", "φfce"),
     ("Tirante: area", "strut_and_tie", "Ats,req", "Ats"),
@@ -230,6 +232,8 @@ VALUES = {
     "alpha1 [deg]": ("Ángulo entre el refuerzo y la biela", "α1"),
     "indice": ("Índice del refuerzo que atraviesa el puntal, Σ(Asi/(bs·si))·sen αi", "Σ"),
     "indice min": ("Índice mínimo del refuerzo que atraviesa el puntal", "Σ,mín"),
+    "w carga": ("Ancho de la cara de la carga o reacción en el nudo", "w"),
+    "w interna": ("Ancho de la cara interna de la subdivisión del nudo", "w,int"),
     "beta1": ("Factor del bloque de esfuerzos", "β1"),
     "b": ("Ancho efectivo de la sección", "b"),
     "h": ("Altura de la sección", "h"),

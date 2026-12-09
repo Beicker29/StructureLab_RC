@@ -5649,6 +5649,88 @@
     (CLAUDE.md). Se actualizó la prueba de F5a (`test_unknown_category_and_lightweight_concrete_block`).
 - **Pruebas:** `tests/test_stm_checks.py` (20, fallaban antes); conformidad; zapatas, glosario y memoria sin cambios.
 
+### D-193: STM, fase F5b-2: nudos interiores sin placa y cabida del modelo
+
+- **Fecha:** 2026-12-08
+- **Alcance:**
+  - `mechanics/stm/nodal.py`: `face_distances`, `face_segment`, `nodal_polygon`, `strut_band`, `bottle_band`,
+    `resultants` y `axis_extent`;
+  - `domain/strut_and_tie/checks.py`: zonas de los nudos sin placa, grupos de subnudos (`StmDetails.node_groups`),
+    anchos de biela en los extremos interiores, anclaje en nudos interiores y los Check «Biela: cabida» y «Tirante:
+    cabida»;
+  - glosario.
+- **Fuentes** (leídas por agentes de solo lectura; la transcripción, con páginas, está en `docs/stm/NOTES.md`):
+  - Wight 9.ª ed., cap. 17 (ACI 318-25): nudos hidrostáticos, nudo extendido, subdivisión en subnudos de tres fuerzas,
+    puntal en botella bef = a + ℓ/6 (Ec. 17-2), «struts cannot cross or overlap»;
+  - ACI MNL-17(21), cap. 14 (ACI 318-19), Ej. E2 (nudos interiores N2 y N3).
+  - Lo que es código: Fnn = fce·Anz, βn, βc = 1 sin superficie de apoyo, 23.2.2 y 23.2.6. Lo demás es del comentario o
+    de la literatura (Schlaich et al. 1987; Schlaich y Schäfer 1991; FIP 1999; ACI SP-208) y así se cita.
+- **Decisiones (aprobadas por el usuario, 2026-12-08):**
+  1. **Ancho de cada cara de un nudo sin placa:** wi = Fi/(φ·fce,i·t), con fce,i la menor entre la de la biela y la
+     del nudo (βc = 1); un tirante, con su wt si es mayor; una carga o reacción, con la del nudo. Cada cara trabaja a lo
+     sumo a su capacidad: la verificación del nudo es geométrica. Si dos tirantes siguen en línea recta por el
+     nudo, la cara toma la diferencia (NSR C-A.4.3.1; MNL-17 E2, Step 12); una biela que sigue de largo pasa con su
+     fuerza completa.
+  2. **Subdivisión de Wight:** con más de tres fuerzas se combinan las vecinas de menor ángulo hasta dejar tres; se
+     reporta el ancho de la cara interna mayor (`w interna`). La geometría es la envolvente convexa de las caras de
+     todas las barras; los subnudos no se ubican uno por uno (simplificación declarada).
+  3. **Forma de la zona:** cada cara es un segmento ⟂ a su barra a la menor distancia que evita cortar la banda de
+     sus vecinas. Con un nudo hidrostático reproduce sus caras, con el nudo en el circuncentro; si no, da el nudo
+     extendido. La zona es la envolvente convexa de las caras y del nudo, y en las placas también de la placa.
+  4. **Carga o reacción en un nudo sin placa:** su cara se apoya en el borde del dominio si este queda al alcance de la
+     zona (a no más del mayor ancho de cara del nudo); si no, se trata como una barra.
+  5. **Banda de biela:** el trapecio entre las caras de sus extremos (idealización ahusada de R23.4.2) para los
+     solapes. La botella con bef = a + ℓ/6, solo para ver si cabe: si no cabe es una nota, no un FAIL (usuario).
+  6. **Cabida:**
+     - cada zona nodal dentro del dominio;
+     - zonas de nudos distintos sin superponerse, salvo las de un mismo grupo o placa;
+     - la banda de una biela dentro del dominio y sin superponerse con otra biela que no comparta un nudo, ni con zonas
+       ajenas (23.2.6 / C-A.2.4);
+     - los tirantes pueden cruzar bielas (23.2.5): solo deben quedar dentro del dominio;
+     - tolerancia de 0.5 mm.
+  7. **Grupos de subnudos:** `StmDetails.node_groups` declara varios nudos como un solo nudo subdividido. Sus barras
+     internas no son bielas y sus zonas pueden tocarse.
+  8. **Anclaje en un nudo interior:** ℓanc = distancia del nudo al extremo de las barras + el tramo del eje del
+     tirante, hacia el vano, dentro de la zona nodal unida a las bandas de las bielas del nudo.
+  9. **Estados:** `Nudo` sin placa PASS o FAIL por cabida (con qué y dónde); `Biela` con el ancho de su cara en el
+     extremo interior; «Biela: cabida» y «Tirante: cabida» por barra. Ya no quedan INCOMPLETE por nudos interiores. La
+     prueba de F5b-1 que esperaba INCOMPLETE (`test_an_interior_node_is_incomplete_until_f5b2`) se reemplazó por las de
+     F5b-2: es el cambio de comportamiento que trae esta fase.
+- **Oráculos y criterio de terminado (fijado por el usuario):**
+  - **Wight 17-1**, el nudo B bajo la columna como grupo de subnudos B1–B2 sin placa, dentro del 1 %:
+    - caras de la carga 6.66 y 4.16 in (fce CCC 3400 psi);
+    - anchos de biela en B, 10.8 y 8.3 in (fce 2550 psi);
+    - zona dentro de la viga y sin superponerse; todas las verificaciones PASS.
+    - La altura del nudo de 8.6 in del libro no se compara: sale de la capacidad del tirante (590 kips), un criterio
+      del autor.
+  - **MNL-17 E2** en SI con factores exactos, dentro del 1 %: N2 (CCT), cara de S1 = 6.45 in frente a 6.5 in; N3
+    (CTT), cara por la transferencia T1 − T2 = 8.60 in frente a 8.6 in.
+    - La prueba reproduce el manual con la malla #4 a 8 in y el área exacta de la #4 (0.20 in² = 129.032 mm², en un
+      catálogo de prueba): ρ = 0.0025. Con los 129 mm² redondeados de `rebar.csv` daría 0.0024996 < 0.0025.
+    - **N1, cara del tirante (pedido del usuario):** el manual (Step 9, pág. impresa 218) toma un nudo de 18 in por
+      6 in, «a height of 6 in. = 2(3 in. cover)»: wt = 6 in, el mismo de la prueba (T2, 6 No. 9 con centroide a 3 in).
+      El manual solo verifica la biela S3 («Strut effective strength controls»). Con esos datos, la cara del tirante
+      da 264 000/(6·20) = 2200 psi > φ·fce = 2040 psi. El FAIL es un chequeo más estricto del módulo, con el cálculo a
+      la vista; no se cambia ni el código ni la prueba.
+  - **Propiedades** (`tests/oracles/derive_stm_nodes.py` → `tests/oracles/mechanics/stm_nodes.json`): nudos
+    hidrostáticos 3-4-5 y equilátero, subdivisión de cuatro fuerzas, tramo de eje y botella; y, en el dominio,
+    bielas cruzadas (FAIL), un elemento delgado que no cabe (FAIL) y una botella que no cabe (nota).
+- **Ajuste del usuario para F6:** si el chequeo de solapes da muchos FAIL en modelos de la GO con nudos cercanos, no se
+  relaja; se mide el flujo de diseño con `joint_fraction > 0` (F4a) para reducir los nudos interiores (parámetro del
+  engine; no reabre F4).
+- **Medición en un modelo de la GO** (HGS-1, 112 miembros y 58 nudos, llevado a 4 × 2 m con 500 kN): `stm_checks`
+  tarda menos de 1 s y da muchos FAIL de cabida, como se previó; se medirá en F6 con `joint_fraction > 0`.
+- **Verificación por mutación de `nodal.py`** (pedido del usuario, porque sus pruebas se escribieron después del
+  código): se rompió cada función (un signo, un factor o un límite) y se corrieron `test_stm_nodes.py` y
+  `test_stm_checks.py`.
+  - Primera vuelta, 9 de 11 detectadas. Sobrevivieron `face_distances` (cada cara recibe la cota de sus dos vecinas y
+    reducir una no se nota) y `face_segment` (acortar un extremo no cambia la envolvente del triángulo hidrostático).
+  - Se agregó un caso sin redundancia: dos barras a 90° con distancias 2 y 1, y los extremos de una cara.
+  - Segunda vuelta, **11 de 11 detectadas**: `face_distances`, `face_segment`, `nodal_polygon`, `strut_band`,
+    `bottle_band`, `resultants`, `axis_extent`, `_line_interval`, `strut_end_width`, `anchorage_length` y
+    `boundary_offset`. El archivo se restauró después de cada mutación.
+- **Pruebas:** `tests/test_stm_nodes.py` (13; las seis de dominio fallaban antes).
+
 ## Consultas abiertas
 
 ### C-017: presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163)

@@ -730,6 +730,48 @@ Ejemplo resuelto para validar: Wight 9.ª ed., Ej. 17-1 (viga de gran altura, AC
 transcripción del agente y los valores reconstruidos están en `tests/oracles/derive_stm_checks.py`. El MNL-17(21) está
 escaneado sin capa de texto y no se pudo leer; la guía CRSI no usa bielas y tirantes.
 
+## Fuentes de F5b-2: nudos interiores y cabida (D-193)
+
+Leídas el 2026-12-08 por agentes de solo lectura. Wight con `pdftotext`; el MNL-17, escaneado, renderizado con
+pypdfium2 en el scratchpad. Las páginas son índices del PDF.
+
+**Wight 9.ª ed., cap. 17 (ACI 318-25, in.-lb):**
+
+- Nudo hidrostático (p. 2306): caras ⟂ a las barras, mismo esfuerzo en todas, w1:w2:w3 = C1:C2:C3. La cara de un
+  tirante se toma como una placa hipotética en su extremo.
+- Nudo extendido (pp. 2309–2311):
+  - es la alternativa práctica: el nudo más el concreto en las prolongaciones de bielas, apoyos y tirantes;
+  - las tensiones de cara pueden diferir si las resultantes coinciden, no superan fce y son uniformes en cada cara;
+  - la Ec. 17-14, ws = wt·cosθ + ℓb·sinθ, vale también fuera de lo hidrostático.
+- Subdivisión (pp. 2313–2315, Fig. 17-15): con más de tres fuerzas, subnudos de tres fuerzas con una resultante
+  interna; el esfuerzo en la cara entre subnudos no debe superar fce.
+- En nudos interiores βc = 1 (Tabla 23.4.3(b), «other cases»). En los ejemplos, el ancho de cara usa el menor fce
+  entre biela y nudo.
+- Botella (p. 2289): bef = a + ℓ/6, sin superar el ancho disponible (hipótesis del autor sobre Schlaich y Weischede).
+- Cabida: «Struts cannot cross or overlap» (p. 2325) y «the entire truss fits within the beam» (p. 2337). Los ejemplos
+  solo piden dibujar a escala (pp. 2377, 2399–2401); no hay un procedimiento geométrico formal.
+- Ej. 17-1, nudo B bajo la columna (pp. 2343–2359):
+  - subnudos B1 (611 kips) y B2 (382 kips), con wB1 = 6.66 in y wB2 = 4.16 in (fce 3400 psi), que caben en la columna
+    de 24 in;
+  - la altura del nudo, 8.6 in, sale de φAs·fy = 590 kips.
+- Referencias del libro: Schlaich, Schäfer y Jennewein (1987), PCI J. 32(3); Schlaich y Schäfer (1991), Struct. Eng.
+  69(6); FIP (1999); ACI SP-208 (2002) y SP-273 (2010); ACI 445 (2020).
+
+**ACI MNL-17(21), vol. 2, cap. 14 (ACI 318-19, in.-lb), PDF 196–261 del archivo de 490 páginas:**
+
+- Cinco ejemplos: E1 y E2, vigas de gran altura; E3 y E4, ménsulas; E5, cabezal de cinco pilotes.
+- Siempre βc = 1. Ningún ejemplo usa nudos hidrostáticos ni verifica solapes, salvo una suma de áreas bajo la columna
+  en E5.
+- E2 (PDF 212–227):
+  - b = 20 in, f′c = 4000 psi, Pu = 456 kips, θ = 60°;
+  - nudos N1 (0, 6.5), N2 (45, 84.5), N3 (45, 6.5) y N4 (90, 84.5) in, con simetría en x = 135 in;
+  - N2 (CCT interior): la cara de S1, 264 000/(2040·20) = 6.5 in;
+  - N3 (CTT interior): la altura por la transferencia T1 − T2, 263 000/(0.75·2040·20) = 8.6 in.
+- Erratas que anotó el agente:
+  - E2: interiores llamadas «S2 y S3» y «Node N1» en el Step 11;
+  - E4: 1020 frente a 1530 psi;
+  - E5: imprime βs = 0.75 pero calcula con 0.6.
+
 ## Datos que no se pudieron extraer con seguridad
 
 Resumen de los **[VERIFICAR]** del documento:

@@ -20,7 +20,7 @@ tirantes (área y anclaje), ángulo biela–tirante y refuerzo distribuido, por 
 
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 from structurelab_rc.codes.registry import StrutAndTie
 from structurelab_rc.domain.basis import Basis
@@ -32,7 +32,7 @@ from structurelab_rc.domain.strut_and_tie.classification import INTERIOR, node_k
 from structurelab_rc.domain.strut_and_tie.details import RESTRAINT_CASES, Plate, StmDetails, TieBars
 from structurelab_rc.domain.strut_and_tie.strengths import lp_stresses, tie_requirements
 from structurelab_rc.errors import StructuredError, blocked, incomplete
-from structurelab_rc.mechanics.polygon import Point, frustum_base, ray_exit
+from structurelab_rc.mechanics.polygon import Point, convex_hull, frustum_base, ray_exit, separation
 from structurelab_rc.mechanics.stm import nodal
 from structurelab_rc.mechanics.stm.domain import Domain
 from structurelab_rc.mechanics.stm.layout import SINGLE_AREA, LayoutResult, Member
@@ -40,6 +40,8 @@ from structurelab_rc.model.catalog import RebarSpec
 
 MODEL, STRUT, NODE, TIE_AREA, TIE_ANCHOR = "Bielas y tirantes", "Biela", "Nudo", "Tirante: area", "Tirante: anclaje"
 ANGLE, DISTRIBUTED = "Angulo biela-tirante", "Refuerzo distribuido"
+STRUT_FIT, TIE_FIT = "Biela: cabida", "Tirante: cabida"
+_FIT = 0.5  # mm: tolerancia de los chequeos de cabida (dentro del dominio y traslapos)
 _ZERO = 1e-9  # fracción de la mayor fuerza por debajo de la cual una barra no trabaja
 _COLLINEAR = 1e-3  # rad: un tirante que sigue en línea recta por el nudo no se ancla allí
 _INSIDE = 1.0  # mm: los rayos desde la placa salen un poco dentro del dominio
@@ -80,6 +82,10 @@ class _Context:
     zones: tuple[_Zone, ...]
     kinds: tuple[dict[int, str], ...]
     largest: float
+    domain: Domain
+    groups: tuple[frozenset[int], ...] = ()
+    beta_s: dict[int, float] = field(default_factory=dict)
+    cache: dict[tuple[int, int], "_Shape"] = field(default_factory=dict)
 
     @property
     def phi(self) -> float:
@@ -91,6 +97,13 @@ class _Context:
 
     def zone_of(self, node: int) -> _Zone | None:
         return next((zone for zone in self.zones if node in zone.nodes), None)
+
+    def group_of(self, node: int) -> frozenset[int]:
+        """Los nudos que forman una sola zona con node: su placa, su grupo de subnudos o él solo."""
+        zone = self.zone_of(node)
+        if zone is not None:
+            return zone.nodes
+        return next((group for group in self.groups if node in group), frozenset({node}))
 
     def point(self, node: int) -> Point:
         x, y = self.layout.nodes[node][:2]
@@ -117,15 +130,20 @@ def stm_checks(basis: Basis, layout: LayoutResult, domain: Domain, loads: Sequen
     zones = tuple(_zone(plate, layout, polygons, details, code) for plate in details.plates)
     largest = max((abs(f) for member in layout.members for f in member.forces), default=0.0)
     pulling = _pulling(layout, loads, zones)
-    ctx = _Context(basis, code, clauses, lam, layout, loads, details, polygons, zones, node_kinds(layout, loads, pulling), largest)
+    groups = tuple(frozenset(group) for group in details.node_groups)
+    ctx = _Context(basis, code, clauses, lam, layout, loads, details, polygons, zones, node_kinds(layout, loads, pulling), largest,
+                   domain, groups)
     roles = strut_roles(layout, domain, details)
     distributed, reinforced = _distributed(ctx, roles)
+    beta_s = {bar: value for bar, role in roles.items() if (value := _strut_beta(ctx, role, reinforced.get(bar, False))) is not None}
+    ctx = replace(ctx, beta_s=beta_s)
     checks = [distributed]
     checks += [_strut(ctx, member, roles[member.bar], reinforced.get(member.bar, False)) for member in layout.members
                if member.bar in roles and not _internal(ctx, member)]
     checks += [_zone_check(ctx, zone) for zone in zones]
     checks += _interior_nodes(ctx)
     checks += _ties(ctx)
+    checks += _fits(ctx)
     checks += _angles(ctx)
     return tuple(checks)
 
@@ -173,9 +191,9 @@ def _pulling(layout: LayoutResult, loads: Sequence[Sequence[float]], zones: tupl
 
 
 def _internal(ctx: _Context, member: Member) -> bool:
-    """Una barra con los dos extremos en la misma placa es interna a esa zona nodal."""
-    zone = ctx.zone_of(member.nodes[0])
-    return zone is not None and member.nodes[1] in zone.nodes
+    """Una barra con los dos extremos en la misma placa o en el mismo grupo de subnudos es interna a esa zona nodal."""
+    group = ctx.group_of(member.nodes[0])
+    return len(group) > 1 and member.nodes[1] in group
 
 
 def _away(ctx: _Context, member: Member, node: int) -> Point:
@@ -331,10 +349,17 @@ def _distributed(ctx: _Context, roles: dict[int, tuple[str, bool]]) -> tuple[Che
 class _End:
     node: int
     fce: float
-    width: float | None  # ws con placa; None en un nudo interior
+    width: float  # ws con placa; en un nudo interior, el ancho de su cara (D-193)
+
+
+def _strut_beta(ctx: _Context, role: tuple[str, bool], reinforced: bool) -> float | None:
+    category = ctx.code.strut_category(role[0], reinforced)
+    return ctx.code.strut_coefficient(category, ctx.lam) if category else None
 
 
 def _strut_ends(ctx: _Context, member: Member, k: int, fce_strut: float, beta_s: float) -> list[_End]:
+    """Los dos extremos de la biela en la combinación k: fce del extremo y su ancho (ws con placa; en un nudo interior,
+    el ancho de su cara, D-193)."""
     ends = []
     for node in member.nodes:
         zone = ctx.zone_of(node)
@@ -342,9 +367,10 @@ def _strut_ends(ctx: _Context, member: Member, k: int, fce_strut: float, beta_s:
         fce = fce_strut if zone is None else ctx.code.strut_effective_strength(ctx.fc, beta_s, zone.beta_c)
         if not ctx.code.distributed_required():  # NSR C-A.3.1: la menor entre la del puntal y la del nodo
             fce = min(fce, _node_fce(ctx, zone, kind if zone is None else _zone_kind(ctx, zone, k)))
-        width = None
         if zone is not None:
             width = next(face.width for face in _faces(ctx, zone, k)[0] if face.member is not None and face.member.bar == member.bar)
+        else:
+            width = next(face.width for face in _shape(ctx, node, k).faces if face.key == member.bar)
         ends.append(_End(node, fce, width))
     return ends
 
@@ -352,8 +378,7 @@ def _strut_ends(ctx: _Context, member: Member, k: int, fce_strut: float, beta_s:
 def _strut(ctx: _Context, member: Member, role: tuple[str, bool], reinforced: bool) -> Check:
     """Fus ≤ φ·Fns en cada extremo y combinación (la que gobierna en el Check)."""
     name, label = STRUT, f"barra {member.bar}"
-    category = ctx.code.strut_category(role[0], reinforced)
-    beta_s = ctx.code.strut_coefficient(category, ctx.lam) if category else None
+    beta_s = ctx.beta_s.get(member.bar)
     clause = "; ".join(ctx.clauses[key] for key in ("strut_nominal", "strut_strength", "strut_coefficient", "strut_width"))
     if beta_s is None:
         return Check(name, Status.BLOCKED, (blocked(f"El papel de biela «{role[0]}» no existe en {ctx.basis.profile.id}"),),
@@ -362,18 +387,13 @@ def _strut(ctx: _Context, member: Member, role: tuple[str, bool], reinforced: bo
     t = ctx.details.thickness
     worst: tuple[float, int, _End, float] | None = None
     widths: dict[int, float] = {}
-    pending = False
     for k, force in enumerate(member.forces):
         if force >= 0 or not ctx.works(force):
             continue
         for end in _strut_ends(ctx, member, k, fce_strut, beta_s):
-            if end.width is None:
-                pending = True
-                ratio = 0.0
-            else:
-                widths[end.node] = end.width
-                ratio = -force / (ctx.phi * ctx.code.strut_nominal_strength(end.fce, end.width * t))
-            if worst is None or ratio > worst[0] or (worst[0] == 0.0 and end.width is None):
+            widths[end.node] = max(widths.get(end.node, 0.0), end.width)
+            ratio = -force / (ctx.phi * ctx.code.strut_nominal_strength(end.fce, end.width * t)) if end.width > 0 else math.inf
+            if worst is None or ratio > worst[0]:
                 worst = (ratio, k, end, -force)
     if worst is None:
         return Check(name, Status.PASS, clause=clause, member=label, note="No trabaja a compresión")
@@ -383,15 +403,11 @@ def _strut(ctx: _Context, member: Member, role: tuple[str, bool], reinforced: bo
     notes = []
     if role[1]:
         notes.append("Biela clasificada como de borde automaticamente; verificar")
-    status = Status.FAIL if ratio > 1 else Status.PASS
-    errors: tuple[StructuredError, ...] = ()
+    status = Status.FAIL if ratio > 1 + 1e-9 else Status.PASS
     if status == Status.FAIL and role[0] == INTERIOR and not reinforced:
         notes.append(f"Con el βs reducido no alcanza: {_EXITS}")
-    if status == Status.PASS and pending:
-        status = Status.INCOMPLETE
-        errors = (incomplete("Extremo en un nudo interior sin placa: la geometría del nudo queda pendiente (F5b-2)"),)
-    capacity = force / ratio if ratio > 0 else None
-    return Check(name, status, errors, clause=clause, member=label, case=str(k), demand=force, capacity=capacity, unit="N",
+    capacity = force / ratio if 0 < ratio < math.inf else None
+    return Check(name, status, clause=clause, member=label, case=str(k), demand=force, capacity=capacity, unit="N",
                  values=values, note="; ".join(notes))
 
 
@@ -422,24 +438,241 @@ def _zone_check(ctx: _Context, zone: _Zone) -> Check:
                  capacity=ctx.phi * fce, unit="MPa", values=values)
 
 
-def _interior_nodes(ctx: _Context) -> list[Check]:
-    """Los nudos sin placa: INCOMPLETE con el ancho requerido de cada cara (F5b-2)."""
-    t = ctx.details.thickness
-    out = []
-    for node in sorted({n for m in ctx.layout.members for n in m.nodes}):
-        if ctx.zone_of(node) is not None:
+@dataclass(frozen=True)
+class _NodeFace:
+    """Una cara de un nudo: la barra (−1: la carga o reacción), su dirección hacia afuera del nudo, el ancho que exige su
+    fuerza, el que se usa (en un tirante, el wt del refuerzo si es mayor) y la distancia impuesta (cara sobre el borde)."""
+
+    key: int
+    direction: Point
+    required: float
+    width: float
+    fixed: float | None = None
+
+
+@dataclass(frozen=True)
+class _Shape:
+    """La zona de un nudo en una combinación: sus caras, sus distancias, sus segmentos, el polígono y los anchos de las
+    caras internas de la subdivisión de Wight."""
+
+    faces: tuple[_NodeFace, ...]
+    distances: tuple[float, ...]
+    segments: tuple[tuple[Point, Point], ...]
+    polygon: tuple[Point, ...]
+    internal: tuple[float, ...] = ()
+
+
+def _strut_fce(ctx: _Context, member: Member) -> float:
+    beta_s = ctx.beta_s.get(member.bar)
+    return math.inf if beta_s is None else ctx.code.strut_effective_strength(ctx.fc, beta_s, 1.0)
+
+
+def _net(entries: list[tuple[Member, Point, float]], member: Member, direction: Point, force: float) -> float:
+    """La fuerza de la cara: si otro tirante sigue en línea recta por el nudo, la diferencia (la zona nodal desarrolla la
+    diferencia entre los tirantes de uno y otro lado, NSR C-A.4.3.1; MNL-17 E2, Step 12). Una biela que sigue de largo
+    pasa con su fuerza completa."""
+    for other, u, f in entries:
+        if other.bar != member.bar and force > 0 and f > 0 and direction[0] * u[0] + direction[1] * u[1] < 0 \
+                and nodal.acute_angle(direction, u) < _COLLINEAR:
+            return abs(abs(force) - abs(f))
+    return abs(force)
+
+
+def _interior_faces(ctx: _Context, node: int, k: int) -> list[_NodeFace]:
+    """Las caras de un nudo sin placa en la combinación k (D-193, decisión 1): wi = Fi/(φ·fce,i·t), con fce,i la menor
+    entre la de la biela y la del nudo (βc = 1); el tirante con su wt si es mayor; la carga o reacción, con la del nudo y
+    apoyada en el borde si este queda al alcance de la zona (decisión 4)."""
+    point, t = ctx.point(node), ctx.details.thickness
+    fce_node = _node_fce(ctx, None, ctx.kinds[k].get(node, "CCC"))
+    entries = [(m, _away(ctx, m, node), m.forces[k]) for m in ctx.layout.members
+               if node in m.nodes and ctx.works(m.forces[k]) and not _internal(ctx, m)]
+    faces = []
+    for member, u, force in entries:
+        fce = min(_strut_fce(ctx, member), fce_node) if force < 0 else fce_node
+        required = _net(entries, member, u, force) / (ctx.phi * fce * t)
+        bars = ctx.details.ties.get(member.bar) if force > 0 else None
+        faces.append(_NodeFace(member.bar, u, required, max(required, 2 * bars.centroid_depth) if bars else required))
+    fx, fy = _external(ctx.layout, ctx.loads, k, node)
+    magnitude = math.hypot(fx, fy)
+    if magnitude > _ZERO * ctx.largest:
+        u = (-fx / magnitude, -fy / magnitude)
+        required = magnitude / (ctx.phi * fce_node * t)
+        reach = max((face.width for face in faces), default=required)
+        gap = ray_exit(point, u, ctx.polygons)
+        faces.append(_NodeFace(-1, u, required, required, gap if gap <= reach else None))
+    return faces
+
+
+def _shape(ctx: _Context, node: int, k: int) -> _Shape:
+    """La zona de un nudo sin placa en la combinación k (decisiones 2 y 3), con caché."""
+    key = (node, k)
+    if key in ctx.cache:
+        return ctx.cache[key]
+    point = ctx.point(node)
+    faces = _interior_faces(ctx, node, k)
+    distances = nodal.face_distances([f.direction for f in faces], [f.width for f in faces], [f.fixed for f in faces])
+    segments = tuple(nodal.face_segment(point, f.direction, f.width, d) for f, d in zip(faces, distances, strict=True))
+    fx, fy = _external(ctx.layout, ctx.loads, k, node)
+    vectors = [(m.forces[k] * u[0], m.forces[k] * u[1]) for m in ctx.layout.members if node in m.nodes and not _internal(ctx, m)
+               for u in (_away(ctx, m, node),)] + [(fx, fy)]
+    fce_node = _node_fce(ctx, None, ctx.kinds[k].get(node, "CCC"))
+    internal = tuple(math.hypot(*r) / (ctx.phi * fce_node * ctx.details.thickness) for r in nodal.resultants(vectors))
+    shape = _Shape(tuple(faces), tuple(distances), segments, nodal.nodal_polygon(point, segments), internal)
+    ctx.cache[key] = shape
+    return shape
+
+
+def _plate_shape(ctx: _Context, zone: _Zone, k: int) -> tuple[tuple[Point, ...], dict[tuple[int, int], tuple[Point, Point]]]:
+    """La zona de una placa en la combinación k: la placa sobre el borde y, en cada nudo, las caras de las barras que
+    llegan (ws de las bielas, wt de los tirantes) a la distancia que evita cruzarse con la placa y entre ellas. Devuelve
+    el polígono y el segmento de cada cara por (nudo, barra)."""
+    widths = {face.member.bar: face.width for face in _faces(ctx, zone, k)[0] if face.member is not None}
+    xs = [ctx.point(n)[0] for n in zone.nodes]
+    ys = [ctx.point(n)[1] for n in zone.nodes]
+    center = (sum(xs) / len(xs), sum(ys) / len(ys))
+    outward = (-zone.normal[0], -zone.normal[1])
+    gap = ray_exit(center, outward, ctx.polygons)
+    surface = (center[0] + gap * outward[0], center[1] + gap * outward[1])
+    points: list[Point] = list(nodal.face_segment(surface, outward, zone.plate.length, 0.0))
+    segments: dict[tuple[int, int], tuple[Point, Point]] = {}
+    for node in zone.nodes:
+        point = ctx.point(node)
+        members = [(m, _away(ctx, m, node)) for m in ctx.layout.members if node in m.nodes and m.bar in widths and not _internal(ctx, m)]
+        directions = [u for _, u in members] + [outward]
+        sizes = [widths[m.bar] for m, _ in members] + [zone.plate.length]
+        fixed: list[float | None] = [None] * len(members) + [ray_exit(point, outward, ctx.polygons)]
+        distances = nodal.face_distances(directions, sizes, fixed)
+        for (member, u), width, distance in zip(members, sizes, distances, strict=False):
+            segments[(node, member.bar)] = nodal.face_segment(point, u, width, distance)
+            points.extend(segments[(node, member.bar)])
+        points.append(point)
+    return convex_hull(tuple(points)), segments
+
+
+@dataclass(frozen=True)
+class _Envelope:
+    """La zona de un nudo (o de su placa) con todas las combinaciones: el polígono y, por barra, el segmento de su cara
+    más ancha."""
+
+    polygon: tuple[Point, ...]
+    faces: dict[int, tuple[Point, Point]]
+
+
+def _envelope(ctx: _Context, node: int) -> _Envelope:
+    zone = ctx.zone_of(node)
+    point = ctx.point(node)
+    points: list[Point] = [point]
+    widest: dict[int, tuple[Point, Point]] = {}
+
+    def keep(bar: int, segment: tuple[Point, Point]) -> None:
+        if bar >= 0 and (bar not in widest or math.dist(*segment) > math.dist(*widest[bar])):
+            widest[bar] = segment
+
+    for k in range(len(ctx.loads)):
+        if zone is not None:
+            polygon, segments = _plate_shape(ctx, zone, k)
+            points.extend(polygon)
+            for (owner, bar), segment in segments.items():
+                if owner == node:
+                    keep(bar, segment)
             continue
-        values = []
-        for member in ctx.layout.members:
-            if node not in member.nodes:
-                continue
-            widths = [abs(f) / (ctx.phi * _node_fce(ctx, None, ctx.kinds[k].get(node, "CCC")) * t)
-                      for k, f in enumerate(member.forces) if ctx.works(f)]
-            if widths:
-                values.append((f"w req barra {member.bar}", max(widths)))
-        error = incomplete("Nudo interior sin placa: la geometría de la zona nodal queda pendiente (F5b-2)")
-        out.append(Check(NODE, Status.INCOMPLETE, (error,), clause=ctx.clauses["node_strength"], member=f"nudo {node}",
-                         values=tuple(values)))
+        shape = _shape(ctx, node, k)
+        points.extend(shape.polygon)
+        for face, segment in zip(shape.faces, shape.segments, strict=True):
+            keep(face.key, segment)
+    return _Envelope(convex_hull(tuple(points)), widest)
+
+
+def _inside(ctx: _Context, polygon: tuple[Point, ...]) -> bool:
+    """Si el polígono queda dentro del dominio (sus vértices y sus lados), con la tolerancia de cabida."""
+    if not all(ctx.domain.contains_point(p, _FIT) for p in polygon):
+        return False
+    return all(ctx.domain.contains_segment(a, polygon[(i + 1) % len(polygon)], _FIT) for i, a in enumerate(polygon))
+
+
+def _overlaps(first: tuple[Point, ...], second: tuple[Point, ...]) -> bool:
+    return len(first) >= 3 and len(second) >= 3 and separation(first, second) < -_FIT  # noqa: PLR2004
+
+
+def _interior_nodes(ctx: _Context) -> list[Check]:
+    """Los nudos sin placa (solos o en grupos de subnudos, D-193): cada cara con el ancho que exige su barra, la zona
+    nodal construida con ellas y su cabida: dentro del dominio y sin superponerse con las zonas de otros nudos."""
+    nodes = sorted({n for m in ctx.layout.members for n in m.nodes})
+    envelopes = {node: _envelope(ctx, node) for node in nodes}
+    done: set[int] = set()
+    out = []
+    for node in nodes:
+        if ctx.zone_of(node) is not None or node in done:
+            continue
+        group = sorted(ctx.group_of(node))
+        done.update(group)
+        values: list[tuple[str, float]] = []
+        problems = []
+        for member_node in group:
+            values += _face_values(ctx, member_node, len(group) > 1)
+            if not _inside(ctx, envelopes[member_node].polygon):
+                problems.append(f"la zona del nudo {member_node} sale del dominio")
+            for other in nodes:
+                if other not in ctx.group_of(member_node) and _overlaps(envelopes[member_node].polygon, envelopes[other].polygon):
+                    problems.append(f"la zona del nudo {member_node} se superpone con la del nudo {other}")
+        label = f"nudo {group[0]}" if len(group) == 1 else "nudos " + ", ".join(str(n) for n in group)
+        clause = "; ".join((ctx.clauses["node_strength"], ctx.clauses["node_coefficient"], ctx.clauses["node_area"],
+                            "Wight 9.ª ed. 17.6 (nudos hidrostáticos, subdivisión)"))
+        out.append(Check(NODE, Status.FAIL if problems else Status.PASS, clause=clause, member=label, values=tuple(values),
+                         note="; ".join(dict.fromkeys(problems))))
+    return out
+
+
+def _face_values(ctx: _Context, node: int, grouped: bool) -> list[tuple[str, float]]:
+    """Los anchos exigidos de las caras del nudo (el mayor entre combinaciones) y los de sus caras internas."""
+    required: dict[int, float] = {}
+    internal = 0.0
+    for k in range(len(ctx.loads)):
+        shape = _shape(ctx, node, k)
+        for face in shape.faces:
+            required[face.key] = max(required.get(face.key, 0.0), face.required)
+        internal = max([internal, *shape.internal])
+    values = [(f"w barra {key}", width) for key, width in sorted(required.items()) if key >= 0]
+    if -1 in required:
+        values.append((f"w carga nudo {node}" if grouped else "w carga", required[-1]))
+    if internal > 0:
+        values.append((f"w interna nudo {node}" if grouped else "w interna", internal))
+    return values
+
+
+def _fits(ctx: _Context) -> list[Check]:
+    """La cabida de cada biela (el trapecio entre las caras de sus extremos: dentro del dominio, sin superponerse con
+    otra biela que no comparta un nudo ni con zonas ajenas, 23.2.6 / C-A.2.4) y de cada tirante (dentro del dominio;
+    puede cruzar bielas, 23.2.5 / C-A.2.4). La botella (bef = a + ℓ/6) que no cabe es solo una nota (decisión del
+    usuario)."""
+    nodes = sorted({n for m in ctx.layout.members for n in m.nodes})
+    envelopes = {node: _envelope(ctx, node) for node in nodes}
+    bands: dict[int, tuple[Member, tuple[Point, ...], tuple[Point, ...]]] = {}
+    for member in ctx.layout.members:
+        if _internal(ctx, member):
+            continue
+        a, b = member.nodes
+        if member.bar not in envelopes[a].faces or member.bar not in envelopes[b].faces:
+            continue
+        start, end = envelopes[a].faces[member.bar], envelopes[b].faces[member.bar]
+        bands[member.bar] = (member, nodal.strut_band(start, end), nodal.bottle_band(start, end))
+    out = []
+    for bar, (member, band, bottle) in bands.items():
+        strut = member.kind in {"strut", "mixed"}
+        problems = [] if _inside(ctx, band) else ["la banda sale del dominio"]
+        if strut:
+            ends = ctx.group_of(member.nodes[0]) | ctx.group_of(member.nodes[1])
+            for other, (other_member, other_band, _) in bands.items():
+                shared = ends & (ctx.group_of(other_member.nodes[0]) | ctx.group_of(other_member.nodes[1]))
+                if other != bar and other_member.kind in {"strut", "mixed"} and not shared and _overlaps(band, other_band):
+                    problems.append(f"se superpone con la biela {other}")
+            problems += [f"se superpone con la zona del nudo {n}" for n in nodes if n not in ends and _overlaps(band, envelopes[n].polygon)]
+        notes = list(dict.fromkeys(problems))
+        if strut and not _inside(ctx, bottle):
+            notes.append("la botella (bef = a + ℓ/6, Wight Ec. 17-2) no cabe: menos expansión transversal")
+        clause = (f"{ctx.clauses['crossings']}; 23.2.2" if ctx.clauses["crossings"].startswith("23") else ctx.clauses["crossings"])
+        out.append(Check(STRUT_FIT if strut else TIE_FIT, Status.FAIL if problems else Status.PASS, clause=clause,
+                         member=f"barra {bar}", note="; ".join(notes)))
     return out
 
 
@@ -484,16 +717,16 @@ def _anchorage(ctx: _Context, member: Member, node: int, bars: TieBars, spec: Re
     label = f"barra {member.bar} nudo {node}"
     clause = f"{ctx.clauses['anchorage']}; {ctx.clauses['anchorage_length']}"
     zone = ctx.zone_of(node)
-    if zone is None:
-        error = incomplete("Anclaje en un nudo interior sin placa: queda pendiente con su geometría (F5b-2)")
-        return Check(TIE_ANCHOR, Status.INCOMPLETE, (error,), clause=clause, member=label)
     away = _away(ctx, member, node)
     outward = (-away[0], -away[1])
     end = ray_exit(ctx.point(node), outward, ctx.polygons) - bars.cover
     wt = 2 * bars.centroid_depth
-    angles = [nodal.acute_angle(away, _away(ctx, m, n)) for m, n in _entering(ctx, zone, k) if m.forces[k] < 0]
-    available = min((nodal.anchorage_length(end, zone.plate.length, wt, a) for a in angles if a > 0),
-                    default=nodal.anchorage_length(end, zone.plate.length, wt, math.pi / 2))
+    if zone is None:  # nudo interior (D-193): hasta donde el eje sale de la zona nodal extendida
+        available = end + _extended_reach(ctx, member, node, away)
+    else:
+        angles = [nodal.acute_angle(away, _away(ctx, m, n)) for m, n in _entering(ctx, zone, k) if m.forces[k] < 0]
+        available = min((nodal.anchorage_length(end, zone.plate.length, wt, a) for a in angles if a > 0),
+                        default=nodal.anchorage_length(end, zone.plate.length, wt, math.pi / 2))
     shape, hook_angle = developed_end(bars.end)
     db = spec.diameter_mm
     anchorage = BarAnchorage(db, shape, hook_angle, cb=bars.cover + db / 2, clear_cover=bars.cover,
@@ -501,6 +734,21 @@ def _anchorage(ctx: _Context, member: Member, node: int, bars: TieBars, spec: Re
     required = required_length(ctx.basis.profile, ctx.basis.materials, anchorage, ctx.basis.seismic_level)
     check = development_check(TIE_ANCHOR, required, available)
     return replace(check, member=label, case=str(k), clause=f"{clause}; {check.clause}" if check.clause else clause)
+
+
+def _extended_reach(ctx: _Context, member: Member, node: int, away: Point) -> float:
+    """El tramo del eje del tirante, hacia el vano, dentro de la zona nodal extendida: la zona del nudo unida a las bandas
+    de las bielas que llegan a él (R23.8.4 / C-RA.4.3; D-193, decisión 8)."""
+    envelope = _envelope(ctx, node)
+    polygons = [envelope.polygon]
+    for other in ctx.layout.members:
+        if other.bar == member.bar or node not in other.nodes or other.kind not in {"strut", "mixed"} or _internal(ctx, other):
+            continue
+        far = other.nodes[1] if other.nodes[0] == node else other.nodes[0]
+        far_faces = _envelope(ctx, far).faces
+        if other.bar in envelope.faces and other.bar in far_faces:
+            polygons.append(nodal.strut_band(envelope.faces[other.bar], far_faces[other.bar]))
+    return nodal.axis_extent(ctx.point(node), away, polygons)
 
 
 # --- Ángulos ---

@@ -61,7 +61,8 @@ class StmDetails:
     (barra de la ground structure → barras); malla distribuida; la restricción lateral de las bielas según ACI 23.5.3
     (caso "a", "b" o "c"), para todo el elemento (restraint) o por biela (restrained_struts, que manda), con la que no se
     exige malla (Tabla 23.5.1, fila (c)); anulaciones del papel de las bielas (barra → "interior" o "tension"); y el
-    ángulo máximo (grados) con un borde para clasificar una biela como de borde (D-192)."""
+    ángulo máximo (grados) con un borde para clasificar una biela como de borde (D-192); y los grupos de nudos que forman
+    un solo nudo subdividido sin placa (como B1–B2 de Wight bajo una columna; sus barras internas no son bielas, D-193)."""
 
     thickness: float
     cover: float
@@ -72,3 +73,4 @@ class StmDetails:
     restrained_struts: Mapping[int, str] = field(default_factory=dict)
     roles: Mapping[int, str] = field(default_factory=dict)
     boundary_angle: float = 10.0
+    node_groups: tuple[tuple[int, ...], ...] = ()
