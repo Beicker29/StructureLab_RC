@@ -26,6 +26,7 @@ criterio, en [decisions.md](docs/decisions.md). Todas las salidas incluyen `resu
 | T invertida de dos o más columnas alineadas, rectangular, trapezoidal o en planta T, L o I (D-167; su diseño, D-170) | Viga con capas declaradas, aletas y geotecnia | Sí | Sí | Sí, verificación y diseño | [zapatas](docs/formatos/zapatas.md) |
 | Cabezal sobre pilotes | Una o varias columnas: geotecnia de los pilotes, flexión por secciones, franjas de columna, cortante, punzonamiento (guía CRSI, P1 a P4 y grupos), conexión; esquinas recortadas con una columna; hasta 16 pilotes | Una columna: número y arreglo de pilotes, o solo el cabezal con los pilotes declarados | Sí | Sí, verificación y diseño | [cabezales](docs/formatos/cabezales.md) |
 | Muro de contención en voladizo (D-173, D-176, D-177) | Empuje (Rankine, Coulomb, Ko o declarado), estabilidad, presiones, pantalla, base y llave de cortante; talud, sobrecarga, pantalla variable, sin puntera o sin talón; sismo pseudoestático | Etapa B1 (D-180): puntera, talón, espesores y refuerzo de menor costo, pantalla constante y sin llave | Sí | — | [muros](docs/formatos/muros.md) |
+| Región de bielas y tirantes, 2D (D-184; F6a, D-194) | Modelo generado por optimización de layout (LP, optimización geométrica y nudos en los cruces de bielas); bielas, nudos, tirantes, anclaje, ángulo, refuerzo distribuido y cabida (ACI 23, NSR-10 C-A), por combinación mayorada | Barras de los tirantes (selección automática con anulación) | Pendiente (F6b, F6c) | — | [stm](docs/formatos/stm.md) |
 | Columnas, losas y muros (de sótano y estructurales) | Pendiente | Pendiente | Pendiente | — | — |
 
 ## Instalación
@@ -39,7 +40,8 @@ source .venv/bin/activate       # Linux y macOS
 pip install -e ".[dev]"
 ```
 
-Extras opcionales: `pdf` (fpdf2) y `cad` (ezdxf).
+Extras opcionales: `pdf` (fpdf2), `cad` (ezdxf) y `opt` (highspy y scipy, que necesitan el diseño por tipologías con MILP
+y las regiones de bielas y tirantes).
 
 ## Uso
 

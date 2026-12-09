@@ -10,6 +10,7 @@ from structurelab_rc.model.layout import internal
 from structurelab_rc.model.pile_cap import PileCap, PileCapSoil
 from structurelab_rc.model.reinforcement import ReinforcementLayout
 from structurelab_rc.model.retaining_wall import RetainingSoil, RetainingWall
+from structurelab_rc.model.strut_and_tie import StmRegion
 
 N_PER_KN = 1e3
 NMM_PER_KNM = 1e6
@@ -198,6 +199,7 @@ class Project(_Input):
     pile_caps: tuple[PileCap, ...] = ()
     retaining_soil: RetainingSoil | None = None  # D-173: el suelo de los muros de contención
     retaining_walls: tuple[RetainingWall, ...] = ()  # D-173: muros de contención en voladizo
+    stm_regions: tuple[StmRegion, ...] = ()  # D-194: regiones de bielas y tirantes
     detailing: DetailingSettings | None = None  # D-125: sin él no se despieza
     drawing: DrawingSettings | None = None  # D-126: sin él no se dibuja; requiere detailing
     min_clear_spacing: PositiveFloat | None = None  # D-156: separación libre mínima entre zapatas vecinas (mm); solo avisa
@@ -216,8 +218,9 @@ class Project(_Input):
     def _check_content(self) -> Self:
         any_footing = bool(self.footings or self.combined_footings)
         _check_wall_soil(self.retaining_walls, self.retaining_soil)
-        if not self.members and not any_footing and not self.pile_caps and not self.retaining_walls:
-            raise ValueError("el proyecto debe tener al menos un miembro, una zapata, un cabezal o un muro de contención")
+        if not self.members and not any_footing and not self.pile_caps and not self.retaining_walls and not self.stm_regions:
+            raise ValueError("el proyecto debe tener al menos un miembro, una zapata, un cabezal, un muro de contención o una "
+                             "región de bielas y tirantes")
         if self.pile_caps and (self.footings or self.combined_footings):
             raise ValueError("un proyecto no mezcla zapatas y cabezales: cada uno lleva su suelo (soil)")
         if self.pile_caps and self.pile_soil is None:
@@ -230,9 +233,10 @@ class Project(_Input):
             raise ValueError("soil solo se declara con zapatas")
         ids = ([member.id for member in self.members] + [footing.id for footing in self.footings]
                + [footing.id for footing in self.combined_footings] + [cap.id for cap in self.pile_caps]
-               + [wall.id for wall in self.retaining_walls])
+               + [wall.id for wall in self.retaining_walls] + [region.id for region in self.stm_regions])
         if len(ids) != len(set(ids)):
-            raise ValueError("los identificadores de miembros, zapatas, cabezales y muros deben ser únicos")
+            raise ValueError("los identificadores de miembros, zapatas, cabezales, muros y regiones de bielas y tirantes deben ser "
+                             "únicos")
         if self.drawing is not None and self.detailing is None:
             raise ValueError("drawing requiere detailing: el dibujo rotula las marcas de la cartilla (D-126)")
         if self.detailing is not None:

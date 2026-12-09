@@ -13,6 +13,7 @@ from structurelab_rc.model.footing import BarSet, Dowels, FootingBody
 from structurelab_rc.model.project import Member, Project, Station
 from structurelab_rc.model.reinforcement import BarPosition, BarSpacing, Stirrups
 from structurelab_rc.model.retaining_wall import RetainingWall
+from structurelab_rc.model.strut_and_tie import StmRegion
 
 CHECK_NAME = "Validacion de entrada"
 
@@ -220,4 +221,17 @@ def validate_project(project: Project, bars: Sequence[RebarSpec]) -> Check:
         errors.extend(_footing_errors(cap, specs, profile))
     for wall in project.retaining_walls:  # D-173
         errors.extend(_wall_errors(wall, specs))
+    for region in project.stm_regions:  # D-194
+        errors.extend(_stm_errors(region, specs))
     return check_from_errors(CHECK_NAME, errors)
+
+
+def _stm_errors(region: StmRegion, specs: dict[str, RebarSpec]) -> Iterator[StructuredError]:
+    """Las barras de una región de bielas y tirantes (D-194) están en el catálogo: las permitidas para los tirantes, las de
+    las anulaciones y las de la malla distribuida."""
+    used = [("permitida para los tirantes", name) for name in region.reinforcement.bars]
+    used += [("de una anulación de tirante", override.designation) for override in region.reinforcement.overrides]
+    used += [("de la malla distribuida", layer.designation) for layer in (region.mesh.layers if region.mesh else ())]
+    for role, name in used:
+        if name not in specs:
+            yield invalid_input(f"La barra {name} {role} de la región '{region.id}' no está en el catálogo", member=region.id)

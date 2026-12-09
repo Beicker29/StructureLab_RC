@@ -2,7 +2,8 @@
 
 Estado: **aprobada por el usuario con ajustes** (2026-12-04, D-184). F1 cerrada (D-185); F2 cerrada (D-186); F3 cerrada
 (D-187); F4a cerrada (D-188); F4b cerrada (D-189); F4c
-cerrada (D-190), antes de F5 por decisión del usuario; F5a y el posproceso de cruces cerrados (D-191).
+cerrada (D-190), antes de F5 por decisión del usuario; F5a y el posproceso de cruces cerrados (D-191); F5b-1 y F5b-2
+(D-192, D-193) y F6a (D-194) cerradas.
 
 Fuente de las ecuaciones y los casos: [NOTES.md](NOTES.md) (claves `[X20-k]`, `[X22-k]`, `[X24-k]`, `[LG23-k]`,
 `[HGS19-k]`, `[HG15-k]`, `[FG20-k]` y `[M-k]` para lo propio del módulo). Las normas: ACI CODE-318-25, capítulo 23, y
@@ -27,9 +28,18 @@ NSR-10, Apéndice C-A, leídas de los PDF de `references/` en la fase F5.
 - [x] F5b-2: nudos interiores sin placa (cada cara con el ancho que exige su barra, subdivisión de Wight, nudo
   extendido) y cabida de zonas nodales y bielas en el dominio, sin superponerse (D-193, 2026-12-08).
 - [ ] F5c: combinaciones NSR-10/ACI desde cargas base, con generación incremental de combinaciones (riesgo 11).
-- [ ] F6: dibujo SVG, memoria, despiece y selección de las barras de los tirantes (D-192).
-  - Medir el flujo de diseño con `joint_fraction > 0` (F4a) para reducir nudos interiores si el chequeo de solapes de
-    F5b-2 da muchos FAIL en modelos de la GO (D-193; parámetro del engine, no reabre F4).
+  **Diferida hasta después de F6** (decisión del usuario, 2026-12-09); exige una D-xxx que la declare excepción a la
+  regla del repo «no se generan combinaciones».
+- F6 partida en tres (decisión del usuario, 2026-12-09):
+  - [x] F6a: entrada JSON (`stm_regions` en el proyecto), flujo de diseño en el engine, selección automática de las barras
+    de los tirantes con anulación, verificaciones, `resultado.json`, memoria (texto y PDF), ejemplos en los dos perfiles,
+    formato y huellas (D-194, 2026-12-09). Se midió `joint_fraction > 0`: 0.06 deja el modelo limpio (D-194); el valor
+    por omisión lo decide el usuario.
+  - [ ] F6b: figuras SVG del modelo (por combinación y envolvente) en `reporting/figures.py`, como figura de cálculo, y en
+    la memoria.
+  - [ ] F6c: despiece y cartilla de los tirantes (y su dibujo).
+  - Pendiente: tirantes en varias capas, con el centroide y wt coherentes con D-185 (hoy, una capa; si no cabe, FAIL con
+    la salida en la nota, D-194).
 - [ ] F7: 3D y cabezales de pilotes.
   - Verificación automática de ACI 23.5.3(b) en 3D: el concreto a cada lado de la biela ≥ la mitad de su ancho; con eso
     las bielas de los cabezales quedan restringidas sin malla (Tabla 23.5.1, fila (c)) sin declararlo (D-192). En F5b-1
@@ -349,6 +359,13 @@ Opciones, no por omisión: el MILP sin cruces de bielas (F4c, D-190, `start = "m
     100 mm ya tarda ~100 s, D-187). Idea a evaluar en el plan de F5 (decisión del usuario, 2026-12-05): resolver con un
     subconjunto de combinaciones, verificar las demás con el diseño obtenido y agregar solo las violadas, como un
     *member adding* sobre las combinaciones.
+12. **Varias combinaciones que se invierten (F6a, D-194):** con cargas que cambian de sentido entre combinaciones (la viga
+    de X22-1 con su par L3), el LP conjunto superpone mecanismos y la GO deja modelos de 25 a 42 barras con decenas de FAIL
+    de cabida, nudos y anclajes, y tarda de 20 a 135 s. Por revisar antes de F5c: más longitud de nudo, MOST o un
+    criterio de simplificación por combinación.
+13. **`joint_fraction = 0` por omisión (F6a, D-194):** deja nudos interiores cercanos que no caben y barras finas fuera de
+    los miembros (~0.2 % de desequilibrio en el modelo reportado). Con 0.06, la viga de gran altura da la cercha limpia;
+    el valor por omisión lo decide el usuario.
 
 ## Preguntas abiertas
 

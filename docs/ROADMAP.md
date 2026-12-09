@@ -22,7 +22,11 @@ plan, fases y criterios en [docs/stm/SPEC.md](stm/SPEC.md)). Cerradas F1, domini
 de volumen mínimo con dos áreas por barra y *member adding* (D-186); F3, varias combinaciones (D-187); F4a, costo por
 nudo (D-188); F4b, optimización geométrica (D-189); F4c, layout sin cruces de bielas con MILP (D-190); y F5a, tensiones normativas del LP y área de los tirantes, con el
 posproceso de cruces (D-191); F4 congelada (D-191); y F5b-1, bielas, nudos con placa, tirantes, anclaje y refuerzo distribuido con
-la geometría real (D-192); y F5b-2, nudos interiores y cabida del modelo (D-193). Sigue F5c. F7 (3D y cabezales) se alinea con el módulo de cabezales y F8 (optimización de costo) prioriza los cabezales.
+la geometría real (D-192); y F5b-2, nudos interiores y cabida del modelo (D-193); y F6a, entrada JSON, flujo de diseño
+en el engine, barras de los tirantes, resultado, memoria, ejemplos y huellas (D-194). Siguen F6b (figuras SVG del modelo)
+y F6c (despiece de los tirantes). **F5c (combinaciones desde cargas base) queda diferida hasta después de F6** (decisión
+del usuario, 2026-12-09). F7 (3D y cabezales) se alinea con el módulo de cabezales y F8 (optimización de costo)
+prioriza los cabezales.
 
 Después, el usuario elige entre:
 

@@ -1,0 +1,133 @@
+{
+  "description": "Selección de barras de tirantes (D-194): designación común por volumen, menor área por tirante y tirantes que no caben en una capa.",
+  "catalog": {
+    "#4": {
+      "diameter_mm": 12.7,
+      "area_mm2": 129.0
+    },
+    "#5": {
+      "diameter_mm": 15.9,
+      "area_mm2": 199.0
+    },
+    "#6": {
+      "diameter_mm": 19.1,
+      "area_mm2": 284.0
+    },
+    "#7": {
+      "diameter_mm": 22.2,
+      "area_mm2": 387.0
+    },
+    "#8": {
+      "diameter_mm": 25.4,
+      "area_mm2": 510.0
+    }
+  },
+  "cases": [
+    {
+      "id": "comun-por-volumen",
+      "required": [
+        705.0,
+        250.0
+      ],
+      "lengths": [
+        2200.0,
+        1000.0
+      ],
+      "thickness": 300.0,
+      "bars": [
+        "#5",
+        "#6",
+        "#8"
+      ],
+      "min_count": 2,
+      "side_cover": 50.0,
+      "clear_spacing": 50.0,
+      "common": "#6",
+      "choices": [
+        [
+          "#6",
+          3,
+          true
+        ],
+        [
+          "#6",
+          2,
+          true
+        ]
+      ]
+    },
+    {
+      "id": "uno-no-cabe",
+      "required": [
+        1500.0,
+        150.0
+      ],
+      "lengths": [
+        2000.0,
+        800.0
+      ],
+      "thickness": 200.0,
+      "bars": [
+        "#5",
+        "#6",
+        "#8"
+      ],
+      "min_count": 2,
+      "side_cover": 50.0,
+      "clear_spacing": 50.0,
+      "common": null,
+      "choices": [
+        [
+          "#8",
+          1,
+          false
+        ],
+        [
+          "#5",
+          2,
+          true
+        ]
+      ]
+    },
+    {
+      "id": "minimo-tres",
+      "required": [
+        300.0,
+        900.0,
+        100.0
+      ],
+      "lengths": [
+        1500.0,
+        2500.0,
+        600.0
+      ],
+      "thickness": 400.0,
+      "bars": [
+        "#4",
+        "#6",
+        "#7"
+      ],
+      "min_count": 3,
+      "side_cover": 40.0,
+      "clear_spacing": 40.0,
+      "common": "#6",
+      "choices": [
+        [
+          "#6",
+          3,
+          true
+        ],
+        [
+          "#6",
+          4,
+          true
+        ],
+        [
+          "#6",
+          3,
+          true
+        ]
+      ]
+    }
+  ]
+}

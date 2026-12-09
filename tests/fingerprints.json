@@ -103,6 +103,14 @@
     "memoria.txt": "aa206708bef47f1961410c6a9cae77bd6bbb3d624c0ea9f5169626f5e1e508f9",
     "muro_voladizo_drawing.json": "97e4150950ee19686fea6e5239d9e2db95c1c52236b78c242f7a631eb4401aa6"
   },
+  "examples/aci_318_25/stm/pruebas/viga_combinaciones.json": {
+    "resultado.json": "b698f56d0647849b2e972742707cbf7efbfea2945fd402a097734c50d2b4c037",
+    "memoria.txt": "dda1950e8bbb45fbfbd3f48c38ae5e7774d03c9082bac52f0c959f3e2aff34d8"
+  },
+  "examples/aci_318_25/stm/pruebas/viga_gran_altura.json": {
+    "resultado.json": "d506674efc2354b00521e7cb01d4dfb131c7738894465f6f7afdd8e3ad4b0447",
+    "memoria.txt": "8be6767d646a773584212f0ec4f2dd68750228d7a29cd60f8398a8091abb34b8"
+  },
   "examples/aci_318_25/vigas/pruebas/viga_alta.json": {
     "resultado.json": "3da4d3275a4874c36fe2049067afc56fc8a6222bd71d47b59772aa82ad1b9887",
     "memoria.txt": "cc4a3b39b54cb2d7c2a3179e3ae03561067cb4d3e0694eb9d7dae36a52efa099"
@@ -324,6 +332,14 @@
     "resultado.json": "0cf3929e2a0fc42d8e64a16813b33ccf75ccbe0fa564b7da1f2f1465174618e9",
     "memoria.txt": "d2f7b0e0384e5fc0f71bace9394c66a157e5d0e51cd7d5c7f773c9bdf6a8343d",
     "muro_voladizo_drawing.json": "97e4150950ee19686fea6e5239d9e2db95c1c52236b78c242f7a631eb4401aa6"
+  },
+  "examples/nsr_10/stm/pruebas/viga_combinaciones.json": {
+    "resultado.json": "ca2149754794e16c89b9bacd9987195fa0a1c1d97f08c3ce03faf9ef6bebb161",
+    "memoria.txt": "dde8f991d64805d577b4de2543df340f86d0bce7e94ff3dfa1239f6091894788"
+  },
+  "examples/nsr_10/stm/pruebas/viga_gran_altura.json": {
+    "resultado.json": "b7dcefcb922da21f796422e34a949790ff556a80a6b2bd4198229400fb59e9f4",
+    "memoria.txt": "eaaa630b129da53634fab8c4e65924056a79e0cc5653df28261c203f52db9b7e"
   },
   "examples/nsr_10/vigas/pruebas/viga_alta.json": {
     "resultado.json": "99e3654b0749aa7542a8fc4e71d3163348182c36d6b858b4d0ac46ffa032746e",

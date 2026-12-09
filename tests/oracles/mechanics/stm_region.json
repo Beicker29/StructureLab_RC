@@ -1,0 +1,60 @@
+{
+  "description": "Viga de gran altura de F6a: reacciones verticales (kN, hacia arriba) y horizontales de U1 por estática, y los puntos proyectados por el recubrimiento (mm).",
+  "combination": "U1",
+  "loads_kN": {
+    "P1": 600.0,
+    "P2": 400.0
+  },
+  "reactions_kN": {
+    "A": [
+      0.0,
+      545.4545454545455
+    ],
+    "B": [
+      0.0,
+      454.54545454545456
+    ]
+  },
+  "projected": {
+    "A": [
+      [
+        400.0,
+        0.0
+      ],
+      [
+        400.0,
+        75.0
+      ]
+    ],
+    "B": [
+      [
+        2600.0,
+        0.0
+      ],
+      [
+        2600.0,
+        75.0
+      ]
+    ],
+    "P1": [
+      [
+        1000.0,
+        1500.0
+      ],
+      [
+        1000.0,
+        1425.0
+      ]
+    ],
+    "P2": [
+      [
+        2000.0,
+        1500.0
+      ],
+      [
+        2000.0,
+        1425.0
+      ]
+    ]
+  }
+}

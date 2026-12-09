@@ -1,0 +1,158 @@
+"""Región de bielas y tirantes del proyecto de verificación (fase F6a, D-184 y D-194): geometría en mm, fuerzas en kN
+(se pasan a N al cargar) y combinaciones mayoradas declaradas (no se generan; la generación desde cargas base es F5c).
+
+- `outline` y `openings`: el contorno y las aberturas (mm); `cover`, la distancia de la cara al centroide del tirante
+  (recubrimiento libre + estribo + db/2, D-185); `grid_spacing`, la separación máxima de la malla (D-185).
+- Apoyos y fuerzas: puntuales (`point`) o en tramo (`start` y `end`); un apoyo restringe los ejes de `fixed`. Una placa
+  (`plate`: largo y ancho fuera del plano) es la de la verificación de F5b; en un tramo, su largo es el del tramo.
+- `combinations`: Ci = Σ ψij·Lj con los ids de `loads` (Xia et al. 2022, ec. 1–2).
+- `reinforcement`: las barras permitidas para los tirantes y la anulación por posición (D-194).
+- `mesh` y `restraint`: el refuerzo distribuido y la restricción lateral de ACI 23.5.3 (D-192).
+- `options`: la optimización geométrica (sí por omisión, D-191), la fracción de longitud de nudo (D-188) y el tope de
+  tiempo de la GO (D-191).
+"""
+
+from typing import Literal, Self
+
+from pydantic import Field, NonNegativeFloat, PositiveFloat, PositiveInt, field_validator, model_validator
+
+from structurelab_rc.model.footing import N_PER_KN, _Input
+
+Point2 = tuple[float, float]
+_MIN_VERTICES = 3
+
+
+class StmPlate(_Input):
+    """Placa de apoyo o de carga: largo en el plano y ancho fuera del plano (mm; None: el espesor del elemento)."""
+
+    length: PositiveFloat
+    depth: PositiveFloat | None = None
+
+
+class StmPlaced(_Input):
+    """Lugar de un apoyo o de una fuerza: un punto o un tramo (start y end), en mm."""
+
+    point: Point2 | None = None
+    start: Point2 | None = None
+    end: Point2 | None = None
+    plate: StmPlate | None = None
+
+    @model_validator(mode="after")
+    def _check_place(self) -> Self:
+        if self.point is not None and (self.start is not None or self.end is not None):
+            raise ValueError("declare point o un tramo (start y end), no los dos")
+        if self.point is None and (self.start is None or self.end is None):
+            raise ValueError("un tramo necesita start y end (o declare point)")
+        return self
+
+    @property
+    def segment(self) -> bool:
+        return self.point is None
+
+
+class StmSupport(StmPlaced):
+    id: str = Field(min_length=1)
+    fixed: tuple[bool, bool]
+
+
+class StmForce(StmPlaced):
+    """Fuerza (Fx, Fy) en kN en la entrada (en N dentro del programa); en un tramo, la resultante repartida."""
+
+    force: tuple[float, float]
+
+    @field_validator("force")
+    @classmethod
+    def _kn_to_n(cls, value: tuple[float, float]) -> tuple[float, float]:
+        return (value[0] * N_PER_KN, value[1] * N_PER_KN)
+
+
+class StmLoad(_Input):
+    """Una carga base Lj: sus fuerzas."""
+
+    id: str = Field(min_length=1)
+    forces: tuple[StmForce, ...] = Field(min_length=1)
+
+
+class StmCombination(_Input):
+    """Una combinación mayorada: carga base → factor ψ."""
+
+    id: str = Field(min_length=1)
+    factors: dict[str, float] = Field(min_length=1)
+
+
+class TieOverride(_Input):
+    """Barras fijadas por el usuario para el tirante cuyo eje pasa a menos de media separación de malla del punto (D-194)."""
+
+    point: Point2
+    designation: str = Field(min_length=1)
+    count: PositiveInt
+
+
+class StmReinforcement(_Input):
+    """Barras permitidas para los tirantes (designaciones del catálogo), número mínimo por tirante, extremo, recubrimiento
+    lateral y separación libre (mm), y las anulaciones por posición (D-194)."""
+
+    bars: tuple[str, ...] = Field(min_length=1)
+    min_count: PositiveInt = 2
+    end: Literal["straight", "hook90", "hook180"] = "hook90"
+    side_cover: PositiveFloat = 50.0
+    clear_spacing: PositiveFloat = 50.0
+    overrides: tuple[TieOverride, ...] = ()
+
+
+class StmMeshLayer(_Input):
+    designation: str = Field(min_length=1)
+    spacing: PositiveFloat
+    angle: float
+
+
+class StmMesh(_Input):
+    """Refuerzo distribuido (D-192): capas, planos a través del espesor y separación entre planos (mm)."""
+
+    layers: tuple[StmMeshLayer, ...] = Field(min_length=1)
+    planes: PositiveInt
+    plane_spacing: NonNegativeFloat
+
+
+class StmOptions(_Input):
+    """Flujo de diseño (D-191): optimización geométrica después del LP; joint_fraction (D-188); tope de la GO (s)."""
+
+    geometry: bool = True
+    joint_fraction: NonNegativeFloat = 0.0
+    time_limit: PositiveFloat = 1800.0
+
+
+class StmRegion(_Input):
+    id: str = Field(min_length=1)
+    thickness: PositiveFloat
+    outline: tuple[Point2, ...]
+    openings: tuple[tuple[Point2, ...], ...] = ()
+    cover: PositiveFloat
+    grid_spacing: PositiveFloat
+    supports: tuple[StmSupport, ...] = Field(min_length=1)
+    loads: tuple[StmLoad, ...] = Field(min_length=1)
+    combinations: tuple[StmCombination, ...]
+    reinforcement: StmReinforcement
+    mesh: StmMesh | None = None
+    restraint: Literal["a", "b", "c"] | None = None
+    options: StmOptions = StmOptions()
+
+    @model_validator(mode="after")
+    def _check_names(self) -> Self:
+        if len(self.outline) < _MIN_VERTICES:
+            raise ValueError(f"el contorno (outline) de la región '{self.id}' necesita al menos 3 vértices")
+        if not self.combinations:
+            raise ValueError(f"la región '{self.id}' necesita al menos una combinación mayorada (combinations)")
+        for kind, ids in (("apoyos", [s.id for s in self.supports]), ("cargas", [load.id for load in self.loads]),
+                          ("combinaciones", [c.id for c in self.combinations])):
+            repeated = sorted({name for name in ids if ids.count(name) > 1})
+            if repeated:
+                raise ValueError(f"los ids de {kind} de la región '{self.id}' deben ser únicos: {', '.join(repeated)}")
+        known = {load.id for load in self.loads}
+        for combination in self.combinations:
+            unknown = sorted(set(combination.factors) - known)
+            if unknown:
+                raise ValueError(f"la combinación '{combination.id}' usa cargas que no existen: {', '.join(unknown)}")
+        if any(len(opening) < _MIN_VERTICES for opening in self.openings):
+            raise ValueError("cada abertura necesita al menos 3 vértices")
+        return self

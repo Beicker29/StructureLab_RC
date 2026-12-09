@@ -20,6 +20,7 @@ from structurelab_rc.design.footing.typologies import DesignResult, typology_cur
 from structurelab_rc.design.footing.typology import Context
 from structurelab_rc.design.pile_cap import search as pile_cap_design
 from structurelab_rc.design.retaining_wall import search as wall_design
+from structurelab_rc.design.strut_and_tie.ties import select_ties
 from structurelab_rc.detailing.schedule import BarRun, ScheduleRow, schedule
 from structurelab_rc.detailing.units import Member, Unit, units
 from structurelab_rc.domain.basis import Basis
@@ -42,6 +43,7 @@ from structurelab_rc.domain.retaining_wall.drawing import wall_views
 from structurelab_rc.domain.retaining_wall.pressures import case_pressures
 from structurelab_rc.domain.retaining_wall.thrust import case_thrust, stability_thrust, stem_thrust
 from structurelab_rc.domain.status import Status
+from structurelab_rc.domain.strut_and_tie.region import region_analysis, region_checks
 from structurelab_rc.domain.validation import CHECK_NAME, validate_project
 from structurelab_rc.drawing.dxf import write_dxf
 from structurelab_rc.drawing.model import Drawing, View
@@ -89,7 +91,7 @@ from structurelab_rc.reporting.curve import curve_csv, curve_data, curve_documen
 from structurelab_rc.reporting.document import Figures, report_documents
 from structurelab_rc.reporting.figures import diagram_figures, pressure_figures, wall_load_figures
 from structurelab_rc.reporting.pdf import write_pdf
-from structurelab_rc.reporting.results import Diagrams, WallAnalyses, build_results, detailing_csv, detailing_data
+from structurelab_rc.reporting.results import Diagrams, StmAnalyses, WallAnalyses, build_results, detailing_csv, detailing_data
 from structurelab_rc.reporting.text import render_text
 from structurelab_rc.setup import dxf_template, load_engine
 
@@ -206,21 +208,23 @@ Analyses = dict[str, CapAnalysis]  # id del cabezal → su análisis (D-138), ca
 
 def run_project(path: Path) -> tuple[Project | None, tuple[Check, ...]]:
     """Proyecto cargado y sus verificaciones: primero la validación; si la entrada es inválida, solo ella."""
-    project, checks, _ = _run(path)
+    project, checks, _, _ = _run(path)
     return project, checks
 
 
-def _run(path: Path) -> tuple[Project | None, tuple[Check, ...], Analyses]:
-    """run_project con el análisis de cada cabezal, que el resultado y el despiece reutilizan."""
+def _run(path: Path) -> tuple[Project | None, tuple[Check, ...], Analyses, StmAnalyses]:
+    """run_project con el análisis de cada cabezal, que el resultado y el despiece reutilizan, y el flujo de cada región
+    de bielas y tirantes con la selección de sus tirantes (D-194), que el resultado reutiliza."""
     analyses: Analyses = {}
+    regions: StmAnalyses = {}
     try:
         project = load_project(path)
     except ProjectLoadError as error:
-        return None, (check_from_errors(CHECK_NAME, error.errors),), analyses
+        return None, (check_from_errors(CHECK_NAME, error.errors),), analyses, regions
     bars = load_engine().bars
     validation = validate_project(project, bars)
     if validation.status is Status.FAIL:
-        return project, (validation,), analyses
+        return project, (validation,), analyses, regions
     profile = PROFILES[project.profile]
     checks = [validation]
     for member in project.members:
@@ -241,7 +245,13 @@ def _run(path: Path) -> tuple[Project | None, tuple[Check, ...], Analyses]:
         for wall in project.retaining_walls:
             checks.extend(retaining_wall_checks(Basis(profile, project.materials, bars, project.seismic.level), wall,
                                                 project.retaining_soil))
-    return project, tuple(checks), analyses
+    for region in project.stm_regions:  # D-194: flujo de diseño, selección de los tirantes y verificaciones
+        basis = Basis(profile, project.materials, bars, project.seismic.level)
+        analysis = region_analysis(basis, region)
+        selection = select_ties(analysis, bars)
+        regions[region.id] = (analysis, selection)
+        checks.extend(region_checks(basis, analysis, selection.tie_bars, selection.unfit, selection.warnings))
+    return project, tuple(checks), analyses, regions
 
 
 def verify_file(path: Path) -> tuple[Check, ...]:
@@ -427,9 +437,9 @@ def report_file(path: Path, output: Path, *, full: bool = False, alerts: dict[st
     """Escribe resultado.json, memoria.txt y, si fpdf2 está instalado, memoria.pdf en la carpeta de salida (D-050), con
     las figuras de presión y los diagramas de momento y cortante de las zapatas combinadas (D-095). alerts: las alertas de
     tipologías atípicas del diseño (D-172, alerts_data), que van al final de la memoria; no cambian resultado.json."""
-    project, checks, analyses = _run(path)
+    project, checks, analyses, regions = _run(path)
     results = build_results(project, checks, __version__,
-                            (_combined_diagrams(project, checks), analyses, _wall_analyses(project, checks)))
+                            (_combined_diagrams(project, checks), analyses, _wall_analyses(project, checks), regions))
     close = _close_footings(project)  # D-156: zapatas más cercanas que la mínima o traslapadas
     if close:
         results["close_footings"] = close

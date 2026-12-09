@@ -10,6 +10,7 @@ import math
 from typing import Any
 
 from structurelab_rc.codes.registry import PROFILES
+from structurelab_rc.design.strut_and_tie.ties import TieSelection
 from structurelab_rc.detailing.schedule import round_up, totals
 from structurelab_rc.detailing.units import Unit, scaled
 from structurelab_rc.domain.check import Check
@@ -21,11 +22,13 @@ from structurelab_rc.domain.retaining_wall.pressures import CasePressures
 from structurelab_rc.domain.retaining_wall.section import wall_section
 from structurelab_rc.domain.retaining_wall.thrust import Thrust
 from structurelab_rc.domain.status import Status, aggregate
+from structurelab_rc.domain.strut_and_tie.region import RegionAnalysis
 from structurelab_rc.model.combined import COLUMNS, CombinedColumn, CombinedFooting, beam_to_global
 from structurelab_rc.model.footing import MPA_PER_KPA, N_MM3_PER_KN_M3, Footing, FootingBody, FootingLoad, RectangularBase, Soil
 from structurelab_rc.model.pile_cap import PileCap, PileCapSoil
 from structurelab_rc.model.project import Demands, Project
 from structurelab_rc.model.retaining_wall import RetainingSoil, RetainingWall
+from structurelab_rc.model.strut_and_tie import StmRegion
 from structurelab_rc.reporting.units import kN, kNm, kPa
 
 _DIGITS = 6
@@ -365,6 +368,73 @@ def _status(checks: list[Check]) -> str:
     return str(aggregate(check.status for check in checks)) if checks else str(Status.PASS)
 
 
+def _point(point: tuple[float, ...]) -> list[float]:
+    return [significant(value) for value in point[:2]]
+
+
+def _stm_flow(analysis: RegionAnalysis) -> dict[str, Any]:
+    """El resumen del flujo (D-194): tensiones del LP, volúmenes y tamaño del modelo; sin tiempos (entra en la huella)."""
+    region, layout, stresses = analysis.region, analysis.layout, analysis.stresses
+    flow: dict[str, Any] = {"status": str(analysis.status), "geometry_optimization": region.options.geometry,
+                            "joint_fraction": region.options.joint_fraction}
+    if stresses is not None and stresses.status is Status.PASS:
+        flow |= {"sigma_t [MPa]": significant(stresses.sigma_t), "sigma_c [MPa]": significant(stresses.sigma_c),
+                 "phi": stresses.phi, "beta_s": stresses.beta_s, "beta_c": stresses.beta_c, "fce [MPa]": significant(stresses.fce),
+                 "fy [MPa]": significant(stresses.fy), "strut_category": stresses.category}
+    if layout is not None:
+        flow |= {"stop_reason": analysis.stop_reason, "volume [mm3]": significant(layout.volume),
+                 "steel_volume [mm3]": significant(layout.steel_volume or 0.0), "nodes": layout.active_nodes,
+                 "members": layout.active_bars, "ties": layout.ties, "strut_crossings_without_node": analysis.crossings_remaining}
+    return flow
+
+
+def _stm_check(region: StmRegion, check: Check) -> dict[str, Any]:
+    """Una verificación de la región con su miembro (sin el id de la región) y su combinación por id."""
+    names = [combination.id for combination in region.combinations]
+    case = check.case
+    combination = names[int(case)] if case is not None and case.isdigit() and int(case) < len(names) else case
+    return {"member": check.member.removeprefix(f"{region.id}/").removeprefix(region.id), "case": combination, **check_data(check)}
+
+
+def stm_region_data(checks: list[Check], analysis: RegionAnalysis, selection: TieSelection) -> dict[str, Any]:
+    """Una región de bielas y tirantes (D-194): geometría, puntos proyectados (D-185), combinaciones, flujo, nudos, miembros
+    con sus fuerzas por combinación (kN, tracción positiva), placas, reacciones de los apoyos, barras de los tirantes con la
+    selección, avisos y verificaciones."""
+    region, layout = analysis.region, analysis.layout
+    data: dict[str, Any] = {
+        "id": region.id, "status": _status(checks),
+        "geometry": {"thickness [mm]": region.thickness, "cover [mm]": region.cover, "grid_spacing [mm]": region.grid_spacing,
+                     "outline [mm]": [list(point) for point in region.outline],
+                     "openings [mm]": [[list(point) for point in opening] for opening in region.openings]},
+        "points": [{"label": point.label, "original [mm]": _point(point.original), "projected [mm]": _point(point.projected),
+                    "offset [mm]": _point(point.offset)} for point in analysis.points],
+        "combinations": [{"id": combination.id, "factors": dict(combination.factors)} for combination in region.combinations],
+        "flow": _stm_flow(analysis),
+        "nodes": [], "members": [], "plates": [], "reactions": [], "ties": [], "common_designation": selection.common,
+        "warnings": [*analysis.warnings, *selection.warnings],
+        "checks": [_stm_check(region, check) for check in checks],
+    }
+    if layout is None:
+        return data
+    used = sorted({node for member in layout.members for node in member.nodes})
+    data["nodes"] = [{"node": node, "x [mm]": significant(layout.nodes[node][0]), "y [mm]": significant(layout.nodes[node][1])}
+                     for node in used]
+    data["members"] = [{"bar": member.bar, "nodes": list(member.nodes), "kind": member.kind,
+                        "forces [kN]": [significant(kN(force)) for force in member.forces],
+                        "steel_area [mm2]": significant(member.steel_area or 0.0),
+                        "concrete_area [mm2]": significant(member.concrete_area or 0.0)} for member in layout.members]
+    data["plates"] = [{"label": label, "nodes": list(plate.nodes), "length [mm]": plate.length, "depth [mm]": plate.depth}
+                      for label, plate in zip(analysis.plate_labels, analysis.plates, strict=True)]
+    data["reactions"] = [{"support": support, "combination": combination.id, "R [kN]": [significant(kN(value)) for value in force]}
+                         for k, combination in enumerate(region.combinations)
+                         for support, force in analysis.support_reactions(k).items()]
+    data["ties"] = [{"bar": choice.bar, "nodes": list(choice.nodes), "Ats,req [mm2]": significant(choice.required),
+                     "designation": choice.designation, "count": choice.count, "As [mm2]": significant(choice.area),
+                     "length [mm]": significant(choice.length), "fits": choice.fits, "override": choice.override}
+                    for choice in selection.choices]
+    return data
+
+
 Diagrams = dict[str, tuple[Envelope, list[Envelope]]]  # id de la zapata combinada → dirección principal y secundarias
 
 
@@ -536,12 +606,15 @@ def _retaining_soil_data(soil: RetainingSoil) -> dict[str, Any]:
                if soil.sliding_safety_factor_construction is not None else {})}
 
 
+StmAnalyses = dict[str, tuple[RegionAnalysis, TieSelection]]  # id de la región → su flujo y la selección de tirantes (D-194)
+
+
 def build_results(project: Project | None, checks: tuple[Check, ...], version: str,
-                  computed: tuple[Diagrams, dict[str, CapAnalysis], WallAnalyses] | None = None) -> dict[str, Any]:
+                  computed: tuple[Diagrams, dict[str, CapAnalysis], WallAnalyses, StmAnalyses] | None = None) -> dict[str, Any]:
     """Resultado completo; si la entrada no cargó, solo la validación. computed: lo que el motor ya calculó con el
-    dominio, los diagramas envolventes de las zapatas combinadas (D-095), el análisis de cada cabezal (D-138) y los
-    empujes y los diagramas de cada muro (D-173, D-175)."""
-    diagrams, analyses, walls = computed or ({}, {}, {})
+    dominio, los diagramas envolventes de las zapatas combinadas (D-095), el análisis de cada cabezal (D-138), los
+    empujes y los diagramas de cada muro (D-173, D-175) y el flujo de cada región de bielas y tirantes (D-194)."""
+    diagrams, analyses, walls, regions = computed or ({}, {}, {}, {})
     validation, station_checks = checks[0], checks[1:]
     results: dict[str, Any] = {
         "software": {"name": "structurelab-rc", "version": version},
@@ -617,6 +690,10 @@ def build_results(project: Project | None, checks: tuple[Check, ...], version: s
         results["retaining_walls"] = [retaining_wall_data(wall, [check for check in station_checks if check.member == wall.id],
                                                           walls.get(wall.id))
                                       for wall in project.retaining_walls]
+    if project.stm_regions:  # D-194
+        results["stm_regions"] = [stm_region_data([check for check in station_checks if check.member == region.id
+                                                   or check.member.startswith(f"{region.id}/")], *regions[region.id])
+                                  for region in project.stm_regions if region.id in regions]
     return results
 
 

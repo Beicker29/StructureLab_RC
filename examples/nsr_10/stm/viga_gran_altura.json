@@ -1,0 +1,170 @@
+{
+  "description": "Viga de gran altura de 3000 × 1500 × 300 mm con dos cargas sobre placas de 250 mm (600 y 400 kN mayoradas) y dos apoyos con placa de 300 mm: modelo de bielas y tirantes generado por optimización de layout (D-194). Unidades: mm, MPa y kN.",
+  "profile": "nsr-10",
+  "seismic": {
+    "level": "DMI",
+    "justification": "Capacidad mínima de disipación (DMI) declarada para el ejemplo; la región no hace parte del sistema de resistencia sísmica."
+  },
+  "concrete": {
+    "fc": 28.0,
+    "type": "normalweight"
+  },
+  "reinforcement_steel": {
+    "fy": 420.0,
+    "fyt": 420.0,
+    "coating": "uncoated"
+  },
+  "stm_regions": [
+    {
+      "id": "VGA1",
+      "thickness": 300.0,
+      "outline": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          3000.0,
+          0.0
+        ],
+        [
+          3000.0,
+          1500.0
+        ],
+        [
+          0.0,
+          1500.0
+        ]
+      ],
+      "cover": 75.0,
+      "grid_spacing": 250.0,
+      "supports": [
+        {
+          "id": "A",
+          "point": [
+            400.0,
+            0.0
+          ],
+          "fixed": [
+            true,
+            true
+          ],
+          "plate": {
+            "length": 300.0
+          }
+        },
+        {
+          "id": "B",
+          "point": [
+            2600.0,
+            0.0
+          ],
+          "fixed": [
+            false,
+            true
+          ],
+          "plate": {
+            "length": 300.0
+          }
+        }
+      ],
+      "loads": [
+        {
+          "id": "D",
+          "forces": [
+            {
+              "point": [
+                1000.0,
+                1500.0
+              ],
+              "force": [
+                0.0,
+                -300.0
+              ],
+              "plate": {
+                "length": 250.0
+              }
+            },
+            {
+              "point": [
+                2000.0,
+                1500.0
+              ],
+              "force": [
+                0.0,
+                -200.0
+              ],
+              "plate": {
+                "length": 250.0
+              }
+            }
+          ]
+        },
+        {
+          "id": "L",
+          "forces": [
+            {
+              "point": [
+                1000.0,
+                1500.0
+              ],
+              "force": [
+                0.0,
+                -150.0
+              ]
+            },
+            {
+              "point": [
+                2000.0,
+                1500.0
+              ],
+              "force": [
+                0.0,
+                -100.0
+              ]
+            }
+          ]
+        }
+      ],
+      "combinations": [
+        {
+          "id": "U1",
+          "factors": {
+            "D": 1.2,
+            "L": 1.6
+          }
+        }
+      ],
+      "reinforcement": {
+        "bars": [
+          "#5",
+          "#6",
+          "#8"
+        ],
+        "min_count": 2,
+        "end": "hook90",
+        "side_cover": 50.0,
+        "clear_spacing": 50.0
+      },
+      "mesh": {
+        "layers": [
+          {
+            "designation": "#4",
+            "spacing": 200.0,
+            "angle": 0.0
+          },
+          {
+            "designation": "#4",
+            "spacing": 200.0,
+            "angle": 90.0
+          }
+        ],
+        "planes": 2,
+        "plane_spacing": 150.0
+      },
+      "options": {
+        "joint_fraction": 0.06
+      }
+    }
+  ]
+}

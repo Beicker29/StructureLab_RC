@@ -5731,6 +5731,82 @@
     `boundary_offset`. El archivo se restauró después de cada mutación.
 - **Pruebas:** `tests/test_stm_nodes.py` (13; las seis de dominio fallaban antes).
 
+### D-194: STM, fase F6a: entrada, flujo de diseño, barras de los tirantes, resultado y memoria
+
+- **Fecha:** 2026-12-09
+- **Problema:** el cálculo del STM estaba completo (F1–F5b-2), pero no se podía usar como el resto de la app: sin entrada
+  JSON, sin engine ni `structurelab-rc run`, sin resultado, memoria, ejemplos ni huellas.
+- **Partición de F6 (decisión del usuario, 2026-12-09):** F6a (esta), F6b (figuras SVG del modelo, en
+  `reporting/figures.py`, como figura de cálculo) y F6c (despiece y cartilla de los tirantes). F5c (combinaciones desde
+  cargas base) queda diferida hasta después de F6 (ajuste del usuario).
+- **Decisiones del usuario:**
+  1. La región es un **elemento del proyecto de verificación**: lista `stm_regions` (como `retaining_walls`), con el
+     perfil, los materiales y el nivel sísmico del proyecto; corre con `structurelab-rc run` como tipo «project».
+  2. **Tirantes: selección automática con anulación.** La menor área ≥ Ats,req con las barras permitidas, prefiriendo un
+     mismo diámetro en los tirantes del elemento; anulación opcional por posición, con aviso si no encuentra tirante; la
+     verificación de F5b revisa lo elegido como si fuera declarado y la memoria reporta la elección.
+  3. Las combinaciones llegan mayoradas y declaradas (regla del repo).
+- **Criterios aprobados con el plan:**
+  - con una designación, n = máx(n_mín, ⌈Ats,req/Ab⌉) barras en una capa a lo ancho del espesor
+    (n·db + (n − 1)·s_libre ≤ t − 2·recubrimiento lateral). Designación común: entre las que caben en todos los tirantes,
+    la de menor volumen de acero Σ n·Ab·ℓ (empate: menor diámetro); sin común, cada tirante su menor área (empate: menos
+    barras). Sin ninguna que quepa en una capa, «Tirante: area» da FAIL con la salida en la nota: «aumentar el espesor,
+    usar un diámetro mayor o declarar el cover para dos capas» (ajuste del usuario; pendiente: tirantes en varias capas);
+  - centroide del tirante a `cover` de la cara (el de D-185): wt = 2·cover (R23.8.1 / C-RA.4.2);
+  - tolerancia de la anulación: media separación de malla, del punto al eje del tirante;
+  - las barras `mixed` se tratan como tirantes con su mayor tracción;
+  - `joint_fraction` es opción de la entrada, 0 por omisión; se midió (abajo) y el valor por omisión lo decide el usuario.
+- **Implementación:**
+  - `model/strut_and_tie.py` (`StmRegion`, apoyos y fuerzas puntuales o en tramo, placas, combinaciones, refuerzo,
+    malla, opciones; kN → N al cargar) y `stm_regions` en `model/project.py`; las barras del catálogo, en
+    `domain/validation.py`.
+  - `domain/strut_and_tie/region.py`: `region_analysis` (proyección D-185, ground structure, restricciones y cargas por
+    tramos, combinaciones, σc y σt del perfil, LP con member adding desde 1.5 separaciones y GO con `start = "lp"` o, con
+    `joint_fraction > 0`, `"joint"`, y posproceso de cruces de bielas; placas en los nudos finales por su nudo de origen) y
+    `region_checks` (`stm_checks` con el refuerzo elegido; los miembros llevan el id de la región, «VGA1/barra 3»).
+  - `design/strut_and_tie/ties.py`: `choose_bars` y `select_ties`.
+  - `engine.py` orquesta análisis → selección → verificaciones; `reporting/results.py` (`stm_regions`) y
+    `reporting/document.py` (memoria de la región: geometría y puntos proyectados, modelo con nudos, barras, placas y
+    reacciones, barras de los tirantes, verificaciones de F5b, DCR y notas).
+- **Hallazgos de la implementación:**
+  - **Las verificaciones van contra el contorno real**, no contra el dominio retranqueado del LP: con el retranqueado, las
+    bandas de los tirantes (wt = 2·cover, centradas en la línea del tirante) y de las bielas de borde salían del dominio.
+  - **Placa de un tramo tras la GO:** la GO puede dejar solo algunos nudos del tramo; la placa queda centrada en ellos
+    (simplificación, conservadora para el anclaje, sin cambiar F5b).
+- **Medición de `joint_fraction`** (ajuste de D-193), viga de gran altura de 3000 × 1500 × 300 con cargas asimétricas de
+  600 y 400 kN y apoyos a 250 mm del borde:
+
+  | joint_fraction | Barras | Volumen (10⁸ mm³) | Fallas |
+  | --- | --- | --- | --- |
+  | 0 | 14 | – | muchas de cabida y de anclaje (nudos interiores cercanos) |
+  | 0.01 | 8 | 1.572 | un anclaje |
+  | 0.03 | 13 | 1.584 | varias de cabida |
+  | 0.06 | 5 (arco y tirante) | 1.592 | solo los anclajes de los apoyos (falta largo: ℓdh del #8, 480 mm, frente a 392) |
+
+  Con `joint_fraction = 0`, además, el umbral de área de los miembros (10⁻³ del máximo, D-186) deja fuera barras finas
+  con fuerza (9 barras, 5.8 kN en total en este caso): el modelo reportado no cierra el equilibrio en ~0.2 % de la carga.
+  Con 0.06 no queda ninguna. Recomendación para decidir el valor por omisión: 0.06 (o un valor > 0).
+- **Medición con varias combinaciones que se invierten** (la viga de X22-1, 1600 × 1200, con L3 como par vertical de
+  ±312.5 kN y cuatro combinaciones): con malla de 100 mm y 0.06, 135 s y 42 barras; con malla de 200 mm y 0.2, 21 s y 25
+  barras; en todos los casos decenas de FAIL de cabida, nudos y anclajes. El LP conjunto superpone mecanismos y la GO no
+  los simplifica lo suficiente. Por eso el segundo ejemplo no es X22-1 (cambio del plan, informado al usuario), sino la
+  misma viga de gran altura con dos combinaciones del mismo sentido. Riesgo registrado en la SPEC.
+- **Oráculos:** `tests/oracles/derive_stm_ties.py` → `tests/oracles/mechanics/stm_ties.json` (selección por fuerza bruta
+  con el catálogo copiado: común por volumen, un tirante que no cabe y mínimo de tres barras) y
+  `tests/oracles/derive_stm_region.py` → `tests/oracles/mechanics/stm_region.json` (reacciones por estática, RA = 545.455
+  y RB = 454.545 kN, y los puntos proyectados).
+- **Pruebas:** `tests/test_stm_input.py` (9), `tests/test_stm_region.py` (6), `tests/test_stm_ties.py` (5) y
+  `tests/test_stm_run.py` (2), con el caso compartido `tests/stm_cases.py`; todas fallaban antes.
+  - Ajustes de las pruebas durante la implementación (informados al usuario): los datos del caso compartido pasaron de
+    apoyos a 250 mm del borde y sin longitud de nudo a apoyos a 400 mm y `joint_fraction = 0.06`, porque el diseño
+    original fallaba de verdad (cabida y anclaje: un resultado correcto del módulo, no un error); la tolerancia de la
+    reacción horizontal pasó de 10⁻³ N a 10⁻⁶ de la carga total (1 N), la misma del equilibrio, por el ruido numérico del
+    LP; el caso compartido mezcla las `options` en vez de reemplazarlas.
+- **Ejemplos y huellas (cambio registrado):** `examples/aci_318_25/stm/` y `examples/nsr_10/stm/` con `viga_gran_altura`
+  y `viga_combinaciones` (mismos datos; cambian el perfil y el nivel sísmico, ordinary/DMI), sus `LEEME.md` y las copias
+  congeladas en `pruebas/`; huellas nuevas de los cuatro ejemplos. Cada ejemplo corre en unos 3 s; todas sus
+  verificaciones cumplen. Formato en `docs/formatos/stm.md`.
+
 ## Consultas abiertas
 
 ### C-017: presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163)

@@ -4,7 +4,7 @@ Generado por `tools/make_decisions_index.py` a partir de [decisions.md](decision
 actualizarlo: `python tools/make_decisions_index.py`. El tema sale de palabras clave del título: es una guía para
 buscar, no una clasificación oficial. La línea es la del encabezado en decisions.md.
 
-193 decisiones y 2 consultas abiertas.
+194 decisiones y 2 consultas abiertas.
 
 ## Decisiones por número
 
@@ -203,6 +203,7 @@ buscar, no una clasificación oficial. La línea es la del encabezado en decisio
 | [D-191](decisions.md#d-191-stm-posproceso-de-cruces-y-fase-f5a-tensiones-normativas-del-lp-y-área-de-los-tirantes) | STM, posproceso de cruces y fase F5a: tensiones normativas del LP y área de los tirantes | General y arquitectura | 5336 |
 | [D-192](decisions.md#d-192-stm-fase-f5b-1-bielas-nudos-con-placa-tirantes-anclaje-y-refuerzo-distribuido-con-la-geometría-real) | STM, fase F5b-1: bielas, nudos con placa, tirantes, anclaje y refuerzo distribuido con la geometría real | General y arquitectura | 5554 |
 | [D-193](decisions.md#d-193-stm-fase-f5b-2-nudos-interiores-sin-placa-y-cabida-del-modelo) | STM, fase F5b-2: nudos interiores sin placa y cabida del modelo | General y arquitectura | 5652 |
+| [D-194](decisions.md#d-194-stm-fase-f6a-entrada-flujo-de-diseño-barras-de-los-tirantes-resultado-y-memoria) | STM, fase F6a: entrada, flujo de diseño, barras de los tirantes, resultado y memoria | Despiece y dibujo | 5734 |
 
 ## Decisiones por tema
 
@@ -211,7 +212,7 @@ buscar, no una clasificación oficial. La línea es la del encabezado en decisio
 - **Diseño por tipologías** (12): D-069, D-074, D-075, D-077, D-078, D-111, D-146, D-153, D-155, D-157, D-171, D-172
 - **Zapata combinada y T invertida** (45): D-036, D-080, D-081, D-082, D-084, D-085, D-088, D-091, D-093, D-094, D-095, D-099, D-101, D-103, D-104, D-106, D-107, D-108, D-109, D-110, D-112, D-113, D-114, D-115, D-116, D-117, D-118, D-119, D-120, D-122, D-131, D-136, D-142, D-148, D-149, D-151, D-154, D-156, D-158, D-163, D-164, D-165, D-167, D-169, D-170
 - **Zapata aislada y suelo** (19): D-052, D-053, D-054, D-055, D-056, D-059, D-061, D-063, D-065, D-070, D-072, D-079, D-083, D-086, D-092, D-125, D-126, D-130, D-168
-- **Despiece y dibujo** (18): D-035, D-037, D-040, D-045, D-048, D-066, D-097, D-127, D-129, D-132, D-133, D-134, D-147, D-150, D-159, D-160, D-161, D-162
+- **Despiece y dibujo** (19): D-035, D-037, D-040, D-045, D-048, D-066, D-097, D-127, D-129, D-132, D-133, D-134, D-147, D-150, D-159, D-160, D-161, D-162, D-194
 - **Memoria y resultados** (7): D-050, D-058, D-068, D-100, D-102, D-105, D-128
 - **Vigas** (25): D-005, D-009, D-015, D-019, D-020, D-021, D-022, D-024, D-025, D-026, D-027, D-032, D-033, D-034, D-038, D-046, D-047, D-060, D-062, D-064, D-087, D-089, D-090, D-123, D-124
 - **Entrada, ETABS y ejemplos** (15): D-003, D-013, D-018, D-023, D-042, D-044, D-051, D-073, D-096, D-098, D-135, D-137, D-139, D-144, D-182
@@ -221,5 +222,5 @@ buscar, no una clasificación oficial. La línea es la del encabezado en decisio
 
 | Consulta | Título | Elemento o tema | Línea |
 | --- | --- | --- | --- |
-| [C-017](decisions.md#c-017-presión-del-suelo-bajo-una-combinada-trapezoidal-o-en-planta-t-fase-b-de-d-163) | presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163) | Zapata combinada y T invertida | 5736 |
-| [C-016](decisions.md#c-016-páginas-restantes-de-la-fe-de-erratas-del-aci-318-25-si) | páginas restantes de la fe de erratas del ACI 318-25 (SI) | General y arquitectura | 5757 |
+| [C-017](decisions.md#c-017-presión-del-suelo-bajo-una-combinada-trapezoidal-o-en-planta-t-fase-b-de-d-163) | presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163) | Zapata combinada y T invertida | 5812 |
+| [C-016](decisions.md#c-016-páginas-restantes-de-la-fe-de-erratas-del-aci-318-25-si) | páginas restantes de la fe de erratas del ACI 318-25 (SI) | General y arquitectura | 5833 |
