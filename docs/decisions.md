@@ -5822,6 +5822,39 @@
   congeladas en `pruebas/`; huellas nuevas de los cuatro ejemplos. Cada ejemplo corre en unos 3 s; todas sus
   verificaciones cumplen. Formato en `docs/formatos/stm.md`.
 
+### D-195: STM, fase F6b: figuras del modelo de bielas y tirantes en la memoria
+
+- **Fecha:** 2026-12-09
+- **Problema:** la memoria de la región (D-194) traía el modelo solo en tablas; hacía falta la figura de cálculo.
+- **Decisión del usuario (consulta de F6 y plan aprobado):** figuras SVG en `reporting/figures.py`, como las cargas del
+  muro (no en el modelo de dibujo neutro), una por combinación y, con más de una, la envolvente; se dibuja lo que trae
+  `resultado.json`, sin calcular nada. Ajuste del usuario: **las barras numeradas con su fuerza**, «B3 · 242», coherente
+  con el «barra N» de las notas y las tablas.
+- **Contenido:** el contorno real y las aberturas; las placas sobre la cara, con su largo y su dirección; bielas en azul,
+  tirantes en rojo y, en la envolvente, las `mixed` en violeta, con **grosor proporcional a |F|** (1 a 8 px; la mayor |F|
+  de la región da 8 px en todas sus figuras, así que se comparan); las barras que no trabajan en la combinación, delgadas
+  y punteadas en gris; los nudos numerados; el rótulo de cada barra (0 decimales desde 10 kN, 1 debajo; en la envolvente,
+  la mayor |F| con su combinación); halo y anillo naranjas en las barras y los nudos con FAIL (los de la combinación y los
+  que no dependen de ella; el miembro se lee del campo `member` del resultado); barra de escala con un valor redondo en
+  mm, leyenda y la nota del grosor. El alto sigue la forma de la región (`stm_aspect`, como `pressure_aspect`, D-105).
+- **Rótulos sin superposición:** cada rótulo va en el primer lugar a lo largo de su barra que no tapa otro rótulo ni un
+  nudo; si no lo hay, corrido perpendicular a la barra (20, 38 o 56 px) con una línea guía punteada; si tampoco, en el
+  lugar de menor superposición. Revisión visual: los 4 ejemplos y el caso denso con fallas (14 barras, apoyos a 250 mm,
+  `joint_fraction` 0) quedan sin rótulos superpuestos; en el caso denso, antes del corrimiento perpendicular, se tapaban
+  en la zona de los nudos 0 a 2.
+- **El SVG queda fuera de la huella (decisión aprobada):** es función pura de `resultado.json`, que sí entra; agregarlo
+  solo haría que cada ajuste estético cambie las huellas, lo que la regla del repo evita con el DXF y el PDF. La memoria en
+  texto, que entra, lista cada figura con su número, su rótulo y su archivo. El determinismo se prueba aparte (mismo
+  resultado, mismo SVG byte a byte).
+- **Resultado:** las placas llevan `direction` (necesaria para dibujarlas sobre la cara).
+- **Implementación:** `stm_figures`, `stm_svg` y `stm_aspect` en `reporting/figures.py` (archivos
+  `stm_<región>_envolvente.svg` y `stm_<región>_<nn>_<combinación>.svg`); `Figures.stm` y las figuras en el capítulo
+  «Modelo de bielas y tirantes» en `reporting/document.py`; `engine.report_file` las genera.
+- **Pruebas:** `tests/test_stm_figures.py` (6: archivos, contenido y rótulos «B`n` · `F`», grosores, marcas de FAIL,
+  determinismo y aspecto, memoria y PDF); fallaban antes.
+- **Huellas (cambio registrado):** cambian las de los cuatro ejemplos del STM, por la lista de figuras en la memoria y la
+  dirección de las placas en el resultado.
+
 ## Consultas abiertas
 
 ### C-017: presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163)

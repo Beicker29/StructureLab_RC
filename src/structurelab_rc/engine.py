@@ -89,7 +89,7 @@ from structurelab_rc.model.template import (
 from structurelab_rc.reporting.alerts import alerts_document
 from structurelab_rc.reporting.curve import curve_csv, curve_data, curve_document, curve_svg
 from structurelab_rc.reporting.document import Figures, report_documents
-from structurelab_rc.reporting.figures import diagram_figures, pressure_figures, wall_load_figures
+from structurelab_rc.reporting.figures import diagram_figures, pressure_figures, stm_figures, wall_load_figures
 from structurelab_rc.reporting.pdf import write_pdf
 from structurelab_rc.reporting.results import Diagrams, StmAnalyses, WallAnalyses, build_results, detailing_csv, detailing_data
 from structurelab_rc.reporting.text import render_text
@@ -426,6 +426,7 @@ def run_stages() -> tuple[Stage, ...]:
             (own, "pressure_figures", "figuras de presión"),
             (own, "diagram_figures", "diagramas de la combinada y del muro"),
             (own, "wall_load_figures", "presiones del muro por caso"),
+            (own, "stm_figures", "modelo de bielas y tirantes (D-195)"),
             (own, "_drawing_files", "dibujo: SVG y DXF"),
             (own, "report_documents", "memoria: contenido"),
             (own, "render_text", "memoria TXT"),
@@ -451,8 +452,9 @@ def report_file(path: Path, output: Path, *, full: bool = False, alerts: dict[st
     figures = pressure_figures(results, output)
     diagram_files = diagram_figures(results, output)
     load_files = wall_load_figures(results, output)
+    stm_files = stm_figures(results, output)  # D-195: el modelo de bielas y tirantes por combinación y su envolvente
     drawing_paths, drawings = ([], {}) if drawing is None else _drawing_files(drawing, output)
-    documents = report_documents(results, full=full, figures=Figures(figures, diagram_files, load_files), drawings=drawings)
+    documents = report_documents(results, full=full, figures=Figures(figures, diagram_files, load_files, stm_files), drawings=drawings)
     if alerts is not None:
         documents.append(alerts_document(alerts))
     text = render_text(documents)
@@ -468,8 +470,8 @@ def report_file(path: Path, output: Path, *, full: bool = False, alerts: dict[st
         dli_paths, dli_notes = _dli_file(found, output, path.parent)
         notes += dli_notes
         files = (*files, schedule_path, *dli_paths)
-    files = (*files, *figures.values(), *(path for paths in [*diagram_files.values(), *load_files.values()] for path in paths),
-             *drawing_paths)
+    figure_lists = [*diagram_files.values(), *load_files.values(), *stm_files.values()]
+    files = (*files, *figures.values(), *(path for paths in figure_lists for path in paths), *drawing_paths)
     notes += [f"Zapatas vecinas: {item['text']}" for item in close]
     return Report(results["status"], files, pdf_written, tuple(notes))
 

@@ -423,7 +423,8 @@ def stm_region_data(checks: list[Check], analysis: RegionAnalysis, selection: Ti
                         "forces [kN]": [significant(kN(force)) for force in member.forces],
                         "steel_area [mm2]": significant(member.steel_area or 0.0),
                         "concrete_area [mm2]": significant(member.concrete_area or 0.0)} for member in layout.members]
-    data["plates"] = [{"label": label, "nodes": list(plate.nodes), "length [mm]": plate.length, "depth [mm]": plate.depth}
+    data["plates"] = [{"label": label, "nodes": list(plate.nodes), "length [mm]": plate.length, "depth [mm]": plate.depth,
+                       "direction": [significant(value) for value in plate.direction]}
                       for label, plate in zip(analysis.plate_labels, analysis.plates, strict=True)]
     data["reactions"] = [{"support": support, "combination": combination.id, "R [kN]": [significant(kN(value)) for value in force]}
                          for k, combination in enumerate(region.combinations)

@@ -27,6 +27,7 @@ from structurelab_rc.reporting.figures import (
     corner_key,
     governing_pressure,
     pressure_aspect,
+    stm_aspect,
 )
 from structurelab_rc.reporting.glossary import PROFILE_NAMES, STATUS_TEXT, classify, describe, display, number, unit_of
 
@@ -1700,8 +1701,8 @@ _STM_CONVENTIONS = (
     "usuario por posición prevalecen (D-194).",
 )
 _STM_LIMITATIONS = (
-    "Combinaciones generadas desde cargas base (F5c), figuras del modelo (F6b), despiece de los tirantes (F6c), tirantes "
-    "en varias capas, 3D y cabezales (F7): pendientes.",
+    "Combinaciones generadas desde cargas base (F5c), despiece de los tirantes (F6c), tirantes en varias capas, 3D y "
+    "cabezales (F7): pendientes.",
 )
 
 
@@ -1733,7 +1734,19 @@ def _pair(point: list[float]) -> str:
     return f"({number(point[0], 'mm')}, {number(point[1], 'mm')})"
 
 
-def _stm_model(region: dict[str, Any]) -> list[Block]:
+def _stm_figures(region: dict[str, Any], files: list[Path] | None) -> list[Block]:
+    """Las figuras del modelo (D-195): la envolvente primero, si la hay, y una por combinación."""
+    if not files:
+        return []
+    aspect = stm_aspect(region)
+    names = [item["id"] for item in region["combinations"]]
+    captions = (["Modelo de bielas y tirantes, envolvente"] if len(files) > len(names) else [])
+    captions += [f"Modelo de bielas y tirantes, combinación {name}" for name in names]
+    return [{"kind": "image", "path": str(path), "aspect": aspect, "caption": caption}
+            for path, caption in zip(files, captions, strict=True)]
+
+
+def _stm_model(region: dict[str, Any], files: list[Path] | None = None) -> list[Block]:
     flow = region["flow"]
     if not region["members"]:
         return [{"kind": "p", "text": "No se obtuvo el modelo de bielas y tirantes; ver las verificaciones."}]
@@ -1745,7 +1758,7 @@ def _stm_model(region: dict[str, Any]) -> list[Block]:
             f"{flow['strut_category']}) y fy = {number(flow['fy [MPa]'], 'MPa')} MPa. Volumen del modelo "
             f"{number(flow['volume [mm3]'] / 1e9, 'm3')} m³, de acero {number(flow['steel_volume [mm3]'] / 1e9, 'm3')} m³; "
             f"{flow['nodes']} nudos, {flow['members']} barras y {flow['ties']} tirantes.")
-    blocks: list[Block] = [{"kind": "p", "text": text}]
+    blocks: list[Block] = [{"kind": "p", "text": text}, *_stm_figures(region, files)]
     nodes = [[str(node["node"]), number(node["x [mm]"], "mm"), number(node["y [mm]"], "mm")] for node in region["nodes"]]
     blocks.append({"kind": "table", "headers": ["Nudo", "x (mm)", "y (mm)"], "rows": nodes})
     names = [item["id"] for item in region["combinations"]]
@@ -1779,7 +1792,7 @@ def _stm_ties(region: dict[str, Any]) -> list[Block]:
                                           "Anulación"], "rows": rows}]
 
 
-def stm_document(results: dict[str, Any], region: dict[str, Any], full: bool) -> list[Block]:
+def stm_document(results: dict[str, Any], region: dict[str, Any], full: bool, figures: list[Path] | None = None) -> list[Block]:
     """Memoria de una región de bielas y tirantes (D-194): geometría y puntos proyectados, el modelo (nudos, barras con sus
     fuerzas, placas y reacciones), las barras de los tirantes con su selección y las verificaciones de F5b."""
     items: list[Located] = [(_stm_where(check), check) for check in region["checks"]]
@@ -1790,7 +1803,7 @@ def stm_document(results: dict[str, Any], region: dict[str, Any], full: bool) ->
     chapters: list[tuple[str, Callable[[str], list[Block]]]] = [
         ("Propiedades mecánicas de los materiales", lambda _: _materials(results)),
         ("Geometría, apoyos y cargas", lambda _: _stm_geometry(region)),
-        ("Modelo de bielas y tirantes", lambda _: _stm_model(region)),
+        ("Modelo de bielas y tirantes", lambda _: _stm_model(region, figures)),
         ("Barras de los tirantes", lambda _: _stm_ties(region)),
         (_CHAPTER_TITLES["strut_and_tie"], lambda n: _chapter("strut_and_tie", n, items, full)),
         (_CHAPTER_TITLES["requirements"], lambda n: _requirements(items, n)),
@@ -1810,6 +1823,7 @@ class Figures:
     pressure: dict[str, Path] = field(default_factory=dict)
     diagrams: dict[str, list[Path]] = field(default_factory=dict)
     loads: dict[str, list[Path]] = field(default_factory=dict)
+    stm: dict[str, list[Path]] = field(default_factory=dict)  # D-195: el modelo de cada región de bielas y tirantes
 
 
 def report_documents(results: dict[str, Any], *, full: bool = False, figures: Figures | None = None,
@@ -1832,7 +1846,8 @@ def report_documents(results: dict[str, Any], *, full: bool = False, figures: Fi
     documents += [retaining_wall_document(results, wall, full, (own.loads.get(wall["id"]), own.diagrams.get(wall["id"])),
                                           _drawn(drawings, wall))
                   for wall in results.get("retaining_walls", [])]
-    documents += [stm_document(results, region, full) for region in results.get("stm_regions", [])]  # D-194
+    documents += [stm_document(results, region, full, own.stm.get(region["id"]))  # D-194, D-195
+                  for region in results.get("stm_regions", [])]
     return documents
 
 

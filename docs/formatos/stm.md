@@ -63,8 +63,15 @@ volumen de acero). Si no caben, «Tirante: area» da FAIL con la salida en la no
 | `flow` | Estado, `geometry_optimization`, `joint_fraction`, σt, σc, φ, βs, βc, fce, fy, la categoría de biela, el motivo de parada de la GO, volumen y volumen de acero (mm³), número de nudos, barras y tirantes, y los cruces de bielas que quedan sin nudo. Sin tiempos. |
 | `nodes` | Los nudos del modelo: `node`, `x [mm]`, `y [mm]`. |
 | `members` | Cada barra que trabaja: `bar`, `nodes`, `kind` (`strut`, `tie` o `mixed`), `forces [kN]` por combinación (tracción positiva), áreas de acero y de concreto del LP (mm²). Con las cargas y las reacciones, cierran el equilibrio de cada nudo (D-194). |
-| `plates` | `label`, `nodes`, `length [mm]`, `depth [mm]`. |
+| `plates` | `label`, `nodes`, `length [mm]`, `depth [mm]` y `direction` (vector unitario a lo largo de la placa, D-195). |
 | `reactions` | Por apoyo y combinación, `R [kN]` = [Rx, Ry]. |
 | `ties`, `common_designation` | La selección: `bar`, `nodes`, `Ats,req [mm2]`, `designation`, `count`, `As [mm2]`, `length [mm]`, `fits`, `override`; y la designación común (o `null`). |
 | `warnings` | Avisos del flujo y de la selección. |
 | `checks` | Las verificaciones de F5b (D-192, D-193), con `member` (barra o nudo) y `case` (la combinación). |
+
+## Figuras del modelo (D-195)
+
+Junto a la memoria: `stm_<región>_<nn>_<combinación>.svg`, una por combinación, y, con más de una,
+`stm_<región>_envolvente.svg`. Bielas en azul, tirantes en rojo (en la envolvente, las mixtas en violeta), grosor
+proporcional a |F|, nudos numerados, rótulo «B3 · 242» por barra (kN), placas, marcas naranjas de FAIL, escala y
+leyenda. Se insertan en el capítulo «Modelo de bielas y tirantes» de la memoria; no entran en la huella.

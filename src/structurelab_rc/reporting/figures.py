@@ -35,12 +35,12 @@ _INK, _FILL, _COLUMN, _NONE = "#24292f", "#e8eef7", "#9aa4b2", "#c62828"
 _ACCENT, _FONT = "#1f3864", "Segoe UI, Helvetica, Arial, sans-serif"  # azul de los títulos de la memoria (D-105)
 
 
-def _legend(y: float, items: list[tuple[str, str]]) -> list[str]:
+def _legend(y: float, items: list[tuple[str, str]], figure_width: float = _WIDTH) -> list[str]:
     """Leyenda en una fila centrada a la altura y, fuera del área del dibujo, en un recuadro: cada elemento es (muestra
-    SVG de 24 × 12 con origen en su esquina, texto)."""
+    SVG de 24 × 12 con origen en su esquina, texto); figure_width, el ancho de la figura en que se centra."""
     widths = [40 + 5.6 * len(text) for _, text in items]
     total = sum(widths) + 16
-    x = (_WIDTH - total) / 2
+    x = (figure_width - total) / 2
     parts = [f'<rect x="{x:.1f}" y="{y:.1f}" width="{total:.1f}" height="24" fill="#ffffff" stroke="#c8ced8" stroke-width="1" '
              'rx="3"/>']
     left = x + 8
@@ -629,3 +629,271 @@ def _panel(envelope: dict[str, Any], key: str, top: float, title: str) -> list[s
     parts.append(f'<text x="{right:.1f}" y="{plot_bottom + 28:.1f}" font-size="10" font-family="Helvetica" text-anchor="end" '
                  f'fill="{_INK}">{end:.0f} mm</text>')
     return parts
+
+
+# --- Modelo de bielas y tirantes (F6b, D-195) ---
+
+STRUT_COLOR, TIE_COLOR, MIXED_COLOR = "#1f5fbf", "#c62828", "#7b4fa8"  # biela, tirante y barra mixta
+_IDLE_COLOR, _FAIL_COLOR, _PLATE_COLOR = "#9aa4b2", "#ef6c00", "#4a5563"
+STM_MIN_WIDTH, STM_MAX_WIDTH = 1.0, 8.0  # px: grosor de una barra sin fuerza y de la de mayor |F| de la región
+_STM_WIDTH, _STM_SIDE, _STM_TOP, _STM_BOTTOM, _STM_DRAW_HEIGHT = 760, 50, 46, 96, 620
+_STM_IDLE = 1e-9  # fracción de la mayor |F| por debajo de la cual una barra no trabaja en la combinación
+_SCALES = (100.0, 200.0, 250.0, 500.0, 1000.0, 2000.0, 2500.0, 5000.0, 10000.0)  # barras de escala posibles (mm)
+_LABEL_POSITIONS = (0.5, 0.35, 0.65, 0.25, 0.75, 0.15, 0.85)  # lugares del rótulo a lo largo de la barra
+_LABEL_OFFSETS = (20.0, -20.0, 38.0, -38.0, 56.0, -56.0)  # px: corrimientos perpendiculares a la barra si no hay lugar
+
+
+def _stm_box(region: dict[str, Any]) -> tuple[float, float, float, float]:
+    xs = [p[0] for p in region["geometry"]["outline [mm]"]]
+    ys = [p[1] for p in region["geometry"]["outline [mm]"]]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def _stm_scale(region: dict[str, Any]) -> float:
+    """px por mm: el contorno llena el ancho o el alto máximo del dibujo, lo que limite primero."""
+    x0, y0, x1, y1 = _stm_box(region)
+    return min((_STM_WIDTH - 2 * _STM_SIDE) / (x1 - x0), _STM_DRAW_HEIGHT / (y1 - y0))
+
+
+def _stm_height(region: dict[str, Any]) -> float:
+    x0, y0, x1, y1 = _stm_box(region)
+    return _STM_TOP + (y1 - y0) * _stm_scale(region) + _STM_BOTTOM
+
+
+def stm_aspect(region: dict[str, Any]) -> float:
+    """Alto / ancho de la figura del modelo de una región (para la memoria y el PDF; sin franjas en blanco, D-105)."""
+    return _stm_height(region) / _STM_WIDTH
+
+
+def stm_figures(results: dict[str, Any], folder: Path) -> dict[str, list[Path]]:
+    """Escribe, por región de bielas y tirantes (D-195), stm_<región>_envolvente.svg (con más de una combinación) y
+    stm_<región>_<nn>_<combinación>.svg por combinación, en ese orden, y devuelve sus rutas."""
+    figures: dict[str, list[Path]] = {}
+    for region in results.get("stm_regions", []):
+        if not region["members"]:
+            continue
+        folder.mkdir(parents=True, exist_ok=True)
+        names = [item["id"] for item in region["combinations"]]
+        planned: list[tuple[Path, str | None]] = []
+        if len(names) > 1:
+            planned.append((folder / f"stm_{_file_slug(region['id'])}_envolvente.svg", None))
+        planned += [(folder / f"stm_{_file_slug(region['id'])}_{index:02d}_{_file_slug(name)}.svg", name)
+                    for index, name in enumerate(names, start=1)]
+        for path, name in planned:
+            path.write_text(stm_svg(region, name), encoding="utf-8", newline="\n")
+        figures[region["id"]] = [path for path, _ in planned]
+    return figures
+
+
+def _force_text(force: float) -> str:
+    return f"{force:.0f}" if force >= 10 else f"{force:.1f}"  # noqa: PLR2004 - kN: sin decimales desde 10 kN
+
+
+def _failures(region: dict[str, Any], combination: str | None) -> tuple[dict[int, str], dict[int, str]]:
+    """Las barras y los nudos con alguna verificación FAIL en la combinación (o en cualquiera, en la envolvente), más las
+    que no dependen de la combinación: elemento → el miembro de la primera verificación que falla."""
+    bars: dict[int, str] = {}
+    nodes: dict[int, str] = {}
+    for check in region["checks"]:
+        if check["status"] != "FAIL" or (combination is not None and check.get("case") not in (None, combination)):
+            continue
+        member = check.get("member") or ""
+        for found in re.findall(r"barra (\d+)", member):
+            bars.setdefault(int(found), member)
+        for group in re.findall(r"nudos? ([\d, ]+)", member):
+            for found in re.findall(r"\d+", group):
+                nodes.setdefault(int(found), member)
+    return bars, nodes
+
+
+def _inside(point: Point2, polygon: list[list[float]]) -> bool:
+    """Si el punto está dentro del polígono (cruce de rayos)."""
+    x, y = point
+    inside = False
+    for (x1, y1), (x2, y2) in zip(polygon, [*polygon[1:], polygon[0]], strict=True):
+        if (y1 > y) != (y2 > y) and x < x1 + (y - y1) * (x2 - x1) / (y2 - y1):
+            inside = not inside
+    return inside
+
+
+def _plate_parts(region: dict[str, Any], point: Callable[[float, float], Point2], scale: float) -> list[str]:
+    """Cada placa sobre la cara del elemento: centrada en sus nudos y corrida el recubrimiento hacia la cara (la que
+    queda fuera del concreto), con su largo real en su dirección."""
+    nodes = {node["node"]: (node["x [mm]"], node["y [mm]"]) for node in region["nodes"]}
+    outline, cover = region["geometry"]["outline [mm]"], region["geometry"]["cover [mm]"]
+    parts = []
+    for plate in region["plates"]:
+        placed = [nodes[n] for n in plate["nodes"] if n in nodes]
+        if not placed:
+            continue
+        cx, cy = sum(p[0] for p in placed) / len(placed), sum(p[1] for p in placed) / len(placed)
+        dx, dy = plate.get("direction") or (1.0, 0.0)
+        normal = (-dy, dx)
+        if _inside((cx + normal[0] * cover * 1.5, cy + normal[1] * cover * 1.5), outline):
+            normal = (dy, -dx)
+        fx, fy = cx + normal[0] * cover, cy + normal[1] * cover
+        half, thick = plate["length [mm]"] / 2, 3.0 / scale
+        corners = [(fx - dx * half - normal[0] * thick, fy - dy * half - normal[1] * thick),
+                   (fx + dx * half - normal[0] * thick, fy + dy * half - normal[1] * thick),
+                   (fx + dx * half + normal[0] * thick, fy + dy * half + normal[1] * thick),
+                   (fx - dx * half + normal[0] * thick, fy - dy * half + normal[1] * thick)]
+        parts.append(_polygon([point(*corner) for corner in corners], _PLATE_COLOR, _PLATE_COLOR,
+                              f' class="plate" data-ref="{plate["label"]}"'))
+    return parts
+
+
+def _member_force(member: dict[str, Any], names: list[str], combination: str | None) -> tuple[float, str]:
+    """La fuerza de la barra en la combinación (kN, tracción positiva) o, en la envolvente, la de mayor |F|, y su
+    combinación."""
+    forces = member["forces [kN]"]
+    if combination is not None:
+        return forces[names.index(combination)], combination
+    k = max(range(len(forces)), key=lambda index: (abs(forces[index]), -index))
+    return forces[k], names[k]
+
+
+def _overlaps(box: tuple[float, float, float, float], placed: list[tuple[float, float, float, float]]) -> bool:
+    x0, y0, x1, y1 = box
+    return any(x0 < b[2] and b[0] < x1 and y0 < b[3] and b[1] < y1 for b in placed)
+
+
+def _stm_members(region: dict[str, Any], combination: str | None, nodes: dict[int, Point2],
+                 largest: float) -> list[tuple[dict[str, Any], float, str, Point2, Point2, float, str]]:
+    """Cada barra con su fuerza (kN), su combinación, sus extremos (px), su grosor (px) y su tipo en la figura: en una
+    combinación, por el signo de su fuerza («idle» si no trabaja); en la envolvente, el del resultado."""
+    names = [item["id"] for item in region["combinations"]]
+    drawn = []
+    for member in sorted(region["members"], key=lambda item: item["bar"]):
+        force, where = _member_force(member, names, combination)
+        width = STM_MIN_WIDTH + (STM_MAX_WIDTH - STM_MIN_WIDTH) * abs(force) / largest
+        if combination is not None:
+            kind = "idle" if abs(force) <= _STM_IDLE * largest else ("tie" if force > 0 else "strut")
+        else:
+            kind = member["kind"]
+        drawn.append((member, force, where, nodes[member["nodes"][0]], nodes[member["nodes"][1]], width, kind))
+    return drawn
+
+
+def _stm_lines(drawn: list[tuple[dict[str, Any], float, str, Point2, Point2, float, str]], failing: dict[int, str]) -> list[str]:
+    """Los halos de FAIL (debajo) y las barras."""
+    colors = {"strut": STRUT_COLOR, "tie": TIE_COLOR, "mixed": MIXED_COLOR, "idle": _IDLE_COLOR}
+    parts = [_line(a, b, _FAIL_COLOR, f' class="fail" data-ref="{failing[member["bar"]]}" stroke-dasharray="6 4" '
+                                      'stroke-linecap="round" opacity="0.85"', width + 7)
+             for member, _, _, a, b, width, _ in drawn if member["bar"] in failing]
+    for member, _, _, a, b, width, kind in drawn:
+        dash = ' stroke-dasharray="4 3"' if kind == "idle" else ""
+        parts.append(_line(a, b, colors[kind], f' class="{kind}" data-bar="{member["bar"]}" stroke-linecap="round"{dash}',
+                           round(width, 2)))
+    return parts
+
+
+def _stm_nodes(nodes: dict[int, Point2], failing: dict[int, str]) -> tuple[list[str], list[tuple[float, float, float, float]]]:
+    """Los anillos de FAIL, los nudos y sus números (arriba a la derecha); y las cajas que ocupan, para los rótulos."""
+    parts = []
+    placed = []
+    for node, (px, py) in nodes.items():
+        if node in failing:
+            parts.append(f'<circle class="fail" data-ref="{failing[node]}" cx="{px:.1f}" cy="{py:.1f}" r="10" fill="none" '
+                         f'stroke="{_FAIL_COLOR}" stroke-width="2.5" stroke-dasharray="4 3"/>')
+        parts.append(f'<circle class="node" cx="{px:.1f}" cy="{py:.1f}" r="4" fill="#ffffff" stroke="{_INK}" stroke-width="1.2"/>')
+        parts.append(_label(px + 8, py - 7, str(node), "start", _INK, size=10))
+        placed += [(px - 6, py - 6, px + 6, py + 6), (px + 6, py - 18, px + 8 + 7 * len(str(node)), py - 4)]
+    return parts, placed
+
+
+def _overlap_area(box: tuple[float, float, float, float], placed: list[tuple[float, float, float, float]]) -> float:
+    x0, y0, x1, y1 = box
+    return sum(max(0.0, min(x1, b[2]) - max(x0, b[0])) * max(0.0, min(y1, b[3]) - max(y0, b[1])) for b in placed)
+
+
+def _label_spots(a: Point2, b: Point2) -> list[tuple[Point2, Point2]]:
+    """Los lugares candidatos del rótulo de una barra, (centro, punto de la barra al que se refiere): primero a lo largo de
+    la barra; si no hay lugar, corrido perpendicular a ella (con línea guía)."""
+    length = math.hypot(b[0] - a[0], b[1] - a[1]) or 1.0
+    normal = (-(b[1] - a[1]) / length, (b[0] - a[0]) / length)
+    spots = []
+    for t in _LABEL_POSITIONS:
+        on = (a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]))
+        spots.append((on, on))
+    for offset in _LABEL_OFFSETS:
+        for t in (0.5, 0.35, 0.65):
+            on = (a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]))
+            spots.append(((on[0] + normal[0] * offset, on[1] + normal[1] * offset), on))
+    return spots
+
+
+def _stm_labels(drawn: list[tuple[dict[str, Any], float, str, Point2, Point2, float, str]], envelope: bool,
+                placed: list[tuple[float, float, float, float]]) -> list[str]:
+    """El rótulo de cada barra, «B3 · 242» (en la envolvente con su combinación), sobre un recuadro blanco: en el primer
+    lugar a lo largo de la barra que no tapa otro rótulo ni un nudo; si no lo hay, corrido perpendicular a la barra con una
+    línea guía; si tampoco, en el lugar de menor superposición."""
+    parts = []
+    for member, force, where, a, b, _, _ in drawn:
+        text = f"B{member['bar']} · {_force_text(abs(force))}" + (f" ({where})" if envelope else "")
+        half_w, half_h = 3.3 * len(text) + 4, 8.0
+        spots = [((cx - half_w, cy - half_h, cx + half_w, cy + half_h), anchor) for (cx, cy), anchor in _label_spots(a, b)]
+        box, anchor = next(((box, anchor) for box, anchor in spots if not _overlaps(box, placed)),
+                           min(spots, key=lambda item: _overlap_area(item[0], placed)))
+        placed.append(box)
+        cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+        if math.hypot(cx - anchor[0], cy - anchor[1]) > 1.0:  # rótulo corrido: línea guía a su barra
+            parts.append(_line((cx, cy), anchor, "#8c959f", ' stroke-dasharray="2 2"', 0.8))
+        parts.append(f'<rect x="{box[0]:.1f}" y="{box[1]:.1f}" width="{2 * half_w:.1f}" height="{2 * half_h:.1f}" fill="#ffffff" '
+                     f'fill-opacity="0.9" stroke="#d0d7de" stroke-width="0.6" rx="2"/>')
+        parts.append(_label(cx, cy + 3.5, text, "middle", _INK, size=10))
+    return parts
+
+
+def _stm_footer(base: float, left: float, given: tuple[float, float, float], mixed: bool) -> list[str]:
+    """La barra de escala (un valor redondo en mm), la leyenda y la nota del grosor; given = (ancho del contorno en mm,
+    px por mm, mayor |F| en kN)."""
+    span, scale, largest = given
+    length = max((value for value in _SCALES if value <= 0.3 * span), default=_SCALES[0])
+    sx, sy, ex = left, base + 24, left + length * scale
+    parts = [_line((sx, sy), (ex, sy), _INK, width=2.0), _line((sx, sy - 4), (sx, sy + 4), _INK, width=1.2),
+             _line((ex, sy - 4), (ex, sy + 4), _INK, width=1.2), _label((sx + ex) / 2, sy - 6, f"{length:.0f} mm", "middle", _INK, size=10)]
+    sample = '<line x1="0" y1="6" x2="24" y2="6" stroke="{}" stroke-width="4"/>'
+    items = [(sample.format(STRUT_COLOR), "Biela"), (sample.format(TIE_COLOR), "Tirante")]
+    if mixed:
+        items.append((sample.format(MIXED_COLOR), "Mixta"))
+    items += [(f'<rect x="0" y="3" width="24" height="6" fill="{_PLATE_COLOR}"/>', "Placa"),
+              (f'<line x1="0" y1="6" x2="24" y2="6" stroke="{_FAIL_COLOR}" stroke-width="5" stroke-dasharray="6 4"/>', "FAIL")]
+    parts += _legend(base + 40, items, _STM_WIDTH)
+    parts.append(f'<text x="{_STM_WIDTH / 2}" y="{base + 84:.1f}" font-size="11" font-family="{_FONT}" text-anchor="middle" '
+                 f'fill="{_INK}">Grosor proporcional a |F|; mayor |F| de la región = {_force_text(largest)} kN; fuerzas en kN</text>')
+    return parts
+
+
+def stm_svg(region: dict[str, Any], combination: str | None) -> str:
+    """El modelo de bielas y tirantes de una región (D-195) en una combinación (None: la envolvente): contorno real y
+    aberturas, placas, bielas en azul y tirantes en rojo (mixtas en violeta en la envolvente) con grosor proporcional a
+    |F| en la escala de toda la región, nudos y barras numerados con su fuerza («B3 · 242»), marcas de FAIL, escala y
+    leyenda. Solo dibuja lo que trae el resultado."""
+    x0, y0, x1, y1 = _stm_box(region)
+    scale, height = _stm_scale(region), _stm_height(region)
+    left = (_STM_WIDTH - (x1 - x0) * scale) / 2
+
+    def point(x: float, y: float) -> Point2:
+        return left + (x - x0) * scale, _STM_TOP + (y1 - y) * scale
+
+    largest = max((abs(f) for member in region["members"] for f in member["forces [kN]"]), default=0.0) or 1.0
+    title = f"Región {region['id']} · " + ("envolvente" if combination is None else combination)
+    geometry = region["geometry"]
+    parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{_STM_WIDTH}" height="{height:.0f}" '
+             f'viewBox="0 0 {_STM_WIDTH} {height:.0f}">',
+             f'<rect x="0" y="0" width="{_STM_WIDTH}" height="{height:.0f}" fill="#ffffff"/>',
+             f'<text x="{_STM_WIDTH / 2}" y="26" font-size="14" font-family="{_FONT}" text-anchor="middle" fill="{_ACCENT}" '
+             f'font-weight="bold">{title}</text>',
+             _polygon([point(*p) for p in geometry["outline [mm]"]], _FILL, _INK, ' class="outline"')]
+    parts += [_polygon([point(*p) for p in opening], "#ffffff", _INK, ' class="opening"') for opening in geometry["openings [mm]"]]
+    parts += _plate_parts(region, point, scale)
+    nodes = {node["node"]: point(node["x [mm]"], node["y [mm]"]) for node in region["nodes"]}
+    failing_bars, failing_nodes = _failures(region, combination)
+    drawn = _stm_members(region, combination, nodes, largest)
+    parts += _stm_lines(drawn, failing_bars)
+    node_parts, placed = _stm_nodes(nodes, failing_nodes)
+    parts += node_parts
+    parts += _stm_labels(drawn, combination is None and len(region["combinations"]) > 1, placed)
+    parts += _stm_footer(_STM_TOP + (y1 - y0) * scale, left, (x1 - x0, scale, largest), any(item[6] == "mixed" for item in drawn))
+    parts.append("</svg>")
+    return "\n".join(parts) + "\n"
