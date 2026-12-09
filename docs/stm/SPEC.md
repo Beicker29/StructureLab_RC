@@ -33,8 +33,8 @@ NSR-10, Apéndice C-A, leídas de los PDF de `references/` en la fase F5.
 - F6 partida en tres (decisión del usuario, 2026-12-09):
   - [x] F6a: entrada JSON (`stm_regions` en el proyecto), flujo de diseño en el engine, selección automática de las barras
     de los tirantes con anulación, verificaciones, `resultado.json`, memoria (texto y PDF), ejemplos en los dos perfiles,
-    formato y huellas (D-194, 2026-12-09). Se midió `joint_fraction > 0`: 0.06 deja el modelo limpio (D-194); el valor
-    por omisión lo decide el usuario.
+    formato y huellas (D-194, 2026-12-09). Se midió `joint_fraction > 0`: 0.06 deja el modelo limpio y queda por omisión
+    (decisión del usuario; se vuelve a medir en F7 con los cabezales). El modelo reportado cierra el equilibrio (D-194).
   - [ ] F6b: figuras SVG del modelo (por combinación y envolvente) en `reporting/figures.py`, como figura de cálculo, y en
     la memoria.
   - [ ] F6c: despiece y cartilla de los tirantes (y su dibujo).
@@ -361,11 +361,10 @@ Opciones, no por omisión: el MILP sin cruces de bielas (F4c, D-190, `start = "m
     *member adding* sobre las combinaciones.
 12. **Varias combinaciones que se invierten (F6a, D-194):** con cargas que cambian de sentido entre combinaciones (la viga
     de X22-1 con su par L3), el LP conjunto superpone mecanismos y la GO deja modelos de 25 a 42 barras con decenas de FAIL
-    de cabida, nudos y anclajes, y tarda de 20 a 135 s. Por revisar antes de F5c: más longitud de nudo, MOST o un
-    criterio de simplificación por combinación.
-13. **`joint_fraction = 0` por omisión (F6a, D-194):** deja nudos interiores cercanos que no caben y barras finas fuera de
-    los miembros (~0.2 % de desequilibrio en el modelo reportado). Con 0.06, la viga de gran altura da la cercha limpia;
-    el valor por omisión lo decide el usuario.
+    de cabida, nudos y anclajes, y tarda de 20 a 135 s. **Se revisa antes de F5c**, porque el sismo produce inversiones
+    de sentido (indicación del usuario): más longitud de nudo, MOST o un criterio de simplificación por combinación.
+13. **`joint_fraction` (F6a, D-194):** 0.06 por omisión (decisión del usuario); con 0 quedan nudos interiores cercanos que
+    no caben. Se vuelve a medir en F7 con los cabezales.
 
 ## Preguntas abiertas
 

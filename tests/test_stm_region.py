@@ -81,6 +81,21 @@ def test_the_layout_is_in_equilibrium_and_plates_sit_on_their_nodes(geometry: bo
     assert plates["A"].length == pytest.approx(300.0)
 
 
+TWO_COMBINATIONS = [{"id": "U1", "factors": {"D": 1.2, "L": 1.6}}, {"id": "U2", "factors": {"D": 1.4}}]
+
+
+@pytest.mark.parametrize("joint", [0.0, 0.06])
+@pytest.mark.parametrize("geometry", [True, False])
+def test_the_reported_model_is_in_equilibrium_in_every_combination(geometry: bool, joint: float) -> None:
+    """Ajuste del usuario (D-194): el modelo reportado (los miembros tras el filtro de área) cierra el equilibrio a 10⁻⁶ de
+    la carga de cada combinación; sin longitud de nudo el filtro dejaba barras finas con fuerza fuera (~0.2 %)."""
+    _, analysis = _analysis(options={"geometry": geometry, "joint_fraction": joint}, combinations=TWO_COMBINATIONS)
+    assert analysis.status is Status.PASS and analysis.layout is not None
+    for k in range(len(TWO_COMBINATIONS)):
+        total = sum(abs(value) for value in analysis.loads[k])
+        assert _residual(analysis, k) <= 1e-6 * total, (k, _residual(analysis, k))
+
+
 def test_all_checks_pass_with_the_selected_ties() -> None:
     basis, analysis = _analysis()
     selection = select_ties(analysis, BARS)

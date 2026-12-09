@@ -24,7 +24,7 @@ Unidades de entrada: mm, MPa y kN. Ejemplos en `examples/<perfil>/stm/`.
 | `reinforcement` | objeto | Barras de los tirantes (abajo). |
 | `mesh` | objeto | Refuerzo distribuido (opcional): `layers` [{`designation`, `spacing` (mm), `angle` (grados desde x)}], `planes` y `plane_spacing` (mm). Justifica βs = 0.75 (ACI 23.5; NSR C-A.3.3). |
 | `restraint` | `"a"`, `"b"` o `"c"` | Restricción lateral de las bielas según ACI 23.5.3, para todo el elemento (opcional). |
-| `options` | objeto | `geometry` (optimización geométrica, `true`), `joint_fraction` (longitud de nudo como fracción de la mayor dimensión, `0`, D-188) y `time_limit` (tope de la GO en s, `1800`, D-191). |
+| `options` | objeto | `geometry` (optimización geométrica, `true`), `joint_fraction` (longitud de nudo como fracción de la mayor dimensión, `0.06`, D-188 y D-194) y `time_limit` (tope de la GO en s, `1800`, D-191). |
 
 **Apoyos** (`supports`): `id`, `fixed` ([x, y] restringidos) y el lugar: `point` [x, y], o un tramo `start` y `end`
 (todos sus nudos se restringen; la placa es el tramo). `plate` opcional: `{"length" (mm), "depth" (mm; sin él, el
@@ -62,7 +62,7 @@ volumen de acero). Si no caben, «Tirante: area» da FAIL con la salida en la no
 | `combinations` | Las combinaciones con sus factores. |
 | `flow` | Estado, `geometry_optimization`, `joint_fraction`, σt, σc, φ, βs, βc, fce, fy, la categoría de biela, el motivo de parada de la GO, volumen y volumen de acero (mm³), número de nudos, barras y tirantes, y los cruces de bielas que quedan sin nudo. Sin tiempos. |
 | `nodes` | Los nudos del modelo: `node`, `x [mm]`, `y [mm]`. |
-| `members` | Cada barra: `bar`, `nodes`, `kind` (`strut`, `tie` o `mixed`), `forces [kN]` por combinación (tracción positiva), áreas de acero y de concreto del LP (mm²). |
+| `members` | Cada barra que trabaja: `bar`, `nodes`, `kind` (`strut`, `tie` o `mixed`), `forces [kN]` por combinación (tracción positiva), áreas de acero y de concreto del LP (mm²). Con las cargas y las reacciones, cierran el equilibrio de cada nudo (D-194). |
 | `plates` | `label`, `nodes`, `length [mm]`, `depth [mm]`. |
 | `reactions` | Por apoyo y combinación, `R [kN]` = [Rx, Ry]. |
 | `ties`, `common_designation` | La selección: `bar`, `nodes`, `Ats,req [mm2]`, `designation`, `count`, `As [mm2]`, `length [mm]`, `fits`, `override`; y la designación común (o `null`). |

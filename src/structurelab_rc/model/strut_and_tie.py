@@ -8,8 +8,8 @@
 - `combinations`: Ci = Σ ψij·Lj con los ids de `loads` (Xia et al. 2022, ec. 1–2).
 - `reinforcement`: las barras permitidas para los tirantes y la anulación por posición (D-194).
 - `mesh` y `restraint`: el refuerzo distribuido y la restricción lateral de ACI 23.5.3 (D-192).
-- `options`: la optimización geométrica (sí por omisión, D-191), la fracción de longitud de nudo (D-188) y el tope de
-  tiempo de la GO (D-191).
+- `options`: la optimización geométrica (sí por omisión, D-191), la fracción de longitud de nudo (D-188; 0.06 por
+  omisión, D-194) y el tope de tiempo de la GO (D-191).
 """
 
 from typing import Literal, Self
@@ -118,7 +118,7 @@ class StmOptions(_Input):
     """Flujo de diseño (D-191): optimización geométrica después del LP; joint_fraction (D-188); tope de la GO (s)."""
 
     geometry: bool = True
-    joint_fraction: NonNegativeFloat = 0.0
+    joint_fraction: NonNegativeFloat = 0.06  # decisión del usuario con la medición de D-194; se vuelve a medir en F7
     time_limit: PositiveFloat = 1800.0
 
 

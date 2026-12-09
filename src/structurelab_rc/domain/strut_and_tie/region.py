@@ -40,6 +40,8 @@ from structurelab_rc.mechanics.stm.solver import OPTIMAL, SolverUnavailable
 from structurelab_rc.model.strut_and_tie import StmPlaced, StmRegion
 
 FACE_TOLERANCE = 1e-6  # en separaciones de malla: un punto declarado a menos de esto de una cara está sobre ella
+WORKING = 1e-6  # fracción de la mayor fuerza por encima de la cual una barra trabaja (debajo, ruido del LP)
+KEEP_MARGIN = 0.5  # el umbral queda a la mitad del área relativa de la barra con fuerza más fina
 INITIAL_LENGTH = 1.5  # largo del conjunto inicial del member adding, en separaciones de malla (HGS19: vecinos y diagonales)
 
 
@@ -123,11 +125,17 @@ def region_analysis(basis: Basis, region: StmRegion) -> RegionAnalysis:
                                          GeometryOptions(spacing=region.grid_spacing, start=start, time_limit=options.time_limit),
                                          effective_domain(region.outline, region.openings, region.cover))
             layout, loads, origin = geometry.layout, geometry.loads, geometry.origin
-            stop, remaining, warnings = geometry.stop_reason, geometry.crossings_remaining, geometry.warnings
+            stop, remaining, warnings = geometry.stop_reason, geometry.crossings_remaining, list(geometry.warnings)
+            # la GO resuelve su último LP sin longitud de nudo (D-189): el re-LP de los miembros, igual
+            ground, restraints = geometry.ground, geometry.restraints
+            final_options = replace(layout_options, joint_fraction=0.0, initial_length=None)
         else:
             layout = optimize_layout(built.gs, built.restraints, built.loads, layout_options)
             loads, origin = built.loads, tuple(range(len(built.gs.nodes)))
-            stop, remaining, warnings = "", 0, layout.warnings
+            stop, remaining, warnings = "", 0, list(layout.warnings)
+            ground, restraints, final_options = built.gs, built.restraints, layout_options
+        if layout.status == OPTIMAL:
+            layout = _reported(ground, restraints, loads, layout, final_options, warnings)
     except SolverUnavailable as error:
         return RegionAnalysis(region, Status.BLOCKED, (blocked(str(error), member=region.id),), stresses=stresses)
     except ValueError as error:
@@ -147,6 +155,48 @@ def region_analysis(basis: Basis, region: StmRegion) -> RegionAnalysis:
     return RegionAnalysis(region, Status.PASS, (), tuple(built.points), stresses, layout, tuple(tuple(load) for load in loads),
                           tuple(plates), tuple(labels), supports, stop, remaining, tuple(notes),
                           tie_requirements(layout, stresses).ties)
+
+
+def _dropped(layout: LayoutResult) -> bool:
+    """Si alguna barra con fuerza en alguna combinación quedó fuera de los miembros (el filtro de área, D-186)."""
+    members = {member.bar for member in layout.members}
+    largest = max((abs(force) for forces in layout.forces for force in forces), default=0.0)
+    return any(abs(force) > WORKING * largest for forces in layout.forces for bar, force in enumerate(forces) if bar not in members)
+
+
+def _keeping(layout: LayoutResult) -> float:
+    """El umbral de área (fracción de la mayor área total) que retiene todas las barras con fuerza."""
+    if layout.areas is not None:
+        areas = list(layout.areas)
+    else:
+        areas = [a + c for a, c in zip(layout.steel_areas or (), layout.concrete_areas or (), strict=True)]
+    largest = max(areas, default=0.0)
+    force = max((abs(value) for forces in layout.forces for value in forces), default=0.0)
+    working = [areas[bar] for bar in range(len(areas))
+               if any(abs(forces[bar]) > WORKING * force for forces in layout.forces)]
+    if not working or largest <= 0:
+        return 0.0
+    return KEEP_MARGIN * min(working) / largest
+
+
+def _reported(gs: GroundStructure, restraints: Mapping[int, tuple[bool, ...]], loads: Sequence[Sequence[float]],  # noqa: PLR0913, PLR0917
+              layout: LayoutResult, options: LayoutOptions, warnings: list[str]) -> LayoutResult:
+    """El modelo reportado en equilibrio (ajuste del usuario, D-194). Con dos áreas, el filtro de los miembros (umbral
+    relativo a la mayor área total, que es la de concreto de una biela, D-186) dejaba fuera tirantes de acero con fuerza.
+    Si eso pasa, el LP se repite sobre la ground structure del modelo (la armadura final de la GO o la del LP) con el
+    umbral bajado lo justo para retener toda barra que trabaje por encima del ruido (WORKING de la mayor fuerza). Es el
+    mismo LP, así que da la misma solución con todas sus barras reportadas. El re-LP sobre el subconjunto estricto de las
+    retenidas resultó infactible en la armadura de la GO: su geometría cierra el equilibrio exacto con barras de ruido
+    (~0.05 N, área nula) al nivel de la tolerancia del LP; lo que queda sin reportar es ese ruido."""
+    if not _dropped(layout):
+        return layout
+    retained = optimize_layout(gs, restraints, loads, replace(options, threshold=min(options.threshold, _keeping(layout))))
+    if retained.status != OPTIMAL:
+        warnings.append(f"El LP con el umbral de área bajado no es óptimo ({retained.status}): se reporta el anterior")
+        return layout
+    if _dropped(retained):
+        warnings.append("Quedan barras con fuerza fuera de los miembros tras bajar el umbral de área")
+    return retained
 
 
 def _face(point: Point, polygons: Sequence[Sequence[Point]], tol: float) -> Point | None:

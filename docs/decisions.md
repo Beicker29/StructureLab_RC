@@ -5755,7 +5755,8 @@
   - centroide del tirante a `cover` de la cara (el de D-185): wt = 2·cover (R23.8.1 / C-RA.4.2);
   - tolerancia de la anulación: media separación de malla, del punto al eje del tirante;
   - las barras `mixed` se tratan como tirantes con su mayor tracción;
-  - `joint_fraction` es opción de la entrada, 0 por omisión; se midió (abajo) y el valor por omisión lo decide el usuario.
+  - `joint_fraction` es opción de la entrada; **0.06 por omisión** (decisión del usuario tras la medición de abajo; se
+    vuelve a medir en F7 con los cabezales).
 - **Implementación:**
   - `model/strut_and_tie.py` (`StmRegion`, apoyos y fuerzas puntuales o en tramo, placas, combinaciones, refuerzo,
     malla, opciones; kN → N al cargar) y `stm_regions` en `model/project.py`; las barras del catálogo, en
@@ -5783,19 +5784,33 @@
   | 0.03 | 13 | 1.584 | varias de cabida |
   | 0.06 | 5 (arco y tirante) | 1.592 | solo los anclajes de los apoyos (falta largo: ℓdh del #8, 480 mm, frente a 392) |
 
-  Con `joint_fraction = 0`, además, el umbral de área de los miembros (10⁻³ del máximo, D-186) deja fuera barras finas
-  con fuerza (9 barras, 5.8 kN en total en este caso): el modelo reportado no cierra el equilibrio en ~0.2 % de la carga.
-  Con 0.06 no queda ninguna. Recomendación para decidir el valor por omisión: 0.06 (o un valor > 0).
+  Con `joint_fraction = 0` el modelo reportado no cerraba el equilibrio (~0.2 % de la carga sin GO, ~1 % con GO).
+- **Equilibrio del modelo reportado (corrección pedida por el usuario antes del cierre):**
+  - **Causa:** con dos áreas, el umbral de los miembros (10⁻³ de la mayor área total, D-186) se mide contra el área de
+    concreto de las bielas, que es enorme frente a la de acero de un tirante fino: en la viga con GO, dos tirantes de
+    11 kN (35.6 mm² de acero frente a 44 586 mm² de la mayor biela) quedaban fuera del modelo reportado.
+  - **Corrección** (`_reported` en `region.py`): si una barra que trabaja (fuerza > 10⁻⁶ de la mayor) quedó fuera de los
+    miembros, el LP se repite sobre la ground structure del modelo (la armadura final de la GO, sin longitud de nudo, o
+    la del LP) con el umbral bajado a la mitad del área relativa de la barra que trabaja más fina. Es el mismo LP, así que
+    la solución no cambia; solo se reportan todas sus barras.
+  - **Por qué no el re-LP sobre el subconjunto estricto, como la extracción de F4b:** se probó. En la armadura de la GO el
+    LP sobre las 16 barras con área es infactible con HiGHS y con scipy: su geometría cierra el equilibrio exacto con
+    barras de ruido (0.01 a 0.06 N, área nula) al nivel de la tolerancia del LP. Lo que no se reporta es ese ruido.
+  - **Prueba:** el equilibrio del modelo reportado (miembros, cargas y reacciones) ≤ 10⁻⁶ de la carga de cada combinación,
+    con y sin GO, con `joint_fraction` 0 y 0.06, y dos combinaciones (fallaba antes con 0). Con 0 y sin GO queda en
+    10⁻¹⁰ N.
+  - Los ejemplos (con 0.06) no cambian: no tenían barras fuera.
 - **Medición con varias combinaciones que se invierten** (la viga de X22-1, 1600 × 1200, con L3 como par vertical de
   ±312.5 kN y cuatro combinaciones): con malla de 100 mm y 0.06, 135 s y 42 barras; con malla de 200 mm y 0.2, 21 s y 25
   barras; en todos los casos decenas de FAIL de cabida, nudos y anclajes. El LP conjunto superpone mecanismos y la GO no
   los simplifica lo suficiente. Por eso el segundo ejemplo no es X22-1 (cambio del plan, informado al usuario), sino la
-  misma viga de gran altura con dos combinaciones del mismo sentido. Riesgo registrado en la SPEC.
+  misma viga de gran altura con dos combinaciones del mismo sentido. Riesgo 12 de la SPEC: se revisa antes de F5c, porque
+  el sismo produce inversiones de sentido (indicación del usuario).
 - **Oráculos:** `tests/oracles/derive_stm_ties.py` → `tests/oracles/mechanics/stm_ties.json` (selección por fuerza bruta
   con el catálogo copiado: común por volumen, un tirante que no cabe y mínimo de tres barras) y
   `tests/oracles/derive_stm_region.py` → `tests/oracles/mechanics/stm_region.json` (reacciones por estática, RA = 545.455
   y RB = 454.545 kN, y los puntos proyectados).
-- **Pruebas:** `tests/test_stm_input.py` (9), `tests/test_stm_region.py` (6), `tests/test_stm_ties.py` (5) y
+- **Pruebas:** `tests/test_stm_input.py` (9), `tests/test_stm_region.py` (10), `tests/test_stm_ties.py` (5) y
   `tests/test_stm_run.py` (2), con el caso compartido `tests/stm_cases.py`; todas fallaban antes.
   - Ajustes de las pruebas durante la implementación (informados al usuario): los datos del caso compartido pasaron de
     apoyos a 250 mm del borde y sin longitud de nudo a apoyos a 400 mm y `joint_fraction = 0.06`, porque el diseño
