@@ -8,6 +8,7 @@
 - `combinations`: Ci = Σ ψij·Lj con los ids de `loads` (Xia et al. 2022, ec. 1–2).
 - `reinforcement`: las barras permitidas para los tirantes y la anulación por posición (D-194).
 - `mesh` y `restraint`: el refuerzo distribuido y la restricción lateral de ACI 23.5.3 (D-192).
+- `quantity` y `typology`: las unidades y el tipo del despiece (D-159, D-196).
 - `options`: la optimización geométrica (sí por omisión, D-191), la fracción de longitud de nudo (D-188; 0.06 por
   omisión, D-194) y el tope de tiempo de la GO (D-191).
 """
@@ -90,7 +91,9 @@ class TieOverride(_Input):
 
 class StmReinforcement(_Input):
     """Barras permitidas para los tirantes (designaciones del catálogo), número mínimo por tirante, extremo, recubrimiento
-    lateral y separación libre (mm), y las anulaciones por posición (D-194)."""
+    lateral y separación libre (mm), las anulaciones por posición (D-194) y el desvío máximo (grados) entre tramos de
+    tirante que forman una sola barra continua, una cadena (D-196; 5° por omisión, ajuste del usuario: la GO deja cordones
+    con desvíos de 1–2°)."""
 
     bars: tuple[str, ...] = Field(min_length=1)
     min_count: PositiveInt = 2
@@ -98,6 +101,7 @@ class StmReinforcement(_Input):
     side_cover: PositiveFloat = 50.0
     clear_spacing: PositiveFloat = 50.0
     overrides: tuple[TieOverride, ...] = ()
+    chain_angle: float = Field(default=5.0, ge=0.0, lt=90.0)
 
 
 class StmMeshLayer(_Input):
@@ -107,11 +111,13 @@ class StmMeshLayer(_Input):
 
 
 class StmMesh(_Input):
-    """Refuerzo distribuido (D-192): capas, planos a través del espesor y separación entre planos (mm)."""
+    """Refuerzo distribuido (D-192): capas, planos a través del espesor y separación entre planos (mm); el extremo de sus
+    barras en el despiece (D-196; gancho de 90° por omisión, como el de los tirantes)."""
 
     layers: tuple[StmMeshLayer, ...] = Field(min_length=1)
     planes: PositiveInt
     plane_spacing: NonNegativeFloat
+    end: Literal["straight", "hook90", "hook180"] = "hook90"
 
 
 class StmOptions(_Input):
@@ -136,6 +142,8 @@ class StmRegion(_Input):
     mesh: StmMesh | None = None
     restraint: Literal["a", "b", "c"] | None = None
     options: StmOptions = StmOptions()
+    quantity: PositiveInt = 1  # D-159: las veces que se construye (D-196)
+    typology: str | None = Field(default=None, min_length=1)  # D-159: el tipo de la cartilla y del despiece (D-196)
 
     @model_validator(mode="after")
     def _check_names(self) -> Self:

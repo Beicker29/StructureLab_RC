@@ -166,5 +166,11 @@
         "joint_fraction": 0.06
       }
     }
-  ]
+  ],
+  "detailing": {
+    "stock_length_mm": 12000
+  },
+  "drawing": {
+    "scale": 50
+  }
 }

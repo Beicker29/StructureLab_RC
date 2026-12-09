@@ -6,6 +6,7 @@ import sys
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -43,6 +44,8 @@ from structurelab_rc.domain.retaining_wall.drawing import wall_views
 from structurelab_rc.domain.retaining_wall.pressures import case_pressures
 from structurelab_rc.domain.retaining_wall.thrust import case_thrust, stability_thrust, stem_thrust
 from structurelab_rc.domain.status import Status
+from structurelab_rc.domain.strut_and_tie.detailing import region_bars, stm_concrete
+from structurelab_rc.domain.strut_and_tie.drawing import stm_views
 from structurelab_rc.domain.strut_and_tie.region import region_analysis, region_checks
 from structurelab_rc.domain.validation import CHECK_NAME, validate_project
 from structurelab_rc.drawing.dxf import write_dxf
@@ -80,6 +83,7 @@ from structurelab_rc.model.pile_cap_design import PileCapDesignProject
 from structurelab_rc.model.project import Project
 from structurelab_rc.model.retaining_wall import RetainingWall
 from structurelab_rc.model.retaining_wall_design import RetainingWallDesignProject
+from structurelab_rc.model.strut_and_tie import StmRegion
 from structurelab_rc.model.template import (
     EtabsCombinedDesignTemplate,
     EtabsFootingDesignTemplate,
@@ -250,7 +254,7 @@ def _run(path: Path) -> tuple[Project | None, tuple[Check, ...], Analyses, StmAn
         analysis = region_analysis(basis, region)
         selection = select_ties(analysis, bars)
         regions[region.id] = (analysis, selection)
-        checks.extend(region_checks(basis, analysis, selection.tie_bars, selection.unfit, selection.warnings))
+        checks.extend(region_checks(basis, analysis, selection.tie_bars, selection.unfit, selection.warnings, selection.chains))
     return project, tuple(checks), analyses, regions
 
 
@@ -301,17 +305,33 @@ def _wall_analyses(project: Project | None, checks: tuple[Check, ...]) -> WallAn
 Draw = Callable[[Drawing, str, list[ScheduleRow], int], list[View]]
 
 
+def _region_details(project: Project, entries: dict[str, dict[str, Any]], regions: StmAnalyses,
+                    basis: Basis) -> list[tuple[StmRegion, list[BarRun], float, Callable[..., list[View]]]]:
+    """Lo que el despiece necesita de cada región de bielas y tirantes con modelo (D-196): sus barras (tirantes por cadena y
+    malla), el concreto (m³) y cómo dibujarla. Los avisos del despiece (capas de malla no despiezadas) van a los de la
+    región en el resultado."""
+    out: list[tuple[StmRegion, list[BarRun], float, Callable[..., list[View]]]] = []
+    for region in project.stm_regions:
+        analysis, selection = regions[region.id]
+        if region.id not in entries or analysis.layout is None:
+            continue
+        detail = region_bars(basis, analysis, selection)
+        entries[region.id]["warnings"] = [*entries[region.id]["warnings"], *detail.warnings]
+        out.append((region, [bar.run for bar in detail.bars], stm_concrete(region) / 1e9, partial(stm_views, bars=detail.bars)))
+    return out
+
+
 def _detailing(
-    project: Project | None, results: dict[str, Any], given: tuple[str, Analyses]
+    project: Project | None, results: dict[str, Any], given: tuple[str, Analyses, StmAnalyses]
 ) -> tuple[list[Unit], list[str], Drawing | None]:
     """Agrega la cartilla del tipo de cada zapata a su entrada del resultado (D-125, D-159) si el proyecto pide despiece y
     la entrada es válida: (los tipos con su cartilla de una unidad y sus N unidades, vacío si no se despieza; los avisos
     de los elementos que no coinciden con su tipo; el dibujo del refuerzo, una vez por tipo, si el proyecto lo pide,
     D-126)."""
-    name, analyses = given
+    name, analyses, regions = given
     if project is None or project.detailing is None:
         return [], [], None
-    kinds = ("footings", "combined_footings", "pile_caps", "retaining_walls")
+    kinds = ("footings", "combined_footings", "pile_caps", "retaining_walls", "stm_regions")
     if not any(key in results for key in kinds):
         return [], [], None
     bars = load_engine().bars
@@ -321,7 +341,7 @@ def _detailing(
     entries = {entry["id"]: entry for key in kinds for entry in results.get(key, [])}
     built: list[tuple[Member, float, Draw]] = []
 
-    def add(element: Footing | PileCap | CombinedFooting | RetainingWall, runs: list[BarRun], concrete: float,
+    def add(element: Footing | PileCap | CombinedFooting | RetainingWall | StmRegion, runs: list[BarRun], concrete: float,
             views: Callable[..., list[View]]) -> None:
         """La cartilla del elemento con las marcas de su tipo (typology o, sin él, id) y cómo dibujar su tipo."""
         typology = element.typology or element.id
@@ -351,6 +371,8 @@ def _detailing(
     for wall in project.retaining_walls if retaining is not None and "retaining_walls" in results else ():  # D-175
         assert retaining is not None
         add(wall, wall_runs(basis, wall, retaining), wall_concrete(wall), wall_views)
+    for region, runs, concrete, views in _region_details(project, entries, regions, basis):  # D-196
+        add(region, runs, concrete, views)
     found, warnings = units([member for member, _, _ in built])
     unit_of = {member: unit for unit in found for member in unit.members}
     for member, concrete, draw in built:
@@ -446,7 +468,7 @@ def report_file(path: Path, output: Path, *, full: bool = False, alerts: dict[st
         results["close_footings"] = close
     # El dibujo y el DXF llevan el nombre del caso (la carpeta de salida), como el .dli.
     found, mismatched, drawing = ([], [], None) if checks[0].status is Status.FAIL else _detailing(
-        project, results, (output.name, analyses))
+        project, results, (output.name, analyses, regions))
     output.mkdir(parents=True, exist_ok=True)
     _clear_outputs(output)
     figures = pressure_figures(results, output)

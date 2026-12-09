@@ -3,8 +3,8 @@ Check, con las fórmulas del perfil en codes/<perfil>/strut_and_tie.py."""
 
 from structurelab_rc.domain.strut_and_tie.checks import stm_checks
 from structurelab_rc.domain.strut_and_tie.classification import node_kinds, strut_roles
-from structurelab_rc.domain.strut_and_tie.details import DistributedMesh, MeshLayer, Plate, StmDetails, TieBars
+from structurelab_rc.domain.strut_and_tie.details import DistributedMesh, MeshLayer, Plate, StmDetails, TieBars, TieChain
 from structurelab_rc.domain.strut_and_tie.strengths import LpStresses, TieDemand, TieRequirements, lp_stresses, tie_requirements
 
-__all__ = ["DistributedMesh", "LpStresses", "MeshLayer", "Plate", "StmDetails", "TieBars", "TieDemand", "TieRequirements",
+__all__ = ["DistributedMesh", "LpStresses", "MeshLayer", "Plate", "StmDetails", "TieBars", "TieChain", "TieDemand", "TieRequirements",
            "lp_stresses", "node_kinds", "stm_checks", "strut_roles", "tie_requirements"]

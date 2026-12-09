@@ -27,7 +27,7 @@ from structurelab_rc.domain.basis import Basis
 from structurelab_rc.domain.check import Check
 from structurelab_rc.domain.status import Status
 from structurelab_rc.domain.strut_and_tie.checks import MODEL, TIE_AREA, stm_checks
-from structurelab_rc.domain.strut_and_tie.details import DistributedMesh, MeshLayer, Plate, StmDetails, TieBars
+from structurelab_rc.domain.strut_and_tie.details import DistributedMesh, MeshLayer, Plate, StmDetails, TieBars, TieChain
 from structurelab_rc.domain.strut_and_tie.strengths import LpStresses, TieDemand, lp_stresses, tie_requirements
 from structurelab_rc.errors import StructuredError, blocked, incomplete
 from structurelab_rc.mechanics.polygon import Point
@@ -360,12 +360,12 @@ def _build(region: StmRegion) -> _Built:
     return _Built(points.items, ctx.node_of, gs, restraints, combine(base, psi), plates, supports)
 
 
-def region_checks(basis: Basis, analysis: RegionAnalysis, ties: Mapping[int, TieBars], unfit: Mapping[int, str],
-                  warnings: Sequence[str] = ()) -> tuple[Check, ...]:
+def region_checks(basis: Basis, analysis: RegionAnalysis, ties: Mapping[int, TieBars], unfit: Mapping[int, str],  # noqa: PLR0913, PLR0917
+                  warnings: Sequence[str] = (), chains: Sequence[TieChain] = ()) -> tuple[Check, ...]:
     """Las verificaciones de F5b de la región con el refuerzo elegido (D-194): el de los tirantes (ties) y la malla y la
-    restricción declaradas. Un tirante de unfit (sin barras que quepan en una capa) da FAIL en «Tirante: area» con la
-    salida en la nota. Los avisos del flujo y de la selección van en la nota de «Bielas y tirantes». Cada verificación
-    lleva el id de la región en su miembro."""
+    restricción declaradas; con las cadenas de tirantes, el anclaje solo en sus extremos (D-196). Un tirante de unfit
+    (sin barras que quepan en una capa) da FAIL en «Tirante: area» con la salida en la nota. Los avisos del flujo y de la
+    selección van en la nota de «Bielas y tirantes». Cada verificación lleva el id de la región en su miembro."""
     region = analysis.region
     if analysis.status is not Status.PASS or analysis.layout is None or analysis.stresses is None:
         return (Check(MODEL, analysis.status, analysis.errors, member=region.id),)
@@ -373,7 +373,7 @@ def region_checks(basis: Basis, analysis: RegionAnalysis, ties: Mapping[int, Tie
         tuple(MeshLayer(layer.designation, layer.spacing, layer.angle) for layer in region.mesh.layers), region.mesh.planes,
         region.mesh.plane_spacing)
     details = StmDetails(thickness=region.thickness, cover=region.cover, plates=analysis.plates, ties=dict(ties), mesh=mesh,
-                         restraint=region.restraint)
+                         restraint=region.restraint, chains=tuple(chains))
     real = effective_domain(region.outline, region.openings, 0.0)
     found = list(stm_checks(basis, analysis.layout, Domain(real.outline, real.openings), analysis.loads, details))
     found.insert(0, tie_requirements(analysis.layout, analysis.stresses).check)

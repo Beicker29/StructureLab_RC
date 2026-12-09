@@ -56,13 +56,24 @@ class DistributedMesh:
 
 
 @dataclass(frozen=True)
+class TieChain:
+    """Tramos de tirante colineales (desvío ≤ reinforcement.chain_angle) que forman una sola barra continua (D-196): las
+    barras del layout en orden, sus nudos en orden (uno más que las barras) y el mayor desvío entre tramos (grados)."""
+
+    bars: tuple[int, ...]
+    nodes: tuple[int, ...]
+    deviation: float = 0.0
+
+
+@dataclass(frozen=True)
 class StmDetails:
     """Lo que la verificación necesita además del layout: espesor y recubrimiento (mm); placas; refuerzo de los tirantes
     (barra de la ground structure → barras); malla distribuida; la restricción lateral de las bielas según ACI 23.5.3
     (caso "a", "b" o "c"), para todo el elemento (restraint) o por biela (restrained_struts, que manda), con la que no se
     exige malla (Tabla 23.5.1, fila (c)); anulaciones del papel de las bielas (barra → "interior" o "tension"); y el
     ángulo máximo (grados) con un borde para clasificar una biela como de borde (D-192); y los grupos de nudos que forman
-    un solo nudo subdividido sin placa (como B1–B2 de Wight bajo una columna; sus barras internas no son bielas, D-193)."""
+    un solo nudo subdividido sin placa (como B1–B2 de Wight bajo una columna; sus barras internas no son bielas, D-193);
+    y las cadenas de tirantes (D-196): un tirante de una cadena se ancla solo en los extremos de la cadena."""
 
     thickness: float
     cover: float
@@ -74,3 +85,4 @@ class StmDetails:
     roles: Mapping[int, str] = field(default_factory=dict)
     boundary_angle: float = 10.0
     node_groups: tuple[tuple[int, ...], ...] = ()
+    chains: tuple[TieChain, ...] = ()

@@ -702,7 +702,12 @@ def _ties(ctx: _Context) -> list[Check]:
 
 
 def _ends_at(ctx: _Context, member: Member, node: int, k: int) -> bool:
-    """El tirante termina en el nudo si ningún otro tirante sigue en línea recta desde allí."""
+    """El tirante termina en el nudo si es un extremo de su cadena (D-196: en los nudos intermedios la barra es continua y
+    no se revisa anclaje); sin cadenas declaradas, si ningún otro tirante sigue en línea recta desde allí (10⁻³ rad) en la
+    combinación k."""
+    chain = next((chain for chain in ctx.details.chains if member.bar in chain.bars), None)
+    if chain is not None:
+        return node in {chain.nodes[0], chain.nodes[-1]}
     direction = _away(ctx, member, node)
     for other in ctx.layout.members:
         if other.bar == member.bar or node not in other.nodes or other.forces[k] <= 0:

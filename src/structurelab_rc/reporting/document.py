@@ -1699,10 +1699,13 @@ _STM_CONVENTIONS = (
     "Barras de los tirantes: la menor área ≥ Ats,req con las barras permitidas, prefiriendo un mismo diámetro en el elemento "
     "y en una sola capa a lo ancho del espesor, con el centroide a cover de la cara (wt = 2·cover); las anulaciones del "
     "usuario por posición prevalecen (D-194).",
+    "Cadenas de tirantes (D-196): los tramos colineales (desvío ≤ chain_angle) son una sola barra continua, con las barras "
+    "elegidas con el mayor Ats,req de sus tramos; el anclaje se revisa solo en los extremos de la cadena, donde la barra "
+    "sigue el eje hasta la cara menos el recubrimiento lateral, el mismo extremo del despiece.",
 )
 _STM_LIMITATIONS = (
-    "Combinaciones generadas desde cargas base (F5c), despiece de los tirantes (F6c), tirantes en varias capas, 3D y "
-    "cabezales (F7): pendientes.",
+    "Combinaciones generadas desde cargas base (F5c), tirantes en varias capas, despiece de la malla con ángulos distintos de "
+    "0° y 90°, choque entre la malla y los tirantes, 3D y cabezales (F7): pendientes.",
 )
 
 
@@ -1784,17 +1787,24 @@ def _stm_ties(region: dict[str, Any]) -> list[Block]:
     text = ("Selección automática (D-194): la menor área ≥ Ats,req con las barras permitidas, en una capa a lo ancho del "
             "espesor. " + (f"Designación común a los tirantes: {common}." if common else "Sin designación común a todos los "
                                                                                       "tirantes: cada uno toma su menor área."))
-    rows = [[str(tie["bar"]), f"{tie['nodes'][0]}–{tie['nodes'][1]}", number(tie["Ats,req [mm2]"], "mm2"),
+    rows = [[str(tie["bar"]), f"{tie['nodes'][0]}–{tie['nodes'][1]}", f"C{tie['chain']}", number(tie["Ats,req [mm2]"], "mm2"),
              f"{tie['count']} {tie['designation']}", number(tie["As [mm2]"], "mm2"), number(tie["length [mm]"], "mm"),
              "sí" if tie["fits"] else "no", "sí" if tie["override"] else "no"] for tie in region["ties"]]
+    chains = [[f"C{chain['chain']}", ", ".join(str(bar) for bar in chain["bars"]), "–".join(str(node) for node in chain["nodes"]),
+               f"{chain['deviation [deg]']:.1f}"] for chain in region["chains"]]
     return [{"kind": "p", "text": text},
-            {"kind": "table", "headers": ["Barra", "Nudos", "Ats,req (mm²)", "Barras", "As (mm²)", "Largo (mm)", "Cabe en una capa",
-                                          "Anulación"], "rows": rows}]
+            {"kind": "table", "headers": ["Barra", "Nudos", "Cadena", "Ats,req (mm²)", "Barras", "As (mm²)", "Largo (mm)",
+                                          "Cabe en una capa", "Anulación"], "rows": rows},
+            {"kind": "p", "text": "Cadenas de tirantes (D-196): cada una es una barra continua, elegida con el mayor Ats,req de sus "
+                                  "tramos; desvío máximo entre tramos en grados."},
+            {"kind": "table", "headers": ["Cadena", "Barras", "Nudos", "Desvío máx. (°)"], "rows": chains}]
 
 
-def stm_document(results: dict[str, Any], region: dict[str, Any], full: bool, figures: list[Path] | None = None) -> list[Block]:
+def stm_document(results: dict[str, Any], region: dict[str, Any], full: bool, figures: list[Path] | None = None,
+                 drawings: list[DrawingFigure] | None = None) -> list[Block]:
     """Memoria de una región de bielas y tirantes (D-194): geometría y puntos proyectados, el modelo (nudos, barras con sus
-    fuerzas, placas y reacciones), las barras de los tirantes con su selección y las verificaciones de F5b."""
+    fuerzas, placas y reacciones; figuras, D-195), las barras de los tirantes con su selección y sus cadenas, las
+    verificaciones de F5b y, si el proyecto pidió despiece, la cartilla y las vistas del refuerzo (D-196)."""
     items: list[Located] = [(_stm_where(check), check) for check in region["checks"]]
     flow = region["flow"]
     meta = [("Combinaciones mayoradas", str(len(region["combinations"]))),
@@ -1809,6 +1819,7 @@ def stm_document(results: dict[str, Any], region: dict[str, Any], full: bool, fi
         (_CHAPTER_TITLES["requirements"], lambda n: _requirements(items, n)),
         (_CHAPTER_TITLES["development"], lambda n: _chapter("development", n, items, full)),
         ("Índices DCR", lambda _: _dcr(items)),
+        *_detailing_chapter(region, drawings),
         ("Notas y limitaciones", lambda _: [*({"kind": "alert", "text": warning} for warning in region["warnings"]),
                                             *_notes(results, _STM_CONVENTIONS, _STM_LIMITATIONS)]),
     ]
@@ -1846,7 +1857,7 @@ def report_documents(results: dict[str, Any], *, full: bool = False, figures: Fi
     documents += [retaining_wall_document(results, wall, full, (own.loads.get(wall["id"]), own.diagrams.get(wall["id"])),
                                           _drawn(drawings, wall))
                   for wall in results.get("retaining_walls", [])]
-    documents += [stm_document(results, region, full, own.stm.get(region["id"]))  # D-194, D-195
+    documents += [stm_document(results, region, full, own.stm.get(region["id"]), _drawn(drawings, region))  # D-194 a D-196
                   for region in results.get("stm_regions", [])]
     return documents
 

@@ -5855,6 +5855,59 @@
 - **Huellas (cambio registrado):** cambian las de los cuatro ejemplos del STM, por la lista de figuras en la memoria y la
   dirección de las placas en el resultado.
 
+### D-196: STM, fase F6c: despiece, cartilla y dibujo de los tirantes por cadena y de la malla
+
+- **Fecha:** 2026-12-09
+- **Problema:** la región de bielas y tirantes no tenía despiece: sin cartilla, `cartilla.csv`, `.dli` ni planos, como los
+  demás elementos. Además, F6a (D-194) elegía las barras tirante por tirante, pero los tramos alineados se arman como una
+  sola barra continua.
+- **Decisiones del usuario (consulta y plan de F6c):**
+  1. **Cadenas.** Los tramos de tirante (`tie` o `mixed`) que comparten un nudo y se desvían a lo más
+     `reinforcement.chain_angle` (5° por omisión, parámetro; ajuste del usuario: la GO deja cordones con desvíos de
+     1–2° que deben ser una sola barra) forman una cadena, una barra continua. Se reporta el desvío máximo de cada cadena.
+  2. **Selección por cadena** (cambia D-194): `select_ties` elige las barras de la cadena con el mayor Ats,req de sus
+     tramos y el largo de la cadena; todos los tramos llevan esas barras y la verificación de F5b revisa lo que se
+     despieza. Una anulación que cae en un tramo vale para toda la cadena (una segunda en la misma cadena se avisa y no se
+     aplica).
+  3. **Anclaje solo en los extremos de la cadena** (ajuste del usuario): en los nudos intermedios la barra es continua y
+     no se revisa anclaje. La prueba colineal por combinación (10⁻³ rad) de `checks._ends_at` queda solo para los
+     tirantes sin cadena (las verificaciones llamadas sin cadenas).
+  4. **La malla a 0° y 90° entra en el despiece**; las capas con otro ángulo no se despiezan y quedan con aviso.
+- **Criterios aprobados con el plan:**
+  - Barra de una cadena: sigue sus nudos y, en cada extremo, el eje del último tramo hacia afuera hasta la cara (contorno
+    o abertura) menos `reinforcement.side_cover`: el mismo extremo con el que la verificación mide ℓanc
+    (`checks._anchorage`), así que despiece y anclaje coinciden. Ganchos de `reinforcement.end` (estándar del perfil,
+    `bar_hook`), doblados hacia el concreto en el dibujo. Se corta recta aunque la cadena se desvíe (nota en la cartilla).
+  - Malla: líneas a la separación de la capa, centradas entre las caras extremas con la primera a `side_cover` + db/2
+    (`uniform_positions` de las zapatas); cada línea se recorta con el contorno y las aberturas (`mechanics/polygon.scanline`,
+    par-impar) y cada tramo de concreto es una barra de cara a cara menos `side_cover`, con `mesh.planes` barras. Extremo:
+    campo nuevo `mesh.end` (`hook90` por omisión, como `reinforcement.end`).
+  - Empalme por traslapo (`lap_splice`, D-129, como los muros): clase con As provisto / As requerido de la cadena en los
+    tirantes y clase B en la malla (sin demanda por análisis); mitad del acero empalmado en una sección. Las barras
+    horizontales llevan el concreto fresco bajo ellas para el factor de barra superior.
+  - `StmRegion` gana `quantity` (1 por omisión) y `typology` (D-159), como los muros; el concreto es el área del contorno
+    menos las aberturas por el espesor.
+  - No se verifican el choque entre la malla y los tirantes ni que la pata del gancho quepa en el concreto (pendiente, F8).
+- **Implementación:** `domain/strut_and_tie/chains.py` (`tie_chains`), `TieChain` y `StmDetails.chains` en
+  `details.py`, `_ends_at` en `checks.py`, `region_checks(..., chains)`; selección por cadena en
+  `design/strut_and_tie/ties.py` (`TieChoice.chain`, `TieSelection.chains`); `domain/strut_and_tie/detailing.py`
+  (`region_bars`, `StmBar`, `stm_concrete`); `domain/strut_and_tie/drawing.py` (`stm_views`: refuerzo de los tirantes,
+  malla y cartilla); `engine._region_details` en `_detailing`; `chain` y `chains` en el resultado, la tabla de cadenas y
+  el capítulo «Despiece y cantidades» en la memoria; `stm_regions` en `cartilla.csv`.
+- **Revisión visual:** PDF, SVG y DXF de `viga_combinaciones` (ACI): la barra del tirante (3 #6, A = 2.90 m, L = 3.50 m)
+  con los ganchos hacia arriba, la malla #4 (14 horizontales de 3.30 m y 30 verticales de 1.80 m) y la cartilla con
+  croquis.
+- **Oráculo:** `tests/oracles/derive_stm_detailing.py` → `tests/oracles/mechanics/stm_detailing.json` (desvío de una
+  cadena quebrada, barra del tirante con el gancho de 90° del ACI y la convención de DL-NET, y la malla con y sin
+  abertura).
+- **Pruebas:** `tests/test_stm_detailing.py` (15): cadenas con desvío en una cercha sintética y anclaje solo en los
+  extremos (fallaba antes: sin cadenas, el quiebre de 2° contaba como extremo), selección y anulación por cadena en el
+  caso denso, barra del tirante, empalme, malla con y sin abertura, capa a 45°, valores por omisión, y el engine
+  (resultado, `cartilla.csv`, vistas, memoria, `quantity` 2). Todas fallaban antes.
+- **Ejemplos y huellas (cambio registrado):** `detailing` (12000 mm) y `drawing` (1:50) en los cuatro ejemplos del STM y
+  sus copias de `pruebas/`; cambian sus huellas (resultado con `chain`, `chains` y `detailing`, memoria con la tabla de
+  cadenas y la cartilla, y el `_drawing.json` nuevo).
+
 ## Consultas abiertas
 
 ### C-017: presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163)

@@ -22,7 +22,9 @@ Unidades de entrada: mm, MPa y kN. Ejemplos en `examples/<perfil>/stm/`.
 | `loads` | lista | Cargas base Lj (abajo). |
 | `combinations` | lista | `{"id", "factors": {carga: ψ}}`: Ci = Σ ψij·Lj, ya mayoradas; al menos una. |
 | `reinforcement` | objeto | Barras de los tirantes (abajo). |
-| `mesh` | objeto | Refuerzo distribuido (opcional): `layers` [{`designation`, `spacing` (mm), `angle` (grados desde x)}], `planes` y `plane_spacing` (mm). Justifica βs = 0.75 (ACI 23.5; NSR C-A.3.3). |
+| `mesh` | objeto | Refuerzo distribuido (opcional): `layers` [{`designation`, `spacing` (mm), `angle` (grados desde x)}], `planes`, `plane_spacing` (mm) y `end` (extremo en el despiece: `straight`, `hook90` o `hook180`; `hook90` por omisión, D-196). Justifica βs = 0.75 (ACI 23.5; NSR C-A.3.3). |
+| `quantity` | entero | Veces que se construye (D-159); 1 por omisión (D-196). |
+| `typology` | texto | Tipo de la cartilla y del despiece (opcional, D-159). |
 | `restraint` | `"a"`, `"b"` o `"c"` | Restricción lateral de las bielas según ACI 23.5.3, para todo el elemento (opcional). |
 | `options` | objeto | `geometry` (optimización geométrica, `true`), `joint_fraction` (longitud de nudo como fracción de la mayor dimensión, `0.06`, D-188 y D-194) y `time_limit` (tope de la GO en s, `1800`, D-191). |
 
@@ -46,11 +48,29 @@ uno interior no se mueve, D-185). Un punto fuera del elemento da INCOMPLETE.
 | `end` | `hook90` | Extremo: `straight`, `hook90` o `hook180`. |
 | `side_cover` | 50 mm | Recubrimiento libre lateral y del extremo. |
 | `clear_spacing` | 50 mm | Separación libre entre barras. |
-| `overrides` | `[]` | Anulaciones: `{"point" [x, y], "designation", "count"}` para el tirante cuyo eje pasa a menos de media separación de malla del punto; si no hay ninguno, aviso. |
+| `overrides` | `[]` | Anulaciones: `{"point" [x, y], "designation", "count"}` para el tirante cuyo eje pasa a menos de media separación de malla del punto (vale para toda su cadena, D-196); si no hay ninguno, aviso. |
+| `chain_angle` | 5° | Desvío máximo entre tramos de tirante que forman una sola barra continua, una cadena (D-196). |
 
 Selección (D-194): la menor área ≥ Ats,req, con n = máx(n_mín, ⌈Ats,req/Ab⌉) barras en una capa a lo ancho del espesor
 (n·db + (n − 1)·s ≤ t − 2·recubrimiento lateral); se prefiere una designación común a todos los tirantes (la de menor
-volumen de acero). Si no caben, «Tirante: area» da FAIL con la salida en la nota.
+volumen de acero). Si no caben, «Tirante: area» da FAIL con la salida en la nota. Por cadena (D-196): los tramos
+colineales de una cadena llevan las mismas barras, elegidas con el mayor Ats,req de sus tramos, y el anclaje se revisa
+solo en los extremos de la cadena.
+
+## Despiece (D-196)
+
+Con `detailing` (y `drawing`) en el proyecto, como los demás elementos:
+
+- **Tirantes:** una barra continua por cadena, que sigue sus nudos y, en cada extremo, el eje hasta la cara menos
+  `side_cover` (el extremo con el que se mide el anclaje), con los ganchos de `reinforcement.end`.
+- **Malla:** las capas a 0° y 90°, a su separación, con la primera a `side_cover` + db/2 de la cara; cada línea se recorta
+  con el contorno y las aberturas (una barra por tramo de concreto, de cara a cara menos `side_cover`) y lleva `planes`
+  barras. Las capas con otro ángulo no se despiezan (aviso en `warnings`).
+- Empalmes por traslapo si pasan de la longitud comercial: clase con As/As req de la cadena en los tirantes, clase B en la
+  malla.
+- Salida: `detailing` en la región (como los muros: tipo, unidades, filas, acero, concreto y total), `cartilla.csv`, el
+  `.dli` y las vistas `<tipo>_tirantes.svg`, `<tipo>_malla.svg` y `<tipo>_cartilla.svg` (y el DXF), que entran en la
+  memoria.
 
 ## Salida: `resultado.json`, `stm_regions[]`
 
@@ -65,8 +85,10 @@ volumen de acero). Si no caben, «Tirante: area» da FAIL con la salida en la no
 | `members` | Cada barra que trabaja: `bar`, `nodes`, `kind` (`strut`, `tie` o `mixed`), `forces [kN]` por combinación (tracción positiva), áreas de acero y de concreto del LP (mm²). Con las cargas y las reacciones, cierran el equilibrio de cada nudo (D-194). |
 | `plates` | `label`, `nodes`, `length [mm]`, `depth [mm]` y `direction` (vector unitario a lo largo de la placa, D-195). |
 | `reactions` | Por apoyo y combinación, `R [kN]` = [Rx, Ry]. |
-| `ties`, `common_designation` | La selección: `bar`, `nodes`, `Ats,req [mm2]`, `designation`, `count`, `As [mm2]`, `length [mm]`, `fits`, `override`; y la designación común (o `null`). |
-| `warnings` | Avisos del flujo y de la selección. |
+| `ties`, `common_designation` | La selección: `bar`, `nodes`, `Ats,req [mm2]`, `designation`, `count`, `As [mm2]`, `length [mm]`, `fits`, `override`, `chain` (su cadena, desde 1); y la designación común (o `null`). |
+| `chains` | Las cadenas de tirantes (D-196): `chain`, `bars` y `nodes` en orden y `deviation [deg]` (el mayor desvío entre tramos). |
+| `warnings` | Avisos del flujo, de la selección y del despiece. |
+| `detailing` | La cartilla de la región, si el proyecto pide despiece (D-196). |
 | `checks` | Las verificaciones de F5b (D-192, D-193), con `member` (barra o nudo) y `case` (la combinación). |
 
 ## Figuras del modelo (D-195)

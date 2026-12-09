@@ -111,6 +111,19 @@ def contains(point: Point, polygon: tuple[Point, ...]) -> bool:
     return inside
 
 
+def scanline(polygons: tuple[tuple[Point, ...], ...], level: float, vertical: bool = False) -> list[tuple[float, float]]:
+    """Los tramos dentro de la región (el primer polígono, el contorno, menos los demás, las aberturas) de la recta y = level
+    (o x = level si vertical), en orden: regla par-impar con los cruces de todos los lados (D-196, malla del STM)."""
+    crossings = []
+    for polygon in polygons:
+        for (x1, y1), (x2, y2) in _edges(polygon):
+            (a1, b1), (a2, b2) = ((y1, x1), (y2, x2)) if vertical else ((x1, y1), (x2, y2))
+            if (b1 > level) != (b2 > level):
+                crossings.append(a1 + (level - b1) * (a2 - a1) / (b2 - b1))
+    crossings.sort()
+    return [(crossings[i], crossings[i + 1]) for i in range(0, len(crossings) - 1, 2)]
+
+
 def _point_segment(point: Point, a: Point, b: Point) -> float:
     """Distancia de un punto a un segmento."""
     dx, dy = b[0] - a[0], b[1] - a[1]

@@ -3,7 +3,7 @@
 Modelo de bielas y tirantes generado por optimización de layout (D-184; fase F6a, D-194): ground structure, LP de
 volumen mínimo, optimización geométrica y nudos en los cruces de bielas; selección automática de las barras de los
 tirantes y las verificaciones del Apéndice C-A de la NSR-10 (puntales, nodos, tensores, anclaje, ángulo, refuerzo
-distribuido y cabida). Los campos de entrada y de salida están en [docs/formatos/stm.md](../../../docs/formatos/stm.md).
+distribuido y cabida); despiece, cartilla y planos de los tensores y de la malla (fase F6c, D-196). Los campos de entrada y de salida están en [docs/formatos/stm.md](../../../docs/formatos/stm.md).
 
 | Ejemplo | Qué muestra |
 | --- | --- |

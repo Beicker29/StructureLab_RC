@@ -3,7 +3,7 @@
 Estado: **aprobada por el usuario con ajustes** (2026-12-04, D-184). F1 cerrada (D-185); F2 cerrada (D-186); F3 cerrada
 (D-187); F4a cerrada (D-188); F4b cerrada (D-189); F4c
 cerrada (D-190), antes de F5 por decisión del usuario; F5a y el posproceso de cruces cerrados (D-191); F5b-1 y F5b-2
-(D-192, D-193), F6a (D-194) y F6b (D-195) cerradas.
+(D-192, D-193), F6a (D-194), F6b (D-195) y F6c (D-196) cerradas.
 
 Fuente de las ecuaciones y los casos: [NOTES.md](NOTES.md) (claves `[X20-k]`, `[X22-k]`, `[X24-k]`, `[LG23-k]`,
 `[HGS19-k]`, `[HG15-k]`, `[FG20-k]` y `[M-k]` para lo propio del módulo). Las normas: ACI CODE-318-25, capítulo 23, y
@@ -38,7 +38,10 @@ NSR-10, Apéndice C-A, leídas de los PDF de `references/` en la fase F5.
   - [x] F6b: figuras SVG del modelo (por combinación y envolvente) en `reporting/figures.py`, como figura de cálculo, y en
     la memoria: barras numeradas con su fuerza, grosor ∝ |F|, marcas de FAIL, escala y leyenda; el SVG fuera de la huella
     y el determinismo probado aparte (D-195, 2026-12-09).
-  - [ ] F6c: despiece y cartilla de los tirantes (y su dibujo).
+  - [x] F6c: despiece, cartilla y dibujo de los tirantes, por cadena de tramos colineales (`chain_angle`, 5°; selección
+    por cadena y anclaje solo en sus extremos), y de la malla a 0° y 90° recortada con las aberturas (D-196, 2026-12-09).
+  - Pendiente: despiece de la malla con otros ángulos; choque entre la malla y los tirantes y cabida de la pata del gancho
+    (F8).
   - Pendiente: tirantes en varias capas, con el centroide y wt coherentes con D-185 (hoy, una capa; si no cabe, FAIL con
     la salida en la nota, D-194).
 - [ ] F7: 3D y cabezales de pilotes.

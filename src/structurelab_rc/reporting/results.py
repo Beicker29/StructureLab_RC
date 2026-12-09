@@ -399,7 +399,7 @@ def _stm_check(region: StmRegion, check: Check) -> dict[str, Any]:
 def stm_region_data(checks: list[Check], analysis: RegionAnalysis, selection: TieSelection) -> dict[str, Any]:
     """Una región de bielas y tirantes (D-194): geometría, puntos proyectados (D-185), combinaciones, flujo, nudos, miembros
     con sus fuerzas por combinación (kN, tracción positiva), placas, reacciones de los apoyos, barras de los tirantes con la
-    selección, avisos y verificaciones."""
+    selección y su cadena, las cadenas de tirantes con su desvío máximo (D-196), avisos y verificaciones."""
     region, layout = analysis.region, analysis.layout
     data: dict[str, Any] = {
         "id": region.id, "status": _status(checks),
@@ -431,8 +431,11 @@ def stm_region_data(checks: list[Check], analysis: RegionAnalysis, selection: Ti
                          for support, force in analysis.support_reactions(k).items()]
     data["ties"] = [{"bar": choice.bar, "nodes": list(choice.nodes), "Ats,req [mm2]": significant(choice.required),
                      "designation": choice.designation, "count": choice.count, "As [mm2]": significant(choice.area),
-                     "length [mm]": significant(choice.length), "fits": choice.fits, "override": choice.override}
+                     "length [mm]": significant(choice.length), "fits": choice.fits, "override": choice.override,
+                     "chain": choice.chain + 1}
                     for choice in selection.choices]
+    data["chains"] = [{"chain": index + 1, "bars": list(chain.bars), "nodes": list(chain.nodes),
+                       "deviation [deg]": round(chain.deviation, 3)} for index, chain in enumerate(selection.chains)]
     return data
 
 
@@ -735,7 +738,7 @@ def detailing_csv(results: dict[str, Any]) -> str:
     writer.writerow(["elemento", "marca", "grupo", "barra", "forma", "cantidad", "dimensiones (mm)", "longitud de corte (mm)",
                      "peso (kg)", "unidades", "cantidad total", "peso total (kg)", "nota"])
     written: set[str] = set()
-    kinds = ("footings", "combined_footings", "pile_caps", "retaining_walls")  # los muros desde D-175
+    kinds = ("footings", "combined_footings", "pile_caps", "retaining_walls", "stm_regions")  # muros (D-175), regiones (D-196)
     for footing in [entry for kind in kinds for entry in results.get(kind, [])]:
         data = footing.get("detailing")
         if not data or data["element"] in written:

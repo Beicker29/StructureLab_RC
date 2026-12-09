@@ -13,16 +13,20 @@ la consulta y el plan de F6a).
   punto; si no hay ninguno, aviso. Las anuladas no entran en la designación común.
 - El centroide del refuerzo queda a `cover` de la cara (D-185), así que wt = 2·cover (R23.8.1 / C-RA.4.2).
 - Las barras mixed (tracción en alguna combinación) se tratan como tirantes con su mayor tracción.
+- Por cadena (D-196, decisión del usuario): los tramos colineales (desvío ≤ reinforcement.chain_angle) son una barra
+  continua y se eligen juntos, con el mayor Ats,req de sus tramos y el largo de la cadena; una anulación vale para toda
+  la cadena de su tramo.
 """
 
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
-from structurelab_rc.domain.strut_and_tie.details import TieBars
+from structurelab_rc.domain.strut_and_tie.chains import tie_chains
+from structurelab_rc.domain.strut_and_tie.details import TieBars, TieChain
 from structurelab_rc.domain.strut_and_tie.region import RegionAnalysis
 from structurelab_rc.model.catalog import RebarSpec
-from structurelab_rc.model.strut_and_tie import StmReinforcement
+from structurelab_rc.model.strut_and_tie import StmRegion, StmReinforcement
 
 _SLACK = 1e-9  # mm: holgura de la cabida en una capa
 _PARTIAL = 1e-12  # fracción de barra que no obliga a una barra más
@@ -45,18 +49,20 @@ class TieChoice:
     area: float
     fits: bool
     override: bool
+    chain: int = 0  # índice de su cadena en TieSelection.chains (D-196)
 
 
 @dataclass(frozen=True)
 class TieSelection:
     """Las elecciones, la designación común (None si no la hay), los avisos, el refuerzo para la verificación (barra →
-    TieBars) y los tirantes que no caben en una capa (barra → nota con la salida)."""
+    TieBars), los tirantes que no caben en una capa (barra → nota con la salida) y las cadenas de tirantes (D-196)."""
 
     choices: tuple[TieChoice, ...] = ()
     common: str | None = None
     warnings: tuple[str, ...] = ()
     tie_bars: Mapping[int, TieBars] = field(default_factory=dict)
     unfit: Mapping[int, str] = field(default_factory=dict)
+    chains: tuple[TieChain, ...] = ()
 
 
 def _count(required: float, area: float, minimum: int) -> int:
@@ -107,8 +113,31 @@ def _distance(point: tuple[float, float], a: tuple[float, ...], b: tuple[float, 
     return math.hypot(point[0] - a[0] - t * dx, point[1] - a[1] - t * dy)
 
 
+def _overrides(region: StmRegion, geometry: Mapping[int, tuple[tuple[float, ...], tuple[float, ...]]],
+               chain_of: Mapping[int, int]) -> tuple[dict[int, tuple[str, int]], list[str]]:
+    """Cadena → (designación, número de barras) de las anulaciones (D-194; D-196: la del tramo vale para toda su cadena) y
+    los avisos de las que no encontraron tirante o caen en una cadena ya anulada."""
+    tolerance = region.grid_spacing / 2
+    overridden: dict[int, tuple[str, int]] = {}
+    warnings = []
+    for override in region.reinforcement.overrides:
+        x, y = override.point
+        distances = {bar: _distance(override.point, *ends) for bar, ends in geometry.items()}
+        bar = min(distances, key=lambda key: (distances[key], key))
+        if distances[bar] > tolerance:
+            warnings.append(f"La anulación de barras en ({x:g}, {y:g}) no encontró un tirante a menos de {tolerance:g} mm: no se "
+                            "aplicó")
+        elif chain_of[bar] in overridden:
+            warnings.append(f"La anulación de barras en ({x:g}, {y:g}) cae en una cadena ya anulada: no se aplicó")
+        else:
+            overridden[chain_of[bar]] = (override.designation, override.count)
+    return overridden, warnings
+
+
 def select_ties(analysis: RegionAnalysis, catalog: Sequence[RebarSpec]) -> TieSelection:
-    """Las barras de cada tirante de la región (D-194): anulaciones por posición y, para los demás, choose_bars."""
+    """Las barras de cada tirante de la región (D-194), por cadena (D-196): los tramos colineales de una cadena llevan las
+    mismas barras, elegidas con el mayor Ats,req de sus tramos y el largo de la cadena; anulaciones por posición y, para
+    las demás cadenas, choose_bars."""
     layout, region = analysis.layout, analysis.region
     if layout is None or not analysis.ties:
         return TieSelection()
@@ -116,36 +145,29 @@ def select_ties(analysis: RegionAnalysis, catalog: Sequence[RebarSpec]) -> TieSe
     specs = {spec.designation: spec for spec in catalog}
     members = {member.bar: member for member in layout.members}
     geometry = {tie.bar: (layout.nodes[members[tie.bar].nodes[0]], layout.nodes[members[tie.bar].nodes[1]]) for tie in analysis.ties}
-    tolerance = region.grid_spacing / 2
-    overridden: dict[int, tuple[str, int]] = {}
-    warnings = []
-    for override in reinforcement.overrides:
-        distances = {bar: _distance(override.point, *ends) for bar, ends in geometry.items()}
-        bar = min(distances, key=lambda key: (distances[key], key))
-        if distances[bar] <= tolerance:
-            overridden[bar] = (override.designation, override.count)
-        else:
-            x, y = override.point
-            warnings.append(f"La anulación de barras en ({x:g}, {y:g}) no encontró un tirante a menos de {tolerance:g} mm: no se "
-                            "aplicó")
-    automatic = [tie for tie in analysis.ties if tie.bar not in overridden]
     lengths = {bar: math.dist(a[:2], b[:2]) for bar, (a, b) in geometry.items()}
-    common, picked = choose_bars([tie.area for tie in automatic], [lengths[tie.bar] for tie in automatic], thickness, reinforcement,
+    chains = tie_chains(layout, [tie.bar for tie in analysis.ties], reinforcement.chain_angle)
+    chain_of = {bar: index for index, chain in enumerate(chains) for bar in chain.bars}
+    demand = {tie.bar: tie.area for tie in analysis.ties}
+    overridden, warnings = _overrides(region, geometry, chain_of)
+    automatic = [index for index in range(len(chains)) if index not in overridden]
+    common, picked = choose_bars([max(demand[bar] for bar in chains[index].bars) for index in automatic],
+                                 [sum(lengths[bar] for bar in chains[index].bars) for index in automatic], thickness, reinforcement,
                                  catalog)
-    chosen: dict[int, tuple[Choice, bool]] = {tie.bar: (choice, False) for tie, choice in zip(automatic, picked, strict=True)}
-    for bar, (name, count) in overridden.items():
+    chosen: dict[int, tuple[Choice, bool]] = {index: (choice, False) for index, choice in zip(automatic, picked, strict=True)}
+    for index, (name, count) in overridden.items():
         spec = specs.get(name)
         fits = spec is not None and _fits(count, spec.diameter_mm, thickness, reinforcement)
-        chosen[bar] = ((name, count, fits), True)
+        chosen[index] = ((name, count, fits), True)
     choices, tie_bars, unfit = [], {}, {}
     for tie in analysis.ties:
-        if tie.bar not in chosen:
-            continue
-        (name, count, fits), declared = chosen[tie.bar]
+        index = chain_of[tie.bar]
+        (name, count, fits), declared = chosen[index]
         area = count * specs[name].area_mm2 if name in specs else 0.0
-        choices.append(TieChoice(tie.bar, members[tie.bar].nodes, tie.area, lengths[tie.bar], name, count, area, fits, declared))
+        choices.append(TieChoice(tie.bar, members[tie.bar].nodes, tie.area, lengths[tie.bar], name, count, area, fits, declared,
+                                 index))
         tie_bars[tie.bar] = TieBars(name, count, region.cover, end=reinforcement.end, cover=reinforcement.side_cover,
                                     clear_spacing=reinforcement.clear_spacing)
         if not fits:
             unfit[tie.bar] = (f"No caben {count} barras {name} en una capa a lo ancho del espesor ({thickness:g} mm): {WAY_OUT}")
-    return TieSelection(tuple(choices), common, tuple(warnings), tie_bars, unfit)
+    return TieSelection(tuple(choices), common, tuple(warnings), tie_bars, unfit, chains)
