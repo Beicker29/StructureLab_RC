@@ -42,8 +42,8 @@ NSR-10, Apéndice C-A, leídas de los PDF de `references/` en la fase F5.
     por cadena y anclaje solo en sus extremos), y de la malla a 0° y 90° recortada con las aberturas (D-196, 2026-12-09).
   - Pendiente: despiece de la malla con otros ángulos; choque entre la malla y los tirantes y cabida de la pata del gancho
     (F8).
-  - Pendiente: tirantes en varias capas, con el centroide y wt coherentes con D-185 (hoy, una capa; si no cabe, FAIL con
-    la salida en la nota, D-194).
+  - Hecho: tirantes en varias capas (D-197, 2026-12-11): hasta `max_layers` (2) capas iguales y alineadas con el
+    centroide en `cover` (D-185), por etapas (una capa salvo que no quepa) y un número de capas por cadena.
 - [ ] F7: 3D y cabezales de pilotes.
   - Verificación automática de ACI 23.5.3(b) en 3D: el concreto a cada lado de la biela ≥ la mitad de su ancho; con eso
     las bielas de los cabezales quedan restringidas sin malla (Tabla 23.5.1, fila (c)) sin declararlo (D-192). En F5b-1

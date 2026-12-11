@@ -82,18 +82,20 @@ class StmCombination(_Input):
 
 
 class TieOverride(_Input):
-    """Barras fijadas por el usuario para el tirante cuyo eje pasa a menos de media separación de malla del punto (D-194)."""
+    """Barras fijadas por el usuario para el tirante cuyo eje pasa a menos de media separación de malla del punto (D-194):
+    designación, número total de barras y, opcional, número de capas (None: el menor en que caben, D-197)."""
 
     point: Point2
     designation: str = Field(min_length=1)
     count: PositiveInt
+    layers: PositiveInt | None = None
 
 
 class StmReinforcement(_Input):
     """Barras permitidas para los tirantes (designaciones del catálogo), número mínimo por tirante, extremo, recubrimiento
     lateral y separación libre (mm), las anulaciones por posición (D-194) y el desvío máximo (grados) entre tramos de
     tirante que forman una sola barra continua, una cadena (D-196; 5° por omisión, ajuste del usuario: la GO deja cordones
-    con desvíos de 1–2°)."""
+    con desvíos de 1–2°); y el número máximo de capas de un tirante (D-197; 2 por omisión: una capa salvo que no quepa)."""
 
     bars: tuple[str, ...] = Field(min_length=1)
     min_count: PositiveInt = 2
@@ -102,6 +104,7 @@ class StmReinforcement(_Input):
     clear_spacing: PositiveFloat = 50.0
     overrides: tuple[TieOverride, ...] = ()
     chain_angle: float = Field(default=5.0, ge=0.0, lt=90.0)
+    max_layers: PositiveInt = 2
 
 
 class StmMeshLayer(_Input):

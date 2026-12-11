@@ -31,6 +31,7 @@ def clauses() -> dict[str, str]:
         "compression": "C.12.3.1 y C.12.3.2",
         "excess": "C.12.2.5 y C.12.5.3(d)",
         "min_spacing": "C.7.6.1 y C.3.3.2(c)",
+        "layer_spacing": "C.7.6.2",
     }
 
 
@@ -42,6 +43,12 @@ def min_clear_spacing(db: float, aggregate: float) -> float:
     """C.7.6.1: separación libre mínima entre barras paralelas de una capa, db pero no menor de 25 mm; C.3.3.2(c): el
     tamaño máximo nominal del agregado no supera 3/4 de la separación libre, así que esta es al menos (4/3)·agregado."""
     return max(db, _MIN_CLEAR_SPACING, _AGGREGATE_FACTOR * aggregate)
+
+
+def min_layer_spacing() -> float:
+    """C.7.6.2: separación libre mínima entre capas de barras paralelas, 25 mm, con las barras de las capas superiores
+    directamente sobre las de las inferiores."""
+    return _MIN_CLEAR_SPACING
 
 
 def _sqrt_fc(fc: float) -> float:

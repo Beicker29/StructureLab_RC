@@ -104,13 +104,13 @@
     "muro_voladizo_drawing.json": "97e4150950ee19686fea6e5239d9e2db95c1c52236b78c242f7a631eb4401aa6"
   },
   "examples/aci_318_25/stm/pruebas/viga_combinaciones.json": {
-    "resultado.json": "469c4dde8e4046e3c80476d2d6be8fc3e90e6c2b09d1b58b17ec5e745b3c5ca5",
-    "memoria.txt": "53883fcb1924755448a609df9c71ab4ff21c76a983090a99aee2e2b88076d2d8",
+    "resultado.json": "8b2b0aaa6c505a82b9e2554dd5bd216420b8aedb2bff87e4a4bae333035915e7",
+    "memoria.txt": "b293b7b4c812a8c696351c11c8f2aeda6cd3a1bc501d090b63aa4445d68a3680",
     "viga_combinaciones_drawing.json": "2a8ac5eeac90f260cbc5e2ec304d978d2f4c841e71edddbad30dcccae386231b"
   },
   "examples/aci_318_25/stm/pruebas/viga_gran_altura.json": {
-    "resultado.json": "e3cfa3d171e5de1ac7bb6cf0978111414245dcb9a9da8fbeb919fa56e3b36e88",
-    "memoria.txt": "45f907f590b1d9eb8bebdca71f186fa3e1d51c0e63a3828d2dd6fc1de4138b18",
+    "resultado.json": "61703ed691e2a19db75b531fd8b59ee476a4f52000a885825945c47c8a3f8c0b",
+    "memoria.txt": "9755c45a2450bb77fd32ae2c90c2323d62199c7f080ecb2728d435f1ba1412a3",
     "viga_gran_altura_drawing.json": "4320934087377004023c97adadd0a100241590a35f8f1ca381e616d4594f9b6e"
   },
   "examples/aci_318_25/vigas/pruebas/viga_alta.json": {
@@ -336,13 +336,13 @@
     "muro_voladizo_drawing.json": "97e4150950ee19686fea6e5239d9e2db95c1c52236b78c242f7a631eb4401aa6"
   },
   "examples/nsr_10/stm/pruebas/viga_combinaciones.json": {
-    "resultado.json": "2411113bb47dfb1c4a6b802c2a185a88d55661639dea76817f28e977e1da7097",
-    "memoria.txt": "03f0a1a6915506593d2c83f1386c1081c086cf51271d27933f6414d4633a832a",
+    "resultado.json": "d12482f0b9a597229200439465a32d483a25c69e823dc5a462f3e884bdbef87c",
+    "memoria.txt": "afc591a69695b0c19fb4992a563d5c639de9b9d2c797bd4fa968966e35a259a6",
     "viga_combinaciones_drawing.json": "2a8ac5eeac90f260cbc5e2ec304d978d2f4c841e71edddbad30dcccae386231b"
   },
   "examples/nsr_10/stm/pruebas/viga_gran_altura.json": {
-    "resultado.json": "d7237a5a9be87e30f74dbd513b46ae49cf58fef50c10f93582544018dc95a46d",
-    "memoria.txt": "ac32f7ecbd0d1572f895cf6d6bddfcfda5c179b1bb56a64891a7d1fdf5465802",
+    "resultado.json": "c01281b7d0d9847d790bd33148a6ac83ca13d1b0f765269d1234d9820abe902e",
+    "memoria.txt": "843f163cb73e3452078e9f26824fd761970965ae484b498650a1196bb5ae0e93",
     "viga_gran_altura_drawing.json": "4320934087377004023c97adadd0a100241590a35f8f1ca381e616d4594f9b6e"
   },
   "examples/nsr_10/vigas/pruebas/viga_alta.json": {

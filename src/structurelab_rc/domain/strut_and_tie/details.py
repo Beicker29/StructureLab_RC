@@ -26,7 +26,8 @@ class Plate:
 class TieBars:
     """Refuerzo declarado de un tirante: designación del catálogo y número de barras; centroid_depth, la distancia de la
     cara del concreto al centroide del refuerzo (wt = 2·centroid_depth, R23.8.1 / C-RA.4.2); el extremo (recto o gancho
-    estándar), el recubrimiento libre (lateral y del extremo) y la separación libre entre barras."""
+    estándar), el recubrimiento libre (lateral y del extremo) y la separación libre entre barras; el número de capas, iguales
+    y alineadas con el centroide en centroid_depth, y la separación libre entre ellas (D-197). count es el total."""
 
     designation: str
     count: int
@@ -34,6 +35,8 @@ class TieBars:
     end: Literal["straight", "hook90", "hook180"] = "hook90"
     cover: float = 50.0
     clear_spacing: float = 50.0
+    layers: int = 1
+    layer_spacing: float = 0.0
 
 
 @dataclass(frozen=True)

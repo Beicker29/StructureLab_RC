@@ -48,14 +48,18 @@ uno interior no se mueve, D-185). Un punto fuera del elemento da INCOMPLETE.
 | `end` | `hook90` | Extremo: `straight`, `hook90` o `hook180`. |
 | `side_cover` | 50 mm | Recubrimiento libre lateral y del extremo. |
 | `clear_spacing` | 50 mm | Separación libre entre barras. |
-| `overrides` | `[]` | Anulaciones: `{"point" [x, y], "designation", "count"}` para el tirante cuyo eje pasa a menos de media separación de malla del punto (vale para toda su cadena, D-196); si no hay ninguno, aviso. |
+| `overrides` | `[]` | Anulaciones: `{"point" [x, y], "designation", "count", "layers"}` para el tirante cuyo eje pasa a menos de media separación de malla del punto (vale para toda su cadena, D-196); `count` es el total y `layers` es opcional (sin él, el menor número de capas en que caben, D-197); si no hay ninguno, aviso. |
 | `chain_angle` | 5° | Desvío máximo entre tramos de tirante que forman una sola barra continua, una cadena (D-196). |
+| `max_layers` | 2 | Número máximo de capas de un tirante (D-197). |
 
 Selección (D-194): la menor área ≥ Ats,req, con n = máx(n_mín, ⌈Ats,req/Ab⌉) barras en una capa a lo ancho del espesor
 (n·db + (n − 1)·s ≤ t − 2·recubrimiento lateral); se prefiere una designación común a todos los tirantes (la de menor
-volumen de acero). Si no caben, «Tirante: area» da FAIL con la salida en la nota. Por cadena (D-196): los tramos
-colineales de una cadena llevan las mismas barras, elegidas con el mayor Ats,req de sus tramos, y el anclaje se revisa
-solo en los extremos de la cadena.
+volumen de acero). Varias capas (D-197): solo si algo no cabe en una capa, en capas iguales y alineadas (hasta
+`max_layers`), con el centroide del grupo a `cover` de la cara (D-185), separación libre entre capas de 25 mm (ACI 25.2.2;
+NSR C.7.6.2) y la capa exterior a no menos de `side_cover` de la cara: cover − (k − 1)/2·(db + 25) − db/2 ≥ side_cover. Si
+no caben ni así, «Tirante: area» da FAIL con la salida en la nota. Por cadena (D-196): los tramos colineales de una
+cadena llevan las mismas barras y las mismas capas, elegidas con el mayor Ats,req de sus tramos, y el anclaje se revisa
+solo en los extremos de la cadena. En la salida, `ties[].layers` da las capas y el despiece, una barra por capa.
 
 ## Despiece (D-196)
 

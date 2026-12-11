@@ -98,7 +98,7 @@ def test_the_reported_model_is_in_equilibrium_in_every_combination(geometry: boo
 
 def test_all_checks_pass_with_the_selected_ties() -> None:
     basis, analysis = _analysis()
-    selection = select_ties(analysis, BARS)
+    selection = select_ties(analysis, basis)
     checks = region_checks(basis, analysis, selection.tie_bars, selection.unfit, selection.warnings)
     failing = [(check.name, check.member, check.status) for check in checks if check.status is not Status.PASS]
     assert not failing
@@ -107,10 +107,10 @@ def test_all_checks_pass_with_the_selected_ties() -> None:
 
 def test_every_tension_member_gets_a_selection() -> None:
     """Los tirantes y las barras mixed (las que tienen combinación de tracción) reciben barras (D-194)."""
-    _, analysis = _analysis()
+    basis, analysis = _analysis()
     assert analysis.layout is not None
     tension = {member.bar for member in analysis.layout.members if member.tension_combination is not None}
-    selection = select_ties(analysis, BARS)
+    selection = select_ties(analysis, basis)
     assert {choice.bar for choice in selection.choices} == tension
 
 

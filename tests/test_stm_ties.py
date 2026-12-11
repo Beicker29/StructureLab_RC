@@ -28,8 +28,9 @@ BARS = load_engine().bars
 @pytest.mark.parametrize("case", ORACLE["cases"], ids=[case["id"] for case in ORACLE["cases"]])
 def test_choice_matches_the_oracle(case: dict) -> None:
     reinforcement = StmReinforcement(bars=tuple(case["bars"]), min_count=case["min_count"], side_cover=case["side_cover"],
-                                     clear_spacing=case["clear_spacing"])
-    common, choices = choose_bars(case["required"], case["lengths"], case["thickness"], reinforcement, CATALOG)
+                                     clear_spacing=case["clear_spacing"], max_layers=case["max_layers"])
+    common, choices = choose_bars(case["required"], case["lengths"], case["thickness"], reinforcement, CATALOG,
+                                  cover=case["cover"], layer_spacing=case["layer_spacing"])
     assert common == case["common"]
     assert [list(choice) for choice in choices] == case["choices"]
 
@@ -43,20 +44,60 @@ def _deep_beam(**changes: Any) -> tuple[Basis, RegionAnalysis]:
 def test_an_override_replaces_the_automatic_choice_and_a_lost_one_warns() -> None:
     reinforcement = {"bars": ["#5", "#6", "#8"], "overrides": [{"point": [1500.0, 75.0], "designation": "#8", "count": 4},
                                                                 {"point": [1500.0, 800.0], "designation": "#5", "count": 2}]}
-    _, analysis = _deep_beam(reinforcement=reinforcement)
-    selection = select_ties(analysis, BARS)
+    basis, analysis = _deep_beam(reinforcement=reinforcement)
+    selection = select_ties(analysis, basis)
     bottom = [choice for choice in selection.choices if choice.override]
     assert len(bottom) == 1 and (bottom[0].designation, bottom[0].count) == ("#8", 4)
     assert any("1500" in warning and "800" in warning for warning in selection.warnings)
 
 
-def test_ties_that_do_not_fit_in_one_layer_fail_with_the_way_out() -> None:
-    """Ajuste del usuario: sin designación que quepa en una capa, «Tirante: area» da FAIL con la salida en la nota."""
+def test_ties_that_do_not_fit_fail_with_the_way_out() -> None:
+    """Ajuste del usuario: sin designación que quepa ni con max_layers capas, «Tirante: area» da FAIL con la salida en la
+    nota (D-194, D-197)."""
     basis, analysis = _deep_beam(thickness=120.0, reinforcement={"bars": ["#5"], "min_count": 2, "side_cover": 40.0,
                                                                   "clear_spacing": 40.0})
-    selection = select_ties(analysis, BARS)
+    selection = select_ties(analysis, basis)
     assert selection.unfit
     checks = region_checks(basis, analysis, selection.tie_bars, selection.unfit, selection.warnings)
     area = [check for check in checks if check.name == "Tirante: area" and check.member.endswith(f"barra {next(iter(selection.unfit))}")]
     assert area and area[0].status is Status.FAIL
-    assert "aumentar el espesor" in area[0].note
+    assert "aumentar el espesor" in area[0].note and "max_layers" in area[0].note
+
+
+def _two_layers(**changes: Any) -> tuple[Basis, RegionAnalysis]:
+    """Viga de 200 mm con barras #5 a 25 mm libres: el tirante inferior (812 mm², 5 #5) no cabe en una capa (179.5 > 120 mm)
+    y sí en dos de 3 (97.7 mm; capa exterior a 81.6 ≥ 40 mm de la cara con el centroide a 110 mm)."""
+    reinforcement = {"bars": ["#5"], "min_count": 2, "side_cover": 40.0, "clear_spacing": 25.0, **changes}
+    return _deep_beam(thickness=200.0, cover=110.0, reinforcement=reinforcement)
+
+
+def test_a_tie_that_does_not_fit_in_one_layer_takes_two() -> None:
+    """D-197: con max_layers = 2 (por omisión), el tirante que no cabe en una capa va en dos capas iguales y alineadas,
+    con el centroide en `cover`; con max_layers = 1 no cabe."""
+    basis, analysis = _two_layers()
+    selection = select_ties(analysis, basis)
+    two = [choice for choice in selection.choices if choice.layers == 2]
+    assert two and all(choice.fits and choice.count % 2 == 0 for choice in two)
+    assert all(selection.tie_bars[choice.bar].layers == 2 for choice in two)
+    assert not selection.unfit
+    basis, analysis = _two_layers(max_layers=1)
+    assert select_ties(analysis, basis).unfit
+
+
+def test_the_number_of_layers_is_one_per_chain() -> None:
+    """Ajuste del usuario: el número de capas es único por cadena (barra continua, D-196): si un tramo necesita dos capas,
+    toda la cadena lleva dos."""
+    basis, analysis = _two_layers()
+    selection = select_ties(analysis, basis)
+    for index in range(len(selection.chains)):
+        layers = {choice.layers for choice in selection.choices if choice.chain == index}
+        assert len(layers) == 1, (index, layers)
+    assert any(choice.layers == 2 for choice in selection.choices)
+
+
+def test_min_layer_spacing_in_both_profiles() -> None:
+    """ACI 25.2.2 y NSR C.7.6.2: separación libre mínima de 25 mm entre capas paralelas."""
+    for name in ("aci-318-25", "nsr-10"):
+        development = PROFILES[name].development
+        assert development.min_layer_spacing() == 25.0
+        assert development.clauses()["layer_spacing"]

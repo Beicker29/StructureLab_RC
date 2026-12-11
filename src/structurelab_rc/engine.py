@@ -252,7 +252,7 @@ def _run(path: Path) -> tuple[Project | None, tuple[Check, ...], Analyses, StmAn
     for region in project.stm_regions:  # D-194: flujo de diseño, selección de los tirantes y verificaciones
         basis = Basis(profile, project.materials, bars, project.seismic.level)
         analysis = region_analysis(basis, region)
-        selection = select_ties(analysis, bars)
+        selection = select_ties(analysis, basis)
         regions[region.id] = (analysis, selection)
         checks.extend(region_checks(basis, analysis, selection.tie_bars, selection.unfit, selection.warnings, selection.chains))
     return project, tuple(checks), analyses, regions

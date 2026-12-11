@@ -1784,17 +1784,19 @@ def _stm_ties(region: dict[str, Any]) -> list[Block]:
     if not region["ties"]:
         return [{"kind": "p", "text": "El modelo no tiene tirantes."}]
     common = region["common_designation"]
-    text = ("Selección automática (D-194): la menor área ≥ Ats,req con las barras permitidas, en una capa a lo ancho del "
-            "espesor. " + (f"Designación común a los tirantes: {common}." if common else "Sin designación común a todos los "
-                                                                                      "tirantes: cada uno toma su menor área."))
+    text = ("Selección automática (D-194, D-197): la menor área ≥ Ats,req con las barras permitidas, en una capa a lo ancho "
+            "del espesor; si no cabe, en capas iguales y alineadas con el centroide a `cover` de la cara. "
+            + (f"Designación común a los tirantes: {common}." if common
+               else "Sin designación común a todos los tirantes: cada uno toma su menor área."))
     rows = [[str(tie["bar"]), f"{tie['nodes'][0]}–{tie['nodes'][1]}", f"C{tie['chain']}", number(tie["Ats,req [mm2]"], "mm2"),
-             f"{tie['count']} {tie['designation']}", number(tie["As [mm2]"], "mm2"), number(tie["length [mm]"], "mm"),
-             "sí" if tie["fits"] else "no", "sí" if tie["override"] else "no"] for tie in region["ties"]]
+             f"{tie['count']} {tie['designation']}", str(tie.get("layers", 1)), number(tie["As [mm2]"], "mm2"),
+             number(tie["length [mm]"], "mm"), "sí" if tie["fits"] else "no", "sí" if tie["override"] else "no"]
+            for tie in region["ties"]]
     chains = [[f"C{chain['chain']}", ", ".join(str(bar) for bar in chain["bars"]), "–".join(str(node) for node in chain["nodes"]),
                f"{chain['deviation [deg]']:.1f}"] for chain in region["chains"]]
     return [{"kind": "p", "text": text},
-            {"kind": "table", "headers": ["Barra", "Nudos", "Cadena", "Ats,req (mm²)", "Barras", "As (mm²)", "Largo (mm)",
-                                          "Cabe en una capa", "Anulación"], "rows": rows},
+            {"kind": "table", "headers": ["Barra", "Nudos", "Cadena", "Ats,req (mm²)", "Barras", "Capas", "As (mm²)",
+                                          "Largo (mm)", "Cabe", "Anulación"], "rows": rows},
             {"kind": "p", "text": "Cadenas de tirantes (D-196): cada una es una barra continua, elegida con el mayor Ats,req de sus "
                                   "tramos; desvío máximo entre tramos en grados."},
             {"kind": "table", "headers": ["Cadena", "Barras", "Nudos", "Desvío máx. (°)"], "rows": chains}]

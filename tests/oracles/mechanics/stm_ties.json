@@ -1,5 +1,5 @@
 {
-  "description": "Selección de barras de tirantes (D-194): designación común por volumen, menor área por tirante y tirantes que no caben en una capa.",
+  "description": "Selección de barras de tirantes (D-194, D-197): designación común por volumen, menor área por tirante, varias capas y tirantes que no caben.",
   "catalog": {
     "#4": {
       "diameter_mm": 12.7,
@@ -42,16 +42,21 @@
       "min_count": 2,
       "side_cover": 50.0,
       "clear_spacing": 50.0,
+      "cover": 75.0,
+      "max_layers": 2,
+      "layer_spacing": 25.0,
       "common": "#6",
       "choices": [
         [
           "#6",
           3,
+          1,
           true
         ],
         [
           "#6",
           2,
+          1,
           true
         ]
       ]
@@ -75,16 +80,21 @@
       "min_count": 2,
       "side_cover": 50.0,
       "clear_spacing": 50.0,
+      "cover": 75.0,
+      "max_layers": 2,
+      "layer_spacing": 25.0,
       "common": null,
       "choices": [
         [
           "#8",
+          1,
           1,
           false
         ],
         [
           "#5",
           2,
+          1,
           true
         ]
       ]
@@ -110,22 +120,115 @@
       "min_count": 3,
       "side_cover": 40.0,
       "clear_spacing": 40.0,
+      "cover": 75.0,
+      "max_layers": 2,
+      "layer_spacing": 25.0,
       "common": "#6",
       "choices": [
         [
           "#6",
           3,
+          1,
           true
         ],
         [
           "#6",
           4,
+          1,
           true
         ],
         [
           "#6",
           3,
+          1,
           true
+        ]
+      ]
+    },
+    {
+      "id": "dos-capas",
+      "required": [
+        1500.0
+      ],
+      "lengths": [
+        2000.0
+      ],
+      "thickness": 200.0,
+      "bars": [
+        "#6",
+        "#8"
+      ],
+      "min_count": 2,
+      "side_cover": 40.0,
+      "clear_spacing": 40.0,
+      "cover": 100.0,
+      "max_layers": 2,
+      "layer_spacing": 25.0,
+      "common": "#8",
+      "choices": [
+        [
+          "#8",
+          4,
+          2,
+          true
+        ]
+      ]
+    },
+    {
+      "id": "recubrimiento-impide-dos-capas",
+      "required": [
+        1500.0
+      ],
+      "lengths": [
+        2000.0
+      ],
+      "thickness": 200.0,
+      "bars": [
+        "#6",
+        "#8"
+      ],
+      "min_count": 2,
+      "side_cover": 40.0,
+      "clear_spacing": 40.0,
+      "cover": 70.0,
+      "max_layers": 2,
+      "layer_spacing": 25.0,
+      "common": null,
+      "choices": [
+        [
+          "#8",
+          2,
+          1,
+          false
+        ]
+      ]
+    },
+    {
+      "id": "una-capa-maxima",
+      "required": [
+        1500.0
+      ],
+      "lengths": [
+        2000.0
+      ],
+      "thickness": 200.0,
+      "bars": [
+        "#6",
+        "#8"
+      ],
+      "min_count": 2,
+      "side_cover": 40.0,
+      "clear_spacing": 40.0,
+      "cover": 100.0,
+      "max_layers": 1,
+      "layer_spacing": 25.0,
+      "common": null,
+      "choices": [
+        [
+          "#8",
+          2,
+          1,
+          false
         ]
       ]
     }

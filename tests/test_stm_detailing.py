@@ -112,8 +112,8 @@ def test_anchorage_is_checked_only_at_the_ends_of_the_chain() -> None:
 
 
 def test_the_bottom_tie_is_one_chain_and_its_bars_come_from_the_largest_demand(dense: tuple[Basis, RegionAnalysis]) -> None:
-    _, analysis = dense
-    selection = select_ties(analysis, BARS)
+    basis, analysis = dense
+    selection = select_ties(analysis, basis)
     long = [chain for chain in selection.chains if len(chain.bars) == 3]
     assert len(long) == 1
     chain = long[0]
@@ -128,8 +128,8 @@ def test_the_bottom_tie_is_one_chain_and_its_bars_come_from_the_largest_demand(d
 
 def test_an_override_on_one_segment_applies_to_the_whole_chain() -> None:
     reinforcement = {"bars": ["#5", "#6", "#8"], "overrides": [{"point": [1000.0, 75.0], "designation": "#8", "count": 3}]}
-    _, analysis = _region(**DENSE, reinforcement=reinforcement)
-    selection = select_ties(analysis, BARS)
+    basis, analysis = _region(**DENSE, reinforcement=reinforcement)
+    selection = select_ties(analysis, basis)
     chain = next(chain for chain in selection.chains if len(chain.bars) == 3)
     choices = {choice.bar: choice for choice in selection.choices}
     assert all((choices[bar].designation, choices[bar].count, choices[bar].override) == ("#8", 3, True) for bar in chain.bars)
@@ -140,7 +140,7 @@ def test_an_override_on_one_segment_applies_to_the_whole_chain() -> None:
 
 def test_the_tie_bar_runs_face_to_face_less_the_side_cover_with_standard_hooks(beam: tuple[Basis, RegionAnalysis]) -> None:
     basis, analysis = beam
-    selection = select_ties(analysis, BARS)
+    selection = select_ties(analysis, basis)
     detailing = region_bars(basis, analysis, selection)
     ties = [bar for bar in detailing.bars if bar.run.group.startswith("tirante")]
     assert len(ties) == len(selection.chains) == 1
@@ -159,7 +159,7 @@ def test_the_tie_bar_runs_face_to_face_less_the_side_cover_with_standard_hooks(b
 
 def test_a_bar_longer_than_the_stock_length_is_spliced(beam: tuple[Basis, RegionAnalysis]) -> None:
     basis, analysis = beam
-    detailing = region_bars(basis, analysis, select_ties(analysis, BARS))
+    detailing = region_bars(basis, analysis, select_ties(analysis, basis))
     run = next(bar.run for bar in detailing.bars if bar.run.group.startswith("tirante"))
     assert run.lap is not None and run.lap > 0
     cut = pieces(run, 2000.0)
@@ -197,19 +197,19 @@ def _check_mesh(detailing: Any, expected: dict[str, list[list[float]]]) -> None:
 
 def test_the_mesh_at_0_and_90_degrees_matches_the_oracle(beam: tuple[Basis, RegionAnalysis]) -> None:
     basis, analysis = beam
-    _check_mesh(region_bars(basis, analysis, select_ties(analysis, BARS)), ORACLE["mesh"]["plain"])
+    _check_mesh(region_bars(basis, analysis, select_ties(analysis, basis)), ORACLE["mesh"]["plain"])
 
 
 def test_the_mesh_is_split_by_an_opening() -> None:
     x0, y0, x1, y1 = ORACLE["mesh"]["opening"]
     basis, analysis = _region(openings=[[[x0, y0], [x1, y0], [x1, y1], [x0, y1]]])
-    _check_mesh(region_bars(basis, analysis, select_ties(analysis, BARS)), ORACLE["mesh"]["with_opening"])
+    _check_mesh(region_bars(basis, analysis, select_ties(analysis, basis)), ORACLE["mesh"]["with_opening"])
 
 
 def test_a_layer_at_another_angle_is_not_detailed_and_warns() -> None:
     mesh = {"layers": [{"designation": "#4", "spacing": 200.0, "angle": 45.0}], "planes": 2, "plane_spacing": 150.0}
     basis, analysis = _region(mesh=mesh)
-    detailing = region_bars(basis, analysis, select_ties(analysis, BARS))
+    detailing = region_bars(basis, analysis, select_ties(analysis, basis))
     assert not [bar for bar in detailing.bars if bar.run.group.startswith("malla")]
     assert any("45" in warning for warning in detailing.warnings)
 
@@ -264,6 +264,26 @@ def test_the_schedule_csv_the_drawing_and_the_memoir_are_written(run: Path) -> N
 
 def test_the_schedule_marks_match_the_detailing(beam: tuple[Basis, RegionAnalysis]) -> None:
     basis, analysis = beam
-    detailing = region_bars(basis, analysis, select_ties(analysis, BARS))
+    detailing = region_bars(basis, analysis, select_ties(analysis, basis))
     rows = schedule("VGA1", [bar.run for bar in detailing.bars], 6000.0)
     assert rows and all(row.mark.startswith("VGA1-") for row in rows)
+
+
+def test_two_layers_give_two_parallel_bars_per_chain() -> None:
+    """D-197: una cadena en dos capas da dos barras paralelas, cada una a ±(db + s_v)/2 del eje del tirante (el centroide
+    en `cover`), con su propia fila de la cartilla."""
+    basis, analysis = _region(thickness=200.0, cover=110.0,
+                              reinforcement={"bars": ["#5"], "min_count": 2, "side_cover": 40.0, "clear_spacing": 25.0})
+    selection = select_ties(analysis, basis)
+    detailing = region_bars(basis, analysis, selection)
+    index = next(choice.chain for choice in selection.choices if choice.layers == 2)
+    layers = [bar for bar in detailing.bars if bar.run.group.startswith(f"tirante C{index + 1} ")]
+    assert len(layers) == 2 and all("capa" in bar.run.group for bar in layers)
+    choice = next(choice for choice in selection.choices if choice.chain == index)
+    assert sum(bar.run.count for bar in layers) == choice.count
+    db = next(spec.diameter_mm for spec in basis.bars if spec.designation == choice.designation)
+    (ax, ay), (bx, by) = layers[0].path[0], layers[0].path[-1]
+    px, py = layers[1].path[len(layers[1].path) // 2]
+    length = math.hypot(bx - ax, by - ay)
+    offset = abs((px - ax) * (by - ay) - (py - ay) * (bx - ax)) / length
+    assert offset == pytest.approx(db + basis.profile.development.min_layer_spacing(), rel=1e-6)

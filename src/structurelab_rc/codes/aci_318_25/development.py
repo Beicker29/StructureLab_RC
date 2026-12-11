@@ -35,6 +35,7 @@ def clauses() -> dict[str, str]:
         "compression": "25.4.9.1 a 25.4.9.3",
         "excess": "25.4.10",
         "min_spacing": "25.2.1",
+        "layer_spacing": "25.2.2",
     }
 
 
@@ -45,6 +46,12 @@ _AGGREGATE_FACTOR = 4.0 / 3.0
 def min_clear_spacing(db: float, aggregate: float) -> float:
     """25.2.1: separación libre mínima entre barras paralelas de una capa, el mayor de 25 mm, db y (4/3)dagg."""
     return max(_MIN_CLEAR_SPACING, db, _AGGREGATE_FACTOR * aggregate)
+
+
+def min_layer_spacing() -> float:
+    """25.2.2: separación libre mínima entre capas de barras paralelas, 25 mm, con las barras de las capas superiores
+    directamente sobre las de las inferiores."""
+    return _MIN_CLEAR_SPACING
 
 
 def _sqrt_fc(fc: float) -> float:

@@ -5908,6 +5908,60 @@
   sus copias de `pruebas/`; cambian sus huellas (resultado con `chain`, `chains` y `detailing`, memoria con la tabla de
   cadenas y la cartilla, y el `_drawing.json` nuevo).
 
+### D-197: STM, tirantes en varias capas
+
+- **Fecha:** 2026-12-11
+- **Alcance:**
+  - `codes/<perfil>/development.py`: `min_layer_spacing()`, separación libre entre capas de 25 mm (ACI 25.2.2; NSR
+    C.7.6.2), en el protocolo `Development`;
+  - `design/strut_and_tie/ties.py`: selección por capas;
+  - `model/strut_and_tie.py`: `StmReinforcement.max_layers` y `TieOverride.layers`;
+  - `domain/strut_and_tie/details.py`: `TieBars.layers` y `layer_spacing`;
+  - `domain/strut_and_tie/detailing.py`: una barra por capa;
+  - `reporting`: `ties[].layers` en `resultado.json` y la columna «Capas» en la memoria;
+  - `docs/formatos/stm.md`.
+  - Cierra el pendiente de F6 en la SPEC: «tirantes en varias capas, con el centroide y wt coherentes con D-185».
+- **Decisiones (usuario, 2026-12-10 y 2026-12-11):**
+  1. `cover` sigue siendo el centroide declarado del tirante (D-185). Las capas se colocan simétricas alrededor de él, así
+     que el LP, el dominio y wt = 2·cover (R23.8.1 / C-RA.4.2) no cambian.
+  2. `reinforcement.max_layers`, 2 por omisión.
+  3. Las capas son iguales y alineadas: ⌈n/k⌉ barras por capa y n total = k·⌈n/k⌉. En una anulación con un número
+     que no se divide exacto, las primeras capas llevan una barra más.
+  4. Para la cabida, cada capa debe caber a lo ancho (la regla de D-194) y la capa exterior debe respetar el
+     recubrimiento libre `side_cover` (reutilizado, decisión del usuario): cover − (k − 1)/2·(db + s_v) − db/2 ≥
+     side_cover. La regla vale también con una capa.
+  5. **La selección va por etapas:** primero con una capa como límite (la designación común; si no hay, la menor área
+     por tirante cuando todos caben); solo si algo no cabe, con dos capas, y así hasta `max_layers`.
+     - Esto conserva la solución de una capa cuando existe. La primera versión, que comparaba solo por volumen,
+       prefería dos capas de #4 a una de #6 en el caso «minimo-tres» del oráculo, y se corrigió antes de implementar.
+  6. **El número de capas es único por cadena** (ajuste del usuario): la cadena (D-196) es una barra continua y se
+     elige una sola vez, con el mayor Ats,req de sus tramos.
+  7. Una anulación puede declarar `layers`; sin él, toma el menor número de capas en que caben sus barras.
+  8. La nota de lo que no cabe ni con `max_layers` pasa a «aumentar el espesor, usar un diámetro mayor, aumentar el cover
+     o max_layers».
+- **Despiece:** cada capa es una barra paralela al eje del tirante, desplazada (i − (k − 1)/2)·(db + s_v) desde el
+  centroide, extendida hasta la cara menos `side_cover`, con su propia fila de la cartilla («tirante Cn capa i»). Su
+  concreto debajo (factor de barra superior) se calcula por capa.
+- **Diferencia con el plan:** la verificación del anclaje en `checks.py` no se hace por capa. El `cb` lateral es el mismo
+  en todas, y esa verificación no usa el factor de barra superior, que solo entra en el despiece. Queda como estaba.
+- **Oráculo** (`tests/oracles/derive_stm_ties.py` → `stm_ties.json`, sin el paquete):
+  - cada caso declara `cover`, `max_layers` y `layer_spacing`, y cada elección lleva sus capas;
+  - las tres elecciones anteriores no cambian (solo el formato, con el número de capas);
+  - casos nuevos: «dos-capas» (2 + 2 #8), «recubrimiento-impide-dos-capas» (no cabe) y «una-capa-maxima» (con
+    `max_layers = 1` se reproduce la regla anterior).
+- **Pruebas** (fallaban antes de implementar):
+  - un tirante que no cabe en una capa va en dos y, con `max_layers = 1`, no cabe;
+  - el número de capas es único por cadena;
+  - `min_layer_spacing` en los dos perfiles;
+  - dos barras paralelas a db + s_v en el despiece;
+  - la prueba del FAIL, con la nota nueva.
+  - `select_ties` recibe ahora la base de cálculo, porque necesita la separación del perfil; las pruebas que lo llaman se
+    adaptaron a la firma.
+- **Huellas:** cambian las de los cuatro ejemplos STM, `resultado.json` y `memoria.txt`, solo por el formato.
+  - Comparado contra `main` en un worktree temporal: `"layers": 1` en cada tirante, el texto de la regla y las columnas
+    «Capas» y «Cabe».
+  - El diseño no cambia (3 #6, 852 mm², largo 2200 mm) y el dibujo tampoco. Se regeneraron con este registro.
+
 ## Consultas abiertas
 
 ### C-017: presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163)

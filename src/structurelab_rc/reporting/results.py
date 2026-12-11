@@ -430,7 +430,8 @@ def stm_region_data(checks: list[Check], analysis: RegionAnalysis, selection: Ti
                          for k, combination in enumerate(region.combinations)
                          for support, force in analysis.support_reactions(k).items()]
     data["ties"] = [{"bar": choice.bar, "nodes": list(choice.nodes), "Ats,req [mm2]": significant(choice.required),
-                     "designation": choice.designation, "count": choice.count, "As [mm2]": significant(choice.area),
+                     "designation": choice.designation, "count": choice.count, "layers": choice.layers,
+                     "As [mm2]": significant(choice.area),
                      "length [mm]": significant(choice.length), "fits": choice.fits, "override": choice.override,
                      "chain": choice.chain + 1}
                     for choice in selection.choices]
