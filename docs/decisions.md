@@ -5962,6 +5962,94 @@
     «Capas» y «Cabe».
   - El diseño no cambia (3 #6, 852 mm², largo 2200 mm) y el dibujo tampoco. Se regeneraron con este registro.
 
+### D-198: STM, fase F7a: layout 3D (dominio prismático, LP, simplificación y GO en 3D)
+
+- **Fecha:** 2026-12-11
+- **Alcance:** el STM pasa a 3D en `mechanics/stm/`. La entrada, el engine y los reportes no cambian: llegan en F7c.
+  - `solid.py` (nuevo): `PrismDomain` (planta de F1 con sus aberturas, extruida entre z0 y z1), `prism`,
+    `effective_prism`, la malla 3D y las cargas y apoyos en área;
+  - `ground.py`: la ground structure acepta `Domain | PrismDomain`;
+  - `simplify.py`: colinealidad, celdas y cruces en 3D;
+  - `geometry.py`: la GO en `dim` genérico;
+  - `milp.py`: error explícito en 3D;
+  - `domain.py`: `Domain.grid`, la misma interfaz que el prisma.
+- **Decisiones del usuario (2026-12-11):**
+  - F7 se divide en F7a (layout 3D), F7b (verificaciones 3D) y F7c (cabezales);
+  - la GO entra en F7, en 3D;
+  - en los cabezales, el STM es una alternativa elegible frente a las secciones (CRSI, D-138). Qué verificaciones
+    seccionales reemplaza se decide en el plan de F7c, tras leer ACI 13.4.6 y NSR C.15.
+- **Decisiones de F7a:**
+  1. **Dominio sólido = prisma.** Un polígono en planta, con aberturas que atraviesan todo el alto, extruido entre z0 y
+     z1. Cubre los cabezales y las plantas en L. `PrismDomain` expone la misma interfaz que `Domain` (`contains_point`,
+     `contains_segment`, `convex`, `openings`, `outline`, `grid`). Un segmento está dentro si sus extremos están entre
+     z0 y z1 y su proyección en planta está dentro del polígono (F1). En un prisma esto basta.
+  2. **Dominio efectivo:** la planta se retranquea `cover` con `polygon.inset` (D-185) y z0 y z1 se corren `cover` hacia
+     adentro. Si el recubrimiento degenera el alto o la planta, da `ValueError`.
+  3. **Malla 3D:** la malla de la planta (F1, ajustada a las caras) por los niveles de z, con la misma separación
+     ajustada al alto, de modo que z0 y z1 caen en niveles de la malla.
+  4. **Cargas y apoyos en área:** un rectángulo (centrado) o un círculo sobre un nivel, para la columna arriba o la
+     cabeza del pilote abajo. Toma los nudos de ese nivel dentro del área y les reparte la carga por partes iguales (la
+     resultante se conserva), o los restringe en los ejes dados. La reacción total del área y su verificación quedan
+     para F7b.
+  5. **Ground structure 3D:** la misma función, con el member adding desde barras cortas (`initial_length`; en el
+     oráculo, √3·s, para que entren las diagonales del cubo de la malla).
+  6. **Simplificación 3D:**
+     - la colinealidad usa la norma del producto cruz;
+     - las fusiones miran las celdas vecinas en las tres direcciones;
+     - en 3D, dos barras «se cruzan» si la distancia mínima entre los segmentos es ≤ tol·(la mayor longitud), lejos de
+       sus extremos. El punto de corte es el medio de los dos puntos más cercanos, y lo usa el posproceso de cruces
+       (D-191). En 2D el corte sigue siendo el exacto.
+  7. **GO en 3D:**
+     - Las derivadas de l = ‖Δ‖ y de c = Δ/l van en forma cerrada para `dim` genérico: ∂l/∂Δ = ĉ y
+       ∂²l = ∂c/∂Δ = (I − ĉĉᵀ)/l. La segunda derivada de c es ∂²c_k/∂Δ_i∂Δ_j = (3ĉ_kĉ_iĉ_j − δ_kiĉ_j − δ_kjĉ_i −
+       δ_ijĉ_k)/l².
+     - En 2D se conservan las expresiones de F4b y `np.hypot`, para que la GO 2D dé exactamente lo mismo (criterio del
+       plan). La vía genérica se usa solo con dim ≥ 3.
+     - **Zona de movimiento** (análoga al octógono de D-189): sobre los ejes en que el nudo se mueve, el cubo
+       |Δi| ≤ r·cos(π/8) cortado por ±Δx ± Δy ± Δz ≤ r·(cos(π/8) + sin(π/8)). Sus vértices son las permutaciones de
+       (±cos, ±sin, 0)·r y están sobre la esfera, así que el nudo nunca sale de ella. Con dos ejes, es el octógono.
+     - Filas del dominio del prisma: las normales de los lados en planta y los planos z0 y z1.
+  8. **MILP sin cruces (F4c): solo 2D.** En 3D, dos barras casi nunca se cortan, así que en 3D `optimize_layout_milp` da
+     `ValueError`. En 3D el posproceso de cruces (punto 6) cubre los casos casi coincidentes.
+- **Oráculo** (`tests/oracles/derive_stm_solid.py` → `tests/oracles/mechanics/stm_solid.json`, sin el paquete):
+  - **Cabezal de 4 pilotes**, con a = 600, h = 800 (h ≤ 2a) y P = 10⁶ N con σ = 1 en las dos áreas. Se corrigió con el
+    usuario:
+    - los pilotes se restringen solo en z, más las restricciones mínimas de estabilidad (x, y, z en uno; y, z en otro).
+      Con los pilotes articulados en x e y, no hay tirantes;
+    - la forma cerrada V = P(4a² + h²)/(hσ) = 2.6·10⁹ es el óptimo solo sobre la ground structure de esos 5 nudos (10
+      barras), y solo si h ≤ 2a. Con h > 2a conviene una biela vertical y una pirámide.
+  - Se verifica también por enumeración de las bases del LP en esas 10 barras: el mismo volumen.
+  - Además: el prisma (contención de puntos y segmentos con la abertura de una planta en L), la zona poliédrica (lado
+    cos(π/8), diagonal cos(π/8) + sin(π/8), 24 vértices sobre la esfera) y las derivadas 3D.
+- **Pruebas** (`tests/test_stm_solid.py`, 14; las de la GO 3D fallaban antes de generalizar `geometry.py`):
+  - el prisma, el retranqueo, la malla 3D (5·5·4 nudos) y las cargas en área;
+  - la pirámide sobre la ground structure mínima, a 10⁻⁶;
+  - en la malla densa (s = 300), solo V_malla ≤ V_pirámide, y el member adding da lo mismo que el LP completo;
+  - la ground structure 3D dentro del prisma;
+  - el MILP en 3D da error;
+  - colinealidad y cruces en 3D;
+  - la zona inscrita, que en 2D se reduce al octógono;
+  - las derivadas por barra y ensambladas contra diferencias finitas;
+  - la GO 3D: volumen ≤ LP, equilibrio y nudos dentro del prisma.
+- **Mediciones** (cabezal de 4 pilotes con la carga en el nudo superior central, s = separación de la malla):
+
+  | Caso | Nudos | Barras | LP completo | Member adding | V / V_pirámide |
+  | --- | --- | --- | --- | --- | --- |
+  | a = 600, h = 800, s = 300 | 100 | 4 131 | 0.6 s | 0.4 s | 1.000 |
+  | a = 600, h = 800, s = 200 | 245 | 24 672 | 5.9 s | 1.8 s | 0.987 |
+  | a = 1050, h = 900, s = 300 | 257 | 27 386 | 6.1 s | 2.8 s | 0.931 |
+  | a = 1050, h = 900, s = 150 | 1 575 | 1 026 442 | — | 94.9 s | 0.897 |
+
+  Con mallas más finas, el LP encuentra abanicos más livianos que la pirámide, como previó el usuario. El member adding
+  da el mismo volumen que el LP completo y es de 2 a 3 veces más rápido. La separación por omisión de los cabezales se
+  fija en F7c con estas cifras.
+- **Regresión 2D:** las pruebas de STM (299 passed y 7 lentas omitidas), las lentas de HG15 (GO y costo por nudo) y las
+  cuatro huellas STM no cambian.
+- **Diferencias con el plan:**
+  - las áreas quedaron en `solid.py` y no en `loads.py`, porque dependen de la malla 3D. `loads.py` no cambia;
+  - la proyección de los puntos de carga y apoyo al dominio efectivo queda para F7c, donde se arma la entrada;
+  - X24-3 no se comparó: su geometría y sus cargas tienen datos marcados [VERIFICAR] en NOTES.
+
 ## Consultas abiertas
 
 ### C-017: presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163)

@@ -4,7 +4,7 @@ Generado por `tools/make_decisions_index.py` a partir de [decisions.md](decision
 actualizarlo: `python tools/make_decisions_index.py`. El tema sale de palabras clave del título: es una guía para
 buscar, no una clasificación oficial. La línea es la del encabezado en decisions.md.
 
-197 decisiones y 2 consultas abiertas.
+198 decisiones y 2 consultas abiertas.
 
 ## Decisiones por número
 
@@ -207,6 +207,7 @@ buscar, no una clasificación oficial. La línea es la del encabezado en decisio
 | [D-195](decisions.md#d-195-stm-fase-f6b-figuras-del-modelo-de-bielas-y-tirantes-en-la-memoria) | STM, fase F6b: figuras del modelo de bielas y tirantes en la memoria | Memoria y resultados | 5825 |
 | [D-196](decisions.md#d-196-stm-fase-f6c-despiece-cartilla-y-dibujo-de-los-tirantes-por-cadena-y-de-la-malla) | STM, fase F6c: despiece, cartilla y dibujo de los tirantes por cadena y de la malla | Despiece y dibujo | 5858 |
 | [D-197](decisions.md#d-197-stm-tirantes-en-varias-capas) | STM, tirantes en varias capas | General y arquitectura | 5911 |
+| [D-198](decisions.md#d-198-stm-fase-f7a-layout-3d-dominio-prismático-lp-simplificación-y-go-en-3d) | STM, fase F7a: layout 3D (dominio prismático, LP, simplificación y GO en 3D) | General y arquitectura | 5965 |
 
 ## Decisiones por tema
 
@@ -219,11 +220,11 @@ buscar, no una clasificación oficial. La línea es la del encabezado en decisio
 - **Memoria y resultados** (8): D-050, D-058, D-068, D-100, D-102, D-105, D-128, D-195
 - **Vigas** (25): D-005, D-009, D-015, D-019, D-020, D-021, D-022, D-024, D-025, D-026, D-027, D-032, D-033, D-034, D-038, D-046, D-047, D-060, D-062, D-064, D-087, D-089, D-090, D-123, D-124
 - **Entrada, ETABS y ejemplos** (15): D-003, D-013, D-018, D-023, D-042, D-044, D-051, D-073, D-096, D-098, D-135, D-137, D-139, D-144, D-182
-- **General y arquitectura** (38): D-001, D-002, D-004, D-006, D-007, D-008, D-010, D-011, D-012, D-014, D-016, D-017, D-028, D-029, D-030, D-031, D-039, D-041, D-043, D-049, D-057, D-067, D-071, D-076, D-121, D-174, D-178, D-184, D-185, D-186, D-187, D-188, D-189, D-190, D-191, D-192, D-193, D-197
+- **General y arquitectura** (39): D-001, D-002, D-004, D-006, D-007, D-008, D-010, D-011, D-012, D-014, D-016, D-017, D-028, D-029, D-030, D-031, D-039, D-041, D-043, D-049, D-057, D-067, D-071, D-076, D-121, D-174, D-178, D-184, D-185, D-186, D-187, D-188, D-189, D-190, D-191, D-192, D-193, D-197, D-198
 
 ## Consultas abiertas
 
 | Consulta | Título | Elemento o tema | Línea |
 | --- | --- | --- | --- |
-| [C-017](decisions.md#c-017-presión-del-suelo-bajo-una-combinada-trapezoidal-o-en-planta-t-fase-b-de-d-163) | presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163) | Zapata combinada y T invertida | 5967 |
-| [C-016](decisions.md#c-016-páginas-restantes-de-la-fe-de-erratas-del-aci-318-25-si) | páginas restantes de la fe de erratas del ACI 318-25 (SI) | General y arquitectura | 5988 |
+| [C-017](decisions.md#c-017-presión-del-suelo-bajo-una-combinada-trapezoidal-o-en-planta-t-fase-b-de-d-163) | presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163) | Zapata combinada y T invertida | 6055 |
+| [C-016](decisions.md#c-016-páginas-restantes-de-la-fe-de-erratas-del-aci-318-25-si) | páginas restantes de la fe de erratas del ACI 318-25 (SI) | General y arquitectura | 6076 |

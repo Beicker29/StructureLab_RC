@@ -94,6 +94,10 @@ class Domain:
         hull = area_centroid(convex_hull(self.outline))[0]
         return math.isclose(hull, area_centroid(self.outline)[0], rel_tol=1e-12)
 
+    def grid(self, spacing: float) -> "tuple[GridNode, ...]":
+        """La malla de nudos del dominio (grid_nodes); el prisma 3D tiene la misma interfaz (F7a, D-198)."""
+        return grid_nodes(self, spacing)
+
     def contains_point(self, point: Point, tol: float) -> bool:
         """Dentro del contorno o sobre su borde, y fuera del interior de toda abertura (su borde sí vale)."""
         if not (_on_boundary(point, self.outline, tol) or contains(point, self.outline)):

@@ -289,6 +289,8 @@ def optimize_layout_milp(gs: GroundStructure, restraints: Mapping[int, tuple[boo
     no, "fast" con el tiempo que queda (decisión del usuario, D-190); MilpResult.search dice cuál. Si el MILP no termina y
     quedan cruces de bielas, se insertan nudos y se resuelve el LP una vez: el resultado nunca sale con cruces de bielas
     sin nudo. ValueError con opciones inválidas; SolverUnavailable si falta el extra opt."""
+    if gs.dim != 2:  # noqa: PLR2004
+        raise ValueError("El MILP sin cruces de bielas es solo 2D: en 3D dos barras casi nunca se cortan (D-198)")
     _validate(options, milp_options)
     solver.require(options.backend)
     deadline = time.monotonic() + milp_options.time_limit

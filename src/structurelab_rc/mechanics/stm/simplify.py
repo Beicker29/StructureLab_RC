@@ -7,16 +7,19 @@ en un cruce), sus restricciones, las cargas por combinación (vectores de dim·n
 moverse en la optimización geométrica (fijos los cargados y los apoyados, salvo los declarados `movable`; D-189).
 """
 
+import itertools
 import math
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
+from typing import Any
 
 from structurelab_rc.mechanics.stm.ground import GroundStructure
 from structurelab_rc.mechanics.stm.layout import LayoutOptions, LayoutResult, optimize_layout
 
 Coordinates = tuple[float, ...]
 MIN_THRESHOLD = 1e-9  # umbral de área mínimo de la extracción (fracción del máximo)
-CHAIN = 2  # barras de un nudo intermedio de una cadena colineal
+CHAIN = 2  # barras de un nudo intermedio de una cadena colineal (y la dimensión plana)
+PARALLEL = 1e-12  # (sen²) bajo el cual dos rectas en 3D se tratan como paralelas
 
 
 @dataclass(frozen=True)
@@ -137,6 +140,14 @@ def _cross(u: Sequence[float], v: Sequence[float]) -> float:
     return u[0] * v[1] - u[1] * v[0]
 
 
+def _sine_norms(u: Sequence[float], v: Sequence[float]) -> float:
+    """|u × v| (la norma del producto cruz): en 2D el escalar de siempre; en 3D, el del vector (F7a, D-198)."""
+    if len(u) == CHAIN:
+        return abs(_cross(u, v))
+    cx, cy, cz = u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]
+    return math.sqrt(cx * cx + cy * cy + cz * cz)
+
+
 def merge_collinear(truss: Truss, tol: float) -> Truss:
     """Fusión de cadenas colineales (He y Gilbert 2015, sección 3.3.5): un nudo libre (sin carga ni restricción, móvil en
     todos los ejes) con exactamente dos barras alineadas, a un lado y otro, se elimina y queda una sola barra. `tol`:
@@ -154,10 +165,10 @@ def merge_collinear(truss: Truss, tol: float) -> Truss:
                 continue
             ends = [bars[i][0] if bars[i][1] == node else bars[i][1] for i in touching]
             p, a, b = truss.nodes[node], truss.nodes[ends[0]], truss.nodes[ends[1]]
-            u = [p[i] - a[i] for i in range(2)]
-            v = [b[i] - p[i] for i in range(2)]
+            u = [p[i] - a[i] for i in range(truss.dim)]
+            v = [b[i] - p[i] for i in range(truss.dim)]
             norms = math.hypot(*u) * math.hypot(*v)
-            if abs(_cross(u, v)) > tol * norms or u[0] * v[0] + u[1] * v[1] <= 0:
+            if _sine_norms(u, v) > tol * norms or sum(x * y for x, y in zip(u, v, strict=True)) <= 0:
                 continue
             bars = [bar for i, bar in enumerate(bars) if i not in touching] + [(ends[0], ends[1])]
             removed.add(node)
@@ -188,8 +199,8 @@ def _components(nodes: Sequence[Coordinates], radius: float) -> list[list[int]]:
     for k, node in enumerate(nodes):
         cells.setdefault(tuple(math.floor(c / radius) for c in node), []).append(k)
     for cell, members in cells.items():
-        for offset in ((dx, dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)):
-            other = cells.get((cell[0] + offset[0], cell[1] + offset[1]), [])
+        for offset in itertools.product((-1, 0, 1), repeat=len(cell)):
+            other = cells.get(tuple(c + o for c, o in zip(cell, offset, strict=True)), [])
             for i in members:
                 for j in other:
                     if i < j and math.dist(nodes[i], nodes[j]) < radius:
@@ -257,6 +268,8 @@ def crossing_pairs(nodes: Sequence[Coordinates], bars: Sequence[tuple[int, int]]
     index = np.array(sorted(set(subset)), dtype=np.int64)
     if index.size < CHAIN:
         return []
+    if len(nodes[0]) > CHAIN:
+        return _crossing_pairs_3d(nodes, bars, index, tol, overlapping)
     pts = np.asarray(nodes, dtype=np.float64)[:, :2]
     ends = np.asarray(bars, dtype=np.int64)[index]
     p, r = pts[ends[:, 0]], pts[ends[:, 1]] - pts[ends[:, 0]]
@@ -282,6 +295,70 @@ def crossing_pairs(nodes: Sequence[Coordinates], bars: Sequence[tuple[int, int]]
     return [(min(i, j), max(i, j)) for i, j in found]
 
 
+def _closest(p: Any, r: Any, q: Any, s: Any) -> tuple[Any, Any, Any]:
+    """Los parámetros (t, u) de los puntos más cercanos entre las rectas p + t·r y q + u·s (vectorizado) y si son
+    paralelas (denominador nulo)."""
+    import numpy as np
+
+    w0 = p - q
+    a, b, c = (r * r).sum(axis=1), (r * s).sum(axis=1), (s * s).sum(axis=1)
+    d, e = (r * w0).sum(axis=1), (s * w0).sum(axis=1)
+    den = a * c - b * b
+    parallel = den <= PARALLEL * a * c
+    safe = np.where(parallel, 1.0, den)
+    return (b * e - c * d) / safe, (a * e - b * d) / safe, parallel
+
+
+def _crossing_pairs_3d(nodes: Sequence[Coordinates], bars: Sequence[tuple[int, int]], index: Any, tol: float,
+                       overlapping: bool) -> list[tuple[int, int]]:
+    """En 3D (F7a, D-198) dos barras «se cruzan» si sus puntos más cercanos están fuera de los extremos (parámetro en
+    (tol, 1 − tol) en las dos), sin nudo común, y a una distancia ≤ tol·(el mayor de sus largos): es el cruce propio de 2D
+    llevado al espacio, donde dos barras alabeadas no se cortan. Con overlapping, también las colineales superpuestas."""
+    import numpy as np
+
+    pts = np.asarray(nodes, dtype=np.float64)
+    ends = np.asarray(bars, dtype=np.int64)[index]
+    p, r = pts[ends[:, 0]], pts[ends[:, 1]] - pts[ends[:, 0]]
+    length = np.linalg.norm(r, axis=1)
+    first, second = np.triu_indices(index.size, k=1)
+    shared = ((ends[first, 0] == ends[second, 0]) | (ends[first, 0] == ends[second, 1])
+              | (ends[first, 1] == ends[second, 0]) | (ends[first, 1] == ends[second, 1]))
+    t, u, parallel = _closest(p[first], r[first], p[second], r[second])
+    gap = np.linalg.norm(p[first] + t[:, None] * r[first] - p[second] - u[:, None] * r[second], axis=1)
+    scale = np.maximum(length[first], length[second])
+    proper = ~parallel & ~shared & (t > tol) & (t < 1 - tol) & (u > tol) & (u < 1 - tol) & (gap <= tol * scale)
+    if overlapping:
+        w = p[second] - p[first]
+        offset = np.linalg.norm(np.cross(w, r[first]), axis=1) / length[first]
+        a = (w * r[first]).sum(axis=1) / length[first] ** 2
+        b = ((w + r[second]) * r[first]).sum(axis=1) / length[first] ** 2
+        overlap = np.minimum(np.maximum(a, b), 1.0) - np.maximum(np.minimum(a, b), 0.0)
+        proper |= parallel & ~shared & (offset <= tol * length[first]) & (overlap > tol)
+    found = sorted((int(index[i]), int(index[j])) for i, j in zip(first[proper], second[proper], strict=True))
+    return [(min(i, j), max(i, j)) for i, j in found]
+
+
+def _cut(nodes: Sequence[Coordinates], bar_i: tuple[int, int], bar_j: tuple[int, int]) -> tuple[float, float, Coordinates]:
+    """Los parámetros del cruce en cada barra y el punto: en 2D el corte exacto; en 3D, el punto medio de los dos puntos
+    más cercanos (D-198)."""
+    import numpy as np
+
+    (a, b), (c, d) = bar_i, bar_j
+    if len(nodes[a]) == CHAIN:
+        p, r = nodes[a], [nodes[b][0] - nodes[a][0], nodes[b][1] - nodes[a][1]]
+        q, s = nodes[c], [nodes[d][0] - nodes[c][0], nodes[d][1] - nodes[c][1]]
+        den = _cross(r, s)
+        w = [q[0] - p[0], q[1] - p[1]]
+        t, u = _cross(w, s) / den, _cross(w, r) / den
+        return t, u, (p[0] + t * r[0], p[1] + t * r[1])
+    pa, ra = np.asarray(nodes[a], dtype=np.float64), np.subtract(nodes[b], nodes[a])
+    pc, rc = np.asarray(nodes[c], dtype=np.float64), np.subtract(nodes[d], nodes[c])
+    ts, us, _ = _closest(pa[None, :], ra[None, :], pc[None, :], rc[None, :])
+    t, u = float(ts[0]), float(us[0])
+    middle = (pa + t * ra + pc + u * rc) / 2
+    return t, u, tuple(float(v) for v in middle)
+
+
 def crossovers(truss: Truss, tol: float, subset: Iterable[int] | None = None) -> tuple[Truss, int]:
     """Nudos en los cruces propios entre barras (He y Gilbert 2015, sección 3.3.4; detectados con crossing_pairs), solo
     entre las barras de `subset` si se da (las bielas, D-190): cada barra cruzada se parte en sus cruces. Devuelve la
@@ -292,13 +369,8 @@ def crossovers(truss: Truss, tol: float, subset: Iterable[int] | None = None) ->
     chosen = range(len(truss.bars)) if subset is None else subset
     for i, j in crossing_pairs(truss.nodes, truss.bars, chosen, tol):
         (a, b), (c, d) = truss.bars[i], truss.bars[j]
-        p, r = nodes[a], [nodes[b][0] - nodes[a][0], nodes[b][1] - nodes[a][1]]
-        q, s = nodes[c], [nodes[d][0] - nodes[c][0], nodes[d][1] - nodes[c][1]]
-        den = _cross(r, s)
-        w = [q[0] - p[0], q[1] - p[1]]
-        t, u = _cross(w, s) / den, _cross(w, r) / den
-        point = (p[0] + t * r[0], p[1] + t * r[1])
-        scale = tol * max(math.hypot(*r), math.hypot(*s))
+        t, u, point = _cut(nodes, truss.bars[i], truss.bars[j])
+        scale = tol * max(math.dist(nodes[a], nodes[b]), math.dist(nodes[c], nodes[d]))
         node = next((k for k in created if math.dist(nodes[k], point) <= scale), None)
         if node is None:
             nodes.append(point)

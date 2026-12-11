@@ -31,6 +31,7 @@ en que puede moverse, decisión del usuario, D-189). El NLP se resuelve adimensi
 dimensión de la caja de los nudos y fuerzas entre máx|f|, como el LP, D-187).
 """
 
+import itertools
 import math
 import time
 from collections.abc import Mapping, Sequence
@@ -55,6 +56,7 @@ from structurelab_rc.mechanics.stm.simplify import (
     resolve_strut_crossings,
     struts_of,
 )
+from structurelab_rc.mechanics.stm.solid import PrismDomain
 
 REL = 1e-6  # tolerancia relativa del objetivo: aceptar un paso, una fusión o un retiro de barras (D-187)
 COLLINEAR = 1e-9  # seno máximo para fundir una cadena colineal
@@ -75,8 +77,6 @@ ZONE_DIAGONAL = math.cos(math.pi / 8) + math.sin(math.pi / 8)  # ±Δx ± Δy de
 SLP_ITERATIONS = 200  # tope de iteraciones de la SLP en una zona
 SLP_GROWTH = 1.5  # crecimiento de la región de confianza tras un paso aceptado
 SLP_DECREASE = 1e-12  # descenso relativo mínimo del objetivo para aceptar un paso de la SLP
-TAU = (-1.0, -1.0, 1.0, 1.0)  # ∂X/∂x_A = −1, ∂X/∂x_B = +1 (y lo mismo con Y)
-AXIS = (0, 1, 0, 1)  # el eje de cada coordenada local [x_A, y_A, x_B, y_B]
 
 
 @dataclass(frozen=True)
@@ -167,44 +167,75 @@ def _terms(x: Any, y: Any) -> _Terms:
     return _Terms(length, (c, s), (c, s), ((y * y / l3, -xy / l3), (-xy / l3, x * x / l3)), (dc, ds), (d2c, d2s))
 
 
+def _terms_nd(delta: Sequence[Any]) -> _Terms:
+    """Los mismos términos en dim ≥ 3 (F7a, D-198), en forma cerrada con ĉ = Δ/l: dl = ĉ; d2l = (I − ĉĉᵀ)/l;
+    dd[c][j] = ∂(Δc/l)/∂Δj = (δcj − ĉc·ĉj)/l; d2d[c][i][j] = (3·ĉc·ĉi·ĉj − δci·ĉj − δcj·ĉi − δij·ĉc)/l². En 2D se usan
+    las expresiones en (X, Y) de _terms, para que la GO plana dé exactamente lo mismo que antes."""
+    dim = len(delta)
+    length = sum(d * d for d in delta) ** 0.5
+    unit = tuple(d / length for d in delta)
+
+    def eye(i: int, j: int) -> float:
+        return 1.0 if i == j else 0.0
+
+    d2l = tuple(tuple((eye(i, j) - unit[i] * unit[j]) / length for j in range(dim)) for i in range(dim))
+    d2d = tuple(tuple(tuple((3 * unit[c] * unit[i] * unit[j] - eye(c, i) * unit[j] - eye(c, j) * unit[i] - eye(i, j) * unit[c])
+                            / (length * length) for j in range(dim)) for i in range(dim)) for c in range(dim))
+    return _Terms(length, unit, unit, d2l, d2l, d2d)  # type: ignore[arg-type]
+
+
+def _delta_terms(delta: Sequence[Any]) -> _Terms:
+    """Los términos de una barra (o de todas, con arreglos) por su vector Δ = B − A: (X, Y) en 2D, genéricos en 3D."""
+    return _terms(delta[0], delta[1]) if len(delta) == 2 else _terms_nd(delta)  # noqa: PLR2004
+
+
+def _local(dim: int) -> tuple[tuple[float, ...], tuple[int, ...]]:
+    """Signo (∂Δ/∂x: −1 en A, +1 en B) y eje de cada una de las 2·dim coordenadas locales [x_A, y_A, (z_A), x_B, …]; en
+    2D, (−1, −1, 1, 1) y (0, 1, 0, 1) (HG15)."""
+    return tuple(-1.0 if i < dim else 1.0 for i in range(2 * dim)), tuple(i % dim for i in range(2 * dim))
+
+
 def _bar_terms(start: Sequence[float], end: Sequence[float]) -> _Terms:
-    return _terms(end[0] - start[0], end[1] - start[1])
+    return _delta_terms([e - b for b, e in zip(start, end, strict=True)])
 
 
 def volume_gradient(start: Sequence[float], end: Sequence[float], area: float) -> tuple[float, ...]:
     """∇V_AB, V_AB = l·a (HG15, ec. 4): (−X·a/l, −Y·a/l, X·a/l, Y·a/l, l, 0)."""
-    t = _bar_terms(start, end)
-    return (*(TAU[i] * t.dl[AXIS[i]] * area for i in range(4)), t.length, 0.0)
+    t, (tau, axis) = _bar_terms(start, end), _local(len(start))
+    return (*(tau[i] * t.dl[axis[i]] * area for i in range(2 * len(start))), t.length, 0.0)
 
 
 def volume_hessian(start: Sequence[float], end: Sequence[float], area: float) -> tuple[tuple[float, ...], ...]:
     """∇²V_AB (HG15, ec. 6): a·∂²l en las coordenadas y ∂l en los cruces coordenada–área."""
-    t = _bar_terms(start, end)
-    h = [[0.0] * 6 for _ in range(6)]
-    for i in range(4):
-        for j in range(4):
-            h[i][j] = TAU[i] * TAU[j] * t.d2l[AXIS[i]][AXIS[j]] * area
-        h[i][4] = h[4][i] = TAU[i] * t.dl[AXIS[i]]
+    t, (tau, axis) = _bar_terms(start, end), _local(len(start))
+    local = 2 * len(start)
+    h = [[0.0] * (local + 2) for _ in range(local + 2)]
+    for i in range(local):
+        for j in range(local):
+            h[i][j] = tau[i] * tau[j] * t.d2l[axis[i]][axis[j]] * area
+        h[i][local] = h[local][i] = tau[i] * t.dl[axis[i]]
     return tuple(tuple(row) for row in h)
 
 
 def equilibrium_jacobian(start: Sequence[float], end: Sequence[float], force: float) -> tuple[tuple[float, ...], ...]:
     """El jacobiano de las cuatro filas de B_AB·q (−q cos θ, −q sin θ, q cos θ, q sin θ) (HG15, ec. 5)."""
-    t = _bar_terms(start, end)
+    t, (tau, axis) = _bar_terms(start, end), _local(len(start))
+    local = 2 * len(start)
     rows = []
-    for i in range(4):
-        comp = AXIS[i]
-        rows.append((*(TAU[i] * force * TAU[j] * t.dd[comp][AXIS[j]] for j in range(4)), 0.0, TAU[i] * t.d[comp]))
+    for i in range(local):
+        comp = axis[i]
+        rows.append((*(tau[i] * force * tau[j] * t.dd[comp][axis[j]] for j in range(local)), 0.0, tau[i] * t.d[comp]))
     return tuple(rows)
 
 
 def _direction_hessian(start: Sequence[float], end: Sequence[float], force: float, comp: int) -> tuple[tuple[float, ...], ...]:
-    t = _bar_terms(start, end)
-    h = [[0.0] * 6 for _ in range(6)]
-    for i in range(4):
-        for j in range(4):
-            h[i][j] = force * TAU[i] * TAU[j] * t.d2d[comp][AXIS[i]][AXIS[j]]
-        h[i][5] = h[5][i] = TAU[i] * t.dd[comp][AXIS[i]]
+    t, (tau, axis) = _bar_terms(start, end), _local(len(start))
+    local = 2 * len(start)
+    h = [[0.0] * (local + 2) for _ in range(local + 2)]
+    for i in range(local):
+        for j in range(local):
+            h[i][j] = force * tau[i] * tau[j] * t.d2d[comp][axis[i]][axis[j]]
+        h[i][local + 1] = h[local + 1][i] = tau[i] * t.dd[comp][axis[i]]
     return tuple(tuple(row) for row in h)
 
 
@@ -231,13 +262,16 @@ class _Assembly:
 
         self.truss, self.options = truss, options
         n, m = len(truss.nodes), len(truss.bars)
-        self.base = np.asarray(truss.nodes, dtype=np.float64).reshape(n, 2)
+        dim = self.dim = truss.dim
+        self.tau, self.axis = _local(dim)
+        self.local = 2 * dim
+        self.base = np.asarray(truss.nodes, dtype=np.float64).reshape(n, dim)
         bars = np.asarray(truss.bars, dtype=np.int64).reshape(m, 2)
-        self.var = np.full((n, 2), -1, dtype=np.int64)
-        self.row = np.full((n, 2), -1, dtype=np.int64)
+        self.var = np.full((n, dim), -1, dtype=np.int64)
+        self.row = np.full((n, dim), -1, dtype=np.int64)
         count = rows = 0
         for k in range(n):
-            for axis in range(2):
+            for axis in range(dim):
                 if truss.axes[k][axis]:
                     self.var[k, axis] = count
                     count += 1
@@ -246,15 +280,15 @@ class _Assembly:
                     rows += 1
         self.coordinates, self.free_rows = count, rows
         self.start = self.base[self.var >= 0]
-        ends = np.column_stack([bars[:, 0], bars[:, 0], bars[:, 1], bars[:, 1]])
-        axes = np.tile(np.array(AXIS), (m, 1))
-        self.local_vars = self.var[ends, axes]  # m × 4
+        ends = np.column_stack([bars[:, 0]] * dim + [bars[:, 1]] * dim)
+        axes = np.tile(np.array(self.axis), (m, 1))
+        self.local_vars = self.var[ends, axes]  # m × 2·dim
         self.local_rows = self.row[ends, axes]
         self.bars, self.m, self.k = bars, m, len(truss.loads)
         self.blocks = options.blocks
         self.area0, self.q0 = count, count + self.blocks * m
         self.size = self.q0 + self.k * m
-        loads = np.asarray(truss.loads, dtype=np.float64).reshape(self.k, n, 2)
+        loads = np.asarray(truss.loads, dtype=np.float64).reshape(self.k, n, dim)
         self.rhs = np.zeros((self.k, rows))
         mask = self.row >= 0
         for c in range(self.k):
@@ -272,7 +306,7 @@ class _Assembly:
 
     def _terms(self, coords: Any) -> _Terms:
         delta = coords[self.bars[:, 1]] - coords[self.bars[:, 0]]
-        return _terms(delta[:, 0], delta[:, 1])
+        return _delta_terms([delta[:, axis] for axis in range(self.dim)])
 
     def _weight(self, areas: Any) -> Any:
         return sum(w * areas[b] for b, w in enumerate(self.weights))
@@ -287,9 +321,9 @@ class _Assembly:
         coords, areas, _ = self.unpack(z)
         t, weight = self._terms(coords), self._weight(areas)
         g = np.zeros(self.size)
-        for i in range(4):
+        for i in range(self.local):
             keep = self.local_vars[:, i] >= 0
-            np.add.at(g, self.local_vars[keep, i], (TAU[i] * t.dl[AXIS[i]] * weight)[keep])
+            np.add.at(g, self.local_vars[keep, i], (self.tau[i] * t.dl[self.axis[i]] * weight)[keep])
         for b, w in enumerate(self.weights):
             g[self.area0 + b * self.m: self.area0 + (b + 1) * self.m] = w * t.length
         return g
@@ -314,16 +348,16 @@ class _Assembly:
         t, weight = self._terms(coords), self._weight(areas)
         triplets: list[tuple[Any, Any, Any]] = []
         bars = _arange(self.m)
-        for i in range(4):
+        for i in range(self.local):
             vi = self.local_vars[:, i]
-            for j in range(4):
+            for j in range(self.local):
                 vj = self.local_vars[:, j]
                 keep = (vi >= 0) & (vj >= 0)
-                triplets.append((vi[keep], vj[keep], (TAU[i] * TAU[j] * t.d2l[AXIS[i]][AXIS[j]] * weight)[keep]))
+                triplets.append((vi[keep], vj[keep], (self.tau[i] * self.tau[j] * t.d2l[self.axis[i]][self.axis[j]] * weight)[keep]))
             keep = vi >= 0
             for b, w in enumerate(self.weights):
                 cols = self.area0 + b * self.m + bars
-                self._symmetric(triplets, vi[keep], cols[keep], (TAU[i] * t.dl[AXIS[i]] * w)[keep])
+                self._symmetric(triplets, vi[keep], cols[keep], (self.tau[i] * t.dl[self.axis[i]] * w)[keep])
         return self._matrix(triplets, (self.size, self.size))
 
     def equilibrium(self, z: Any) -> Any:
@@ -333,9 +367,9 @@ class _Assembly:
         t = self._terms(coords)
         out = np.zeros((self.k, self.free_rows))
         for c in range(self.k):
-            for i in range(4):
+            for i in range(self.local):
                 keep = self.local_rows[:, i] >= 0
-                np.add.at(out[c], self.local_rows[keep, i], (TAU[i] * t.d[AXIS[i]] * q[c])[keep])
+                np.add.at(out[c], self.local_rows[keep, i], (self.tau[i] * t.d[self.axis[i]] * q[c])[keep])
         return (out - self.rhs).ravel()
 
     def equilibrium_jacobian(self, z: Any) -> Any:
@@ -344,15 +378,15 @@ class _Assembly:
         bars = _arange(self.m)
         triplets: list[tuple[Any, Any, Any]] = []
         for c in range(self.k):
-            for i in range(4):
+            for i in range(self.local):
                 ri = self.local_rows[:, i]
                 keep = ri >= 0
                 rows = c * self.free_rows + ri
-                triplets.append((rows[keep], (self.q0 + c * self.m + bars)[keep], (TAU[i] * t.d[AXIS[i]] + 0.0 * bars)[keep]))
-                for j in range(4):
+                triplets.append((rows[keep], (self.q0 + c * self.m + bars)[keep], (self.tau[i] * t.d[self.axis[i]] + 0.0 * bars)[keep]))
+                for j in range(self.local):
                     vj = self.local_vars[:, j]
                     both = keep & (vj >= 0)
-                    triplets.append((rows[both], vj[both], (TAU[i] * q[c] * TAU[j] * t.dd[AXIS[i]][AXIS[j]])[both]))
+                    triplets.append((rows[both], vj[both], (self.tau[i] * q[c] * self.tau[j] * t.dd[self.axis[i]][self.axis[j]])[both]))
         return self._matrix(triplets, (self.k * self.free_rows, self.size))
 
     def equilibrium_hessian(self, z: Any, weights: Any) -> Any:
@@ -366,20 +400,24 @@ class _Assembly:
         bars = _arange(self.m)
         triplets: list[tuple[Any, Any, Any]] = []
         for c in range(self.k):
-            lam = [np.zeros(self.m), np.zeros(self.m)]
-            for i in range(4):
+            lam = [np.zeros(self.m) for _ in range(self.dim)]
+            for i in range(self.local):
                 ri = self.local_rows[:, i]
-                lam[AXIS[i]] = lam[AXIS[i]] + TAU[i] * np.where(ri >= 0, v[c][np.maximum(ri, 0)], 0.0)
-            for i in range(4):
+                lam[self.axis[i]] = lam[self.axis[i]] + self.tau[i] * np.where(ri >= 0, v[c][np.maximum(ri, 0)], 0.0)
+            for i in range(self.local):
                 vi = self.local_vars[:, i]
-                for j in range(4):
+                for j in range(self.local):
                     vj = self.local_vars[:, j]
                     keep = (vi >= 0) & (vj >= 0)
-                    second = lam[0] * t.d2d[0][AXIS[i]][AXIS[j]] + lam[1] * t.d2d[1][AXIS[i]][AXIS[j]]
-                    triplets.append((vi[keep], vj[keep], (q[c] * TAU[i] * TAU[j] * second)[keep]))
+                    second = lam[0] * t.d2d[0][self.axis[i]][self.axis[j]] + lam[1] * t.d2d[1][self.axis[i]][self.axis[j]]
+                    for comp in range(2, self.dim):
+                        second = second + lam[comp] * t.d2d[comp][self.axis[i]][self.axis[j]]
+                    triplets.append((vi[keep], vj[keep], (q[c] * self.tau[i] * self.tau[j] * second)[keep]))
                 keep = vi >= 0
-                first = lam[0] * t.dd[0][AXIS[i]] + lam[1] * t.dd[1][AXIS[i]]
-                self._symmetric(triplets, vi[keep], (self.q0 + c * self.m + bars)[keep], (TAU[i] * first)[keep])
+                first = lam[0] * t.dd[0][self.axis[i]] + lam[1] * t.dd[1][self.axis[i]]
+                for comp in range(2, self.dim):
+                    first = first + lam[comp] * t.dd[comp][self.axis[i]]
+                self._symmetric(triplets, vi[keep], (self.q0 + c * self.m + bars)[keep], (self.tau[i] * first)[keep])
         return self._matrix(triplets, (self.size, self.size))
 
     def stresses(self) -> Any:
@@ -412,7 +450,7 @@ def _distance(point: Sequence[float], a: Sequence[float], b: Sequence[float]) ->
     return math.hypot(point[0] - a[0] - t * dx, point[1] - a[1] - t * dy)
 
 
-def _sides(domain: Domain) -> list[tuple[Sequence[float], Sequence[float], float]]:
+def _sides(domain: Domain | PrismDomain) -> list[tuple[Sequence[float], Sequence[float], float]]:
     """Los lados del dominio con el signo de su lado permitido: +1 a la izquierda (contorno antihorario) y −1 a la
     derecha (aberturas antihorarias: se queda afuera)."""
     out: list[tuple[Sequence[float], Sequence[float], float]] = []
@@ -422,9 +460,10 @@ def _sides(domain: Domain) -> list[tuple[Sequence[float], Sequence[float], float
     return out
 
 
-def _domain_rows(assembly: _Assembly, radii: Any, domain: Domain, tol: float) -> tuple[list[dict[int, float]], list[float]]:
+def _domain_rows(assembly: _Assembly, radii: Any, domain: Domain | PrismDomain, tol: float) -> tuple[list[dict[int, float]], list[float]]:
     """T_D·ν ≥ 0 (HG15, ec. 16–17): por nudo móvil, los lados a menos de r* de su posición, del lado en que está (cerca
-    de una esquina entrante o de una abertura queda la intersección de los semiplanos: conservador)."""
+    de una esquina entrante o de una abertura queda la intersección de los semiplanos: conservador). En el prisma (F7a,
+    D-198), los lados de la planta con normal horizontal y las caras z0 y z1 a menos de r*."""
     rows: list[dict[int, float]] = []
     rhs: list[float] = []
     for node in range(len(assembly.truss.nodes)):
@@ -447,24 +486,70 @@ def _domain_rows(assembly: _Assembly, radii: Any, domain: Domain, tol: float) ->
                     bound -= normal[axis] * p[axis]
             rows.append(row)
             rhs.append(bound)
+        if isinstance(domain, PrismDomain):
+            _level_rows(assembly, node, radii[node], domain, (rows, rhs))
     return rows, rhs
+
+
+def _level_rows(assembly: _Assembly, node: int, radius: float, domain: PrismDomain,
+                out: tuple[list[dict[int, float]], list[float]]) -> None:
+    """Las caras z ≥ z0 y −z ≥ −z1 del prisma, si el nudo está a menos de r* de ellas y se mueve en z."""
+    var = int(assembly.var[node, 2])
+    if var < 0:
+        return
+    z = assembly.base[node][2]
+    for sign, level in ((1.0, domain.z0), (-1.0, domain.z1)):
+        if abs(z - level) <= radius:
+            out[0].append({var: sign})
+            out[1].append(sign * level)
 
 
 def _zone_rows(assembly: _Assembly, radii: Any) -> tuple[list[dict[int, float]], list[float]]:
     """La zona de movimiento circular (HG15, ec. 13) como el octógono inscrito, lineal: |Δx|, |Δy| ≤ r·cos(π/8) (en las
     cotas de las variables) y ±Δx ± Δy ≤ r·(cos(π/8) + sin(π/8)); sus vértices están sobre el círculo, así que el nudo
-    nunca sale de él y dos zonas vecinas no se tocan (D-189)."""
+    nunca sale de él y dos zonas vecinas no se tocan (D-189). En 3D (F7a, D-198), sobre los ejes en que el nudo se mueve
+    (dos o tres): el cubo |Δi| ≤ r·cos(π/8) cortado por ±Δx ± Δy ± Δz ≤ r·(cos(π/8) + sin(π/8)), cuyos vértices, las
+    permutaciones de (±cos, ±sin, 0)·r, están sobre la esfera; con dos ejes es el octógono."""
     rows: list[dict[int, float]] = []
     upper: list[float] = []
     for node in range(len(assembly.truss.nodes)):
-        vx, vy = (int(v) for v in assembly.var[node])
-        if vx < 0 or vy < 0 or radii[node] <= 0:
+        moving = [(axis, int(v)) for axis, v in enumerate(assembly.var[node]) if v >= 0]
+        if len(moving) < 2 or radii[node] <= 0:  # noqa: PLR2004
             continue
-        x0, y0 = assembly.base[node]
-        for sx, sy in ((1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)):
-            rows.append({vx: sx, vy: sy})
-            upper.append(sx * x0 + sy * y0 + ZONE_DIAGONAL * radii[node])
+        for signs in itertools.product((1.0, -1.0), repeat=len(moving)):
+            rows.append({var: sign for (_, var), sign in zip(moving, signs, strict=True)})
+            upper.append(sum(sign * assembly.base[node][axis] for (axis, _), sign in zip(moving, signs, strict=True))
+                         + ZONE_DIAGONAL * radii[node])
     return rows, upper
+
+
+def _norms(differences: Any) -> Any:
+    """Las normas de las filas: np.hypot en 2D (como siempre) y la norma euclídea en 3D (F7a)."""
+    import numpy as np
+
+    if differences.shape[1] == 2:  # noqa: PLR2004
+        return np.hypot(*differences.T)
+    return np.linalg.norm(differences, axis=1)
+
+
+def _point_in(domain: Domain | PrismDomain, point: Sequence[float], tol: float) -> bool:
+    if isinstance(domain, PrismDomain):
+        return domain.contains_point(point, tol)
+    return domain.contains_point((point[0], point[1]), tol)
+
+
+def _segment_in(domain: Domain | PrismDomain, a: Sequence[float], b: Sequence[float], tol: float) -> bool:
+    if isinstance(domain, PrismDomain):
+        return domain.contains_segment(a, b, tol)
+    return domain.contains_segment((a[0], a[1]), (b[0], b[1]), tol)
+
+
+def _scaled_domain(domain: Domain | PrismDomain, size: float) -> Domain | PrismDomain:
+    """El dominio dividido por la escala de longitudes del NLP (el plano o el prisma con su planta y sus niveles)."""
+    plan = domain.plan if isinstance(domain, PrismDomain) else domain
+    outline = tuple((p[0] / size, p[1] / size) for p in plan.outline)
+    scaled = Domain(outline, tuple(tuple((p[0] / size, p[1] / size) for p in o) for o in plan.openings))
+    return PrismDomain(scaled, domain.z0 / size, domain.z1 / size) if isinstance(domain, PrismDomain) else scaled
 
 
 def _rows_matrix(rows: list[dict[int, float]], size: int) -> Any:
@@ -479,12 +564,12 @@ def _vector(truss: Truss, layout: LayoutResult, length: float, force: float) -> 
     import numpy as np
 
     areas = [layout.areas] if layout.areas is not None else [layout.steel_areas, layout.concrete_areas]
-    coords = [truss.nodes[k][axis] / length for k in range(len(truss.nodes)) for axis in range(2) if truss.axes[k][axis]]
+    coords = [truss.nodes[k][axis] / length for k in range(len(truss.nodes)) for axis in range(truss.dim) if truss.axes[k][axis]]
     return np.concatenate([np.asarray(coords, dtype=np.float64), np.asarray(areas, dtype=np.float64).ravel() / force,
                            np.asarray(layout.forces, dtype=np.float64).ravel() / force])
 
 
-def _slp(truss: Truss, layout: LayoutResult, radii: Any, domain: Domain | None, options: LayoutOptions, stop: float,  # noqa: PLR0913, PLR0917
+def _slp(truss: Truss, layout: LayoutResult, radii: Any, domain: Domain | PrismDomain | None, options: LayoutOptions, stop: float,  # noqa: PLR0913, PLR0917
          deadline: float = math.inf) -> tuple[Any, bool]:
     """El NLP de la zona de movimiento por programación lineal secuencial con región de confianza (decisión del usuario,
     D-189; HG15 usa IPOPT): en cada iteración, el LP con el objetivo y B(x)·q_k linealizados en el punto actual (ec. 4 y
@@ -496,7 +581,7 @@ def _slp(truss: Truss, layout: LayoutResult, radii: Any, domain: Domain | None, 
     import numpy as np
     from scipy import sparse
 
-    locked = replace(truss, axes=tuple(axes if radii[k] > 0 else (False, False) for k, axes in enumerate(truss.axes)))
+    locked = replace(truss, axes=tuple(axes if radii[k] > 0 else (False,) * truss.dim for k, axes in enumerate(truss.axes)))
     assembly = _Assembly(locked, options)
     if assembly.coordinates == 0:
         return assembly.base, False
@@ -506,9 +591,9 @@ def _slp(truss: Truss, layout: LayoutResult, radii: Any, domain: Domain | None, 
         """Lo que queda del plazo de la GO, como tope de cada LP (D-191)."""
         return math.inf if math.isinf(deadline) else max(deadline - time.monotonic(), 1e-3)
 
-    both = [all(v >= 0 for v in assembly.var[k]) for k in range(len(truss.nodes))]
+    both = [sum(1 for v in assembly.var[k] if v >= 0) >= 2 for k in range(len(truss.nodes))]  # noqa: PLR2004
     side = np.array([radii[k] * (ZONE_SIDE if both[k] else 1.0) for k in range(len(truss.nodes))])
-    reach = np.repeat(side[:, None], 2, axis=1)[assembly.var >= 0]
+    reach = np.repeat(side[:, None], truss.dim, axis=1)[assembly.var >= 0]
     zone, zone_upper = _zone_rows(assembly, radii)
     walls, walls_lower = _domain_rows(assembly, radii, domain, 1e-9) if domain is not None else ([], [])
     fixed = sparse.vstack([assembly.stresses(), _rows_matrix(zone, assembly.size), _rows_matrix(walls, assembly.size)])
@@ -569,7 +654,8 @@ class _State:
 class _Procedure:
     """El procedimiento de HG15 (sección 3.4) sobre una armadura extraída."""
 
-    def __init__(self, options: GeometryOptions, layout_options: LayoutOptions, domain: Domain | None, scale: tuple[float, float]) -> None:
+    def __init__(self, options: GeometryOptions, layout_options: LayoutOptions, domain: Domain | PrismDomain | None,
+                 scale: tuple[float, float]) -> None:
         self.options, self.domain = options, domain
         self.lp_options = replace(layout_options, joint_fraction=0.0, initial_length=None)
         self.length, self.force = scale
@@ -608,7 +694,7 @@ class _Procedure:
         for i, (a, b) in enumerate(truss.bars):
             if not (a in chosen or b in chosen):
                 continue
-            if not self.domain.contains_segment(truss.nodes[a][:2], truss.nodes[b][:2], self.tol):  # type: ignore[arg-type]
+            if not _segment_in(self.domain, truss.nodes[a], truss.nodes[b], self.tol):
                 out.append(i)
         return out
 
@@ -623,7 +709,7 @@ class _Procedure:
             if not any(truss.axes[k]):
                 continue
             others = np.delete(points, k, axis=0)
-            nearest = float(np.min(np.hypot(*(others - points[k]).T))) if len(others) else math.inf
+            nearest = float(np.min(_norms(others - points[k]))) if len(others) else math.inf
             out[k] = max(0.0, min(self.options.spacing, nearest / 2) - self.options.gap * self.options.spacing)
         return out
 
@@ -637,11 +723,7 @@ class _Procedure:
 
         truss = state.truss
         radii = self.radii(truss)
-        domain = None
-        if self.domain is not None:
-            size = self.length
-            outline = tuple((p[0] / size, p[1] / size) for p in self.domain.outline)
-            domain = Domain(outline, tuple(tuple((p[0] / size, p[1] / size) for p in o) for o in self.domain.openings))
+        domain = None if self.domain is None else _scaled_domain(self.domain, self.length)
         scaled = self.scaled(truss)
         start = self.checked(optimize_layout(scaled.ground(), scaled.restraint_map(), scaled.loads, self.timed()))
         if start.status != solver.OPTIMAL:  # p. ej., time_limit: el paso no se da
@@ -663,7 +745,7 @@ class _Procedure:
         layout = self.lp(moved)
         if outside or not self.better(layout, state.layout):
             return 0.0
-        movement = float(np.max(np.hypot(*(np.asarray(moved.nodes) - np.asarray(truss.nodes)).T)))
+        movement = float(np.max(_norms(np.asarray(moved.nodes) - np.asarray(truss.nodes))))
         state.truss, state.layout = moved, layout
         return movement
 
@@ -688,7 +770,7 @@ class _Procedure:
     def _trial(self, state: _State, group: MergeGroup) -> tuple[Truss, LayoutResult] | None:
         """La armadura con el grupo fundido y su LP, si el nudo fundido y sus barras quedan en el dominio."""
         candidate = apply_merge(state.truss, group)
-        if self.domain is not None and not (self.domain.contains_point(group.point[:2], self.tol)  # type: ignore[arg-type]
+        if self.domain is not None and not (_point_in(self.domain, group.point, self.tol)
                                             and not self.inside(candidate, [group.members[0]])):
             return None
         result = self.lp(candidate)
@@ -801,7 +883,8 @@ class _Procedure:
 
 
 def optimize_geometry(gs: GroundStructure, restraints: Mapping[int, tuple[bool, ...]], loads: Sequence[Sequence[float]],  # noqa: PLR0913, PLR0917
-                      layout_options: LayoutOptions, options: GeometryOptions, domain: Domain | None = None) -> GeometryResult:
+                      layout_options: LayoutOptions, options: GeometryOptions,
+                      domain: Domain | PrismDomain | None = None) -> GeometryResult:
     """Optimización geométrica (HG15, sección 3.4) del layout del LP de la ground structure con las restricciones y las
     cargas dadas: start = "lp" parte del LP sin longitud de nudo (como HG15), "joint" del de F4a (layout_options con
     joint_fraction > 0) y "milp" del layout sin cruces de bielas de F4c (options.milp, D-190). El volumen de la

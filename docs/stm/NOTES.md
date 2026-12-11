@@ -660,6 +660,19 @@ económicos. Fluencia del acero 580 MPa en todo el artículo.
 
 ---
 
+## Caso analítico 3D: cabezal de 4 pilotes (F7a, D-198)
+
+- **Datos:** la carga P en el nudo superior central (0, 0, h) y los pilotes en (±a, ±a, 0), con σt = σc = σ.
+- **Apoyos:** los pilotes se restringen solo en z, más las restricciones mínimas de estabilidad (x, y, z en un pilote; y,
+  z en otro). Con los pilotes articulados en x e y no hay tirantes (corrección del usuario).
+- **Bielas:** 4, de largo √(2a² + h²), cada una con fuerza (P/4)·√(2a² + h²)/h.
+- **Tirantes:** por el perímetro o por las diagonales, con el mismo volumen 2Pa²/(hσ). El LP es degenerado entre las
+  dos, así que se compara el volumen, no las barras.
+- **Volumen:** V = P(4a² + h²)/(hσ). Es el óptimo solo sobre la ground structure de esos 5 nudos (10 barras), y solo si
+  h ≤ 2a; con h > 2a conviene una biela vertical y una pirámide.
+- **En una malla densa:** el LP puede encontrar abanicos más livianos, así que solo vale V_malla ≤ V_pirámide.
+- **En el oráculo:** a = 600, h = 800 y P = 10⁶ dan V = 2.6·10⁹ (σ = 1), también por enumeración de bases.
+
 ## Relación con el método del módulo (GS + LP)
 
 - [M-1] LP con K combinaciones (decisión del usuario): min Σᵢ l̃ᵢ·aᵢ, con B·q_k = f_k (k = 1…K), −σc·aᵢ ≤ qᵢ,k ≤ σt·aᵢ

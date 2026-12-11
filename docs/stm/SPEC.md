@@ -44,7 +44,11 @@ NSR-10, Apéndice C-A, leídas de los PDF de `references/` en la fase F5.
     (F8).
   - Hecho: tirantes en varias capas (D-197, 2026-12-11): hasta `max_layers` (2) capas iguales y alineadas con el
     centroide en `cover` (D-185), por etapas (una capa salvo que no quepa) y un número de capas por cadena.
-- [ ] F7: 3D y cabezales de pilotes.
+- F7, 3D y cabezales de pilotes, partida en tres (decisión del usuario, 2026-12-11):
+  - [x] F7a: layout 3D: dominio prismático (planta con aberturas, extruida), malla y ground structure 3D, cargas y
+    apoyos en área, LP, simplificación y GO en 3D; el MILP sin cruces queda solo para 2D (D-198, 2026-12-11).
+  - [ ] F7b: verificaciones 3D: bielas y nudos con áreas reales, placas como áreas, βc con A2 en 3D, tirantes y anclaje.
+  - [ ] F7c: cabezales: el STM como alternativa elegible en `pile_caps`, con la entrada generada desde el cabezal.
   - Verificación automática de ACI 23.5.3(b) en 3D: el concreto a cada lado de la biela ≥ la mitad de su ancho; con eso
     las bielas de los cabezales quedan restringidas sin malla (Tabla 23.5.1, fila (c)) sin declararlo (D-192). En F5b-1
     la restricción se declara (`StmDetails.restraint` o `restrained_struts`).
@@ -320,11 +324,28 @@ Opciones, no por omisión: el MILP sin cruces de bielas (F4c, D-190, `start = "m
 
 ### F7: 3D y cabezales de pilotes
 
-- Ground structure 3D (nudos en un volumen, barras dentro del sólido), el mismo LP con 3 ecuaciones por nudo, X24-3
-  como referencia y casos analíticos (cabezal de 4 pilotes con su pirámide de bielas).
-- Integración con `domain/pile_cap/`: el STM como verificación adicional del cabezal (hoy D-138 deja el puntal-tensor
-  fuera de alcance), sin cambiar las verificaciones por secciones existentes salvo decisión del usuario.
-- **Aceptación:** por definir al abrir la fase.
+Partida en tres subfases (decisión del usuario, 2026-12-11), cada una con su plan, oráculo, pruebas y cierre.
+
+- **F7a, layout 3D (D-198):**
+  - dominio prismático: planta con aberturas extruida entre z0 y z1, con su dominio efectivo;
+  - malla y ground structure 3D, cargas y apoyos en área, el mismo LP con 3 ecuaciones por nudo;
+  - simplificación 3D (colinealidad, celdas y cruces por distancia mínima);
+  - GO en 3D: derivadas genéricas y zona poliédrica inscrita en la esfera;
+  - el MILP sin cruces (F4c) es solo 2D y en 3D da error.
+  - **Aceptación:** el cabezal de 4 pilotes analítico (h ≤ 2a) a 10⁻⁶ sobre su ground structure mínima y por
+    enumeración, V_malla ≤ V_pirámide en la malla densa, y la GO 2D sin cambio (HG15 y huellas).
+- **F7b, verificaciones 3D:**
+  - bielas y nudos con áreas reales (sin espesor `t`), placas de columna y pilotes como áreas;
+  - βc con A2 en 3D, tirantes y anclaje, y la verificación automática de 23.5.3(b).
+  - **Aceptación:** MNL-17 E5 (cabezal de cinco pilotes) transcrito y casos derivados.
+- **F7c, cabezales:**
+  - El STM como alternativa elegible en `domain/pile_cap/`: el usuario elige por cabezal entre secciones (CRSI, D-138) y
+    STM.
+  - La entrada se genera desde el cabezal: pilotes, columnas, reacciones por caso, contorno y alturas.
+  - Qué verificaciones seccionales reemplaza el STM se decide en su plan, tras leer ACI 13.4.6 y NSR C.15.
+  - Memoria, figuras (planta y corte), despiece, ejemplos y huellas.
+  - Se vuelven a medir `joint_fraction` y la separación de la malla por omisión.
+  - **Aceptación:** por definir en su plan.
 
 ### F8: optimización de costo
 

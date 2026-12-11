@@ -10,14 +10,15 @@ Reglas (He, Gilbert y Song 2019, secciones 3.1 y 3.5; docs/stm/NOTES.md, HGS19):
 - B (ec. 5–6): la columna de cada barra lleva los cosenos directores, −d/l en su primer nudo y +d/l en el segundo, en
   los `dim` grados de libertad de cada nudo; los grados restringidos quedan sin entradas.
 
-Las coordenadas son tuplas de largo `dim` (2 en F1) para extender la ground structure a 3D en F7.
+Las coordenadas son tuplas de largo `dim`: 2 con el dominio plano (F1) y 3 con el prisma (F7a, D-198).
 """
 
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from structurelab_rc.mechanics.stm.domain import TOLERANCE_FACTOR, Domain, grid_nodes
+from structurelab_rc.mechanics.stm.domain import TOLERANCE_FACTOR, Domain
+from structurelab_rc.mechanics.stm.solid import PrismDomain
 
 Coordinates = tuple[float, ...]
 
@@ -57,7 +58,21 @@ def _on_segment(point: Coordinates, a: Coordinates, b: Coordinates, tol: float) 
     return math.dist(point, [p + t * c for p, c in zip(a, d, strict=True)]) <= tol
 
 
-def _with_extra(nodes: list[Coordinates], extra_points: tuple[Coordinates, ...], domain: Domain,
+def _contains(domain: Domain | PrismDomain, point: Coordinates, tol: float) -> bool:
+    """Si el punto está en el dominio: el plano (F1) toma (x, y); el prisma (F7a), (x, y, z)."""
+    if isinstance(domain, PrismDomain):
+        return domain.contains_point(point, tol)
+    return domain.contains_point((point[0], point[1]), tol)
+
+
+def _inside(domain: Domain | PrismDomain, a: Coordinates, b: Coordinates, tol: float) -> bool:
+    """Si el segmento ab está dentro del dominio, plano o prismático."""
+    if isinstance(domain, PrismDomain):
+        return domain.contains_segment(a, b, tol)
+    return domain.contains_segment((a[0], a[1]), (b[0], b[1]), tol)
+
+
+def _with_extra(nodes: list[Coordinates], extra_points: tuple[Coordinates, ...], domain: Domain | PrismDomain,
                 tol: float) -> tuple[list[int], list[int]]:
     """Agrega los puntos extra a los nudos (o los ajusta al nudo de la malla a menos de tol): (nudo de cada punto, nudos
     agregados)."""
@@ -66,7 +81,7 @@ def _with_extra(nodes: list[Coordinates], extra_points: tuple[Coordinates, ...],
     for point in extra_points:
         match = next((k for k, node in enumerate(nodes) if math.dist(node, point) <= tol), None)
         if match is None:
-            if not domain.contains_point((point[0], point[1]), tol):
+            if not _contains(domain, point, tol):
                 raise ValueError(f"El punto {tuple(round(c, 6) for c in point)} está fuera del dominio efectivo")
             nodes.append(tuple(point))
             match = len(nodes) - 1
@@ -75,13 +90,13 @@ def _with_extra(nodes: list[Coordinates], extra_points: tuple[Coordinates, ...],
     return extra_nodes, added
 
 
-def ground_structure(domain: Domain, spacing: float, extra_points: tuple[Coordinates, ...] = (), overlapping: bool = False,
+def ground_structure(domain: Domain | PrismDomain, spacing: float, extra_points: tuple[Coordinates, ...] = (), overlapping: bool = False,
                      max_length: float | None = None) -> GroundStructure:
     """La ground structure de la malla de `spacing` (separación máxima) más los puntos extra (cargas y apoyos ya
     proyectados), con las barras dentro del dominio, sin solapes salvo `overlapping`, y de longitud ≤ max_length si se
     da (conjunto inicial del member adding, F2)."""
     tol = TOLERANCE_FACTOR * spacing
-    grid = grid_nodes(domain, spacing)
+    grid = domain.grid(spacing)
     nodes: list[Coordinates] = [node.point for node in grid]
     indices = [node.index for node in grid]
     extra_nodes, added = _with_extra(nodes, extra_points, domain, tol)
@@ -105,7 +120,7 @@ def ground_structure(domain: Domain, spacing: float, extra_points: tuple[Coordin
             length = math.dist(pa, pb)
             if length > limit:
                 continue
-            if not simple and not domain.contains_segment((pa[0], pa[1]), (pb[0], pb[1]), tol):
+            if not simple and not _inside(domain, pa, pb, tol):
                 continue
             bars.append((a, b))
             lengths.append(length)
