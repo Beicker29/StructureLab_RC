@@ -24,8 +24,8 @@ nudo (D-188); F4b, optimización geométrica (D-189); F4c, layout sin cruces de 
 posproceso de cruces (D-191); F4 congelada (D-191); y F5b-1, bielas, nudos con placa, tirantes, anclaje y refuerzo distribuido con
 la geometría real (D-192); y F5b-2, nudos interiores y cabida del modelo (D-193); y F6a, entrada JSON, flujo de diseño
 en el engine, barras de los tirantes, resultado, memoria, ejemplos y huellas (D-194); y F6b, figuras SVG del modelo en la
-memoria (D-195); y F6c, despiece, cartilla y planos de los tirantes por cadena y de la malla (D-196). F6 cerrada. F7 se partió en F7a, F7b y F7c (decisión del usuario, 2026-12-11); cerrada F7a, layout 3D (D-198). **F5c (combinaciones desde cargas base) queda diferida hasta después de F6** (decisión
-del usuario, 2026-12-09). F7b (verificaciones 3D) y F7c (el STM como alternativa elegible en los cabezales) se alinean con el módulo de cabezales y F8 (optimización de costo)
+memoria (D-195); y F6c, despiece, cartilla y planos de los tirantes por cadena y de la malla (D-196). F6 cerrada. F7 se partió en F7a, F7b y F7c (decisión del usuario, 2026-12-11); cerradas F7a, layout 3D (D-198), y F7b, verificaciones 3D (D-199). **F5c (combinaciones desde cargas base) queda diferida hasta después de F6** (decisión
+del usuario, 2026-12-09). F7c (el STM como alternativa elegible en los cabezales, con 23.4.4 en 3D como prioridad) se alinea con el módulo de cabezales y F8 (optimización de costo)
 prioriza los cabezales.
 
 Después, el usuario elige entre:

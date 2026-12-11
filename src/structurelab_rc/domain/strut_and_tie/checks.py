@@ -19,7 +19,7 @@ tirantes (área y anclaje), ángulo biela–tirante y refuerzo distribuido, por 
 """
 
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
 from structurelab_rc.codes.registry import StrutAndTie
@@ -277,8 +277,13 @@ def _faces(ctx: _Context, zone: _Zone, k: int) -> tuple[list[_Face], float, floa
 # --- Refuerzo distribuido ---
 
 
+def spec_of(basis: Basis, designation: str) -> RebarSpec | None:
+    """La barra del catálogo con esa designación (None si no está). Compartida con las verificaciones 3D (F7b)."""
+    return next((spec for spec in basis.bars if spec.designation == designation), None)
+
+
 def _spec(ctx: _Context, designation: str) -> RebarSpec | None:
-    return next((spec for spec in ctx.basis.bars if spec.designation == designation), None)
+    return spec_of(ctx.basis, designation)
 
 
 def _strut_angle(ctx: _Context, member: Member) -> float:
@@ -286,12 +291,17 @@ def _strut_angle(ctx: _Context, member: Member) -> float:
     return math.atan2(y1 - y0, x1 - x0)
 
 
-def _restraints(ctx: _Context, interior: list[Member]) -> tuple[dict[int, str | None], list[str]]:
-    """El caso de restricción lateral (ACI 23.5.3 (a), (b) o (c)) de cada biela interior: el declarado para la biela o,
-    si no, el del elemento; y los casos declarados que no existen."""
-    declared = [ctx.details.restraint, *ctx.details.restrained_struts.values()]
+def restraint_cases(restraint: str | None, restrained_struts: Mapping[int, str],
+                    bars: Sequence[int]) -> tuple[dict[int, str | None], list[str]]:
+    """El caso de restricción lateral declarado (ACI 23.5.3 (a), (b) o (c)) de cada biela: el de la biela o, si no, el del
+    elemento; y los casos declarados que no existen. Compartida con las verificaciones 3D (F7b)."""
+    declared = [restraint, *restrained_struts.values()]
     invalid = sorted({case for case in declared if case is not None and case not in RESTRAINT_CASES})
-    return {m.bar: ctx.details.restrained_struts.get(m.bar, ctx.details.restraint) for m in interior}, invalid
+    return {bar: restrained_struts.get(bar, restraint) for bar in bars}, invalid
+
+
+def _restraints(ctx: _Context, interior: list[Member]) -> tuple[dict[int, str | None], list[str]]:
+    return restraint_cases(ctx.details.restraint, ctx.details.restrained_struts, [m.bar for m in interior])
 
 
 def _distributed(ctx: _Context, roles: dict[int, tuple[str, bool]]) -> tuple[Check, dict[int, bool]]:  # noqa: C901, PLR0911, PLR0912
@@ -352,9 +362,15 @@ class _End:
     width: float  # ws con placa; en un nudo interior, el ancho de su cara (D-193)
 
 
+def strut_beta(code: StrutAndTie, lam: float, role: str, reinforced: bool) -> float | None:
+    """βs del perfil por el papel de la biela y su refuerzo distribuido (None si el papel no existe en el perfil).
+    Compartida con las verificaciones 3D (F7b)."""
+    category = code.strut_category(role, reinforced)
+    return code.strut_coefficient(category, lam) if category else None
+
+
 def _strut_beta(ctx: _Context, role: tuple[str, bool], reinforced: bool) -> float | None:
-    category = ctx.code.strut_category(role[0], reinforced)
-    return ctx.code.strut_coefficient(category, ctx.lam) if category else None
+    return strut_beta(ctx.code, ctx.lam, role[0], reinforced)
 
 
 def _strut_ends(ctx: _Context, member: Member, k: int, fce_strut: float, beta_s: float) -> list[_End]:
@@ -679,25 +695,49 @@ def _fits(ctx: _Context) -> list[Check]:
 # --- Tirantes ---
 
 
-def _ties(ctx: _Context) -> list[Check]:
-    materials = ctx.basis.materials
-    demands = tie_requirements(ctx.layout, lp_stresses(ctx.basis.profile, materials.fc, materials.fy)).ties
-    members = {m.bar: m for m in ctx.layout.members}
+@dataclass(frozen=True)
+class TieArea:
+    """El Check del área de un tirante y, si su refuerzo está declarado y en el catálogo, lo que su anclaje necesita."""
+
+    check: Check
+    member: Member
+    combination: int
+    bars: TieBars | None = None
+    spec: RebarSpec | None = None
+
+
+def tie_areas(basis: Basis, layout: LayoutResult, ties: Mapping[int, TieBars]) -> list[TieArea]:
+    """As colocado ≥ Ats,req de F5a (tie_requirements, φ y fy del perfil) en cada tirante; INCOMPLETE sin refuerzo
+    declarado o con una barra fuera del catálogo. Compartida con las verificaciones 3D (F7b)."""
+    clause = basis.profile.strut_and_tie.clauses()["tie_strength"]
+    materials = basis.materials
+    demands = tie_requirements(layout, lp_stresses(basis.profile, materials.fc, materials.fy)).ties
+    members = {m.bar: m for m in layout.members}
     out = []
     for demand in demands:
         member = members[demand.bar]
-        bars = ctx.details.ties.get(demand.bar)
+        bars = ties.get(demand.bar)
         label = f"barra {demand.bar}"
-        spec = _spec(ctx, bars.designation) if bars else None
+        spec = spec_of(basis, bars.designation) if bars else None
         if bars is None or spec is None:
             text = "Refuerzo del tirante no declarado" if bars is None else f"La barra {bars.designation} no está en el catálogo"
-            out.append(Check(TIE_AREA, Status.INCOMPLETE, (incomplete(text),), clause=ctx.clauses["tie_strength"], member=label))
+            out.append(TieArea(Check(TIE_AREA, Status.INCOMPLETE, (incomplete(text),), clause=clause, member=label), member,
+                               demand.combination))
             continue
         provided = bars.count * spec.area_mm2
-        out.append(Check(TIE_AREA, Status.PASS if provided >= demand.area else Status.FAIL, clause=ctx.clauses["tie_strength"],
-                         member=label, case=str(demand.combination), demand=demand.area, capacity=provided, unit="mm2"))
-        out += [_anchorage(ctx, member, node, bars, spec, demand.combination) for node in member.nodes
-                if _ends_at(ctx, member, node, demand.combination)]
+        check = Check(TIE_AREA, Status.PASS if provided >= demand.area else Status.FAIL, clause=clause, member=label,
+                      case=str(demand.combination), demand=demand.area, capacity=provided, unit="mm2")
+        out.append(TieArea(check, member, demand.combination, bars, spec))
+    return out
+
+
+def _ties(ctx: _Context) -> list[Check]:
+    out = []
+    for tie in tie_areas(ctx.basis, ctx.layout, ctx.details.ties):
+        out.append(tie.check)
+        if tie.bars is not None and tie.spec is not None:
+            out += [_anchorage(ctx, tie.member, node, tie.bars, tie.spec, tie.combination) for node in tie.member.nodes
+                    if _ends_at(ctx, tie.member, node, tie.combination)]
     return out
 
 
@@ -732,11 +772,18 @@ def _anchorage(ctx: _Context, member: Member, node: int, bars: TieBars, spec: Re
         angles = [nodal.acute_angle(away, _away(ctx, m, n)) for m, n in _entering(ctx, zone, k) if m.forces[k] < 0]
         available = min((nodal.anchorage_length(end, zone.plate.length, wt, a) for a in angles if a > 0),
                         default=nodal.anchorage_length(end, zone.plate.length, wt, math.pi / 2))
+    return anchorage_check(ctx.basis, bars, spec, available, label, clause, k)
+
+
+def anchorage_check(basis: Basis, bars: TieBars, spec: RebarSpec, available: float, label: str, clause: str,  # noqa: PLR0913, PLR0917
+                    k: int) -> Check:
+    """La longitud disponible frente a la de desarrollo del refuerzo del tirante (domain/development.py, con el perfil).
+    Compartida con las verificaciones 3D (F7b)."""
     shape, hook_angle = developed_end(bars.end)
     db = spec.diameter_mm
     anchorage = BarAnchorage(db, shape, hook_angle, cb=bars.cover + db / 2, clear_cover=bars.cover,
                              clear_spacing=bars.clear_spacing, side_cover=bars.cover, extension_cover=bars.cover)
-    required = required_length(ctx.basis.profile, ctx.basis.materials, anchorage, ctx.basis.seismic_level)
+    required = required_length(basis.profile, basis.materials, anchorage, basis.seismic_level)
     check = development_check(TIE_ANCHOR, required, available)
     return replace(check, member=label, case=str(k), clause=f"{clause}; {check.clause}" if check.clause else clause)
 

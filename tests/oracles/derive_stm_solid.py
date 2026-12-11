@@ -12,6 +12,8 @@ No importa el paquete. Casos:
 - Zona de movimiento de la GO 3D: el cubo |Δi| ≤ a·r cortado por el octaedro |Δx| + |Δy| + |Δz| ≤ b·r, con
   a = cos(π/8) y b = cos(π/8) + sin(π/8): sus vértices, las permutaciones de (±a, ±(b − a), 0)·r, están sobre la esfera
   (a² + (b − a)² = 1), así que el poliedro queda inscrito; en z = 0 es el octógono de la GO 2D (D-189).
+- Geometría de las verificaciones 3D (F7b, D-199), resuelta a mano en el prisma en L: la salida de un rayo, la holgura
+  medida perpendicular a un eje (δ/√(1 − (n·eje)²) hasta cada cara) y la distancia entre dos segmentos.
 
 Uso: python tests/oracles/derive_stm_solid.py
 """
@@ -83,9 +85,30 @@ def _zone() -> dict:
             "radii": [math.sqrt(sum(c * c for c in v)) for v in vertices]}
 
 
+def _geometry() -> dict:
+    """Valores resueltos a mano en el prisma de _prism (ver los comentarios)."""
+    third = [2 / 3, 1 / 3, 2 / 3]
+    fifth = [2 / math.sqrt(5), 1 / math.sqrt(5), 0.0]
+    rays = [([100.0, 100.0, 450.0], [1.0, 0.0, 0.0], 2900.0),  # hasta x = 3000 (y = 100 pasa bajo la abertura)
+            ([100.0, 100.0, 450.0], [0.0, 0.0, 1.0], 450.0),  # hasta z = 900
+            ([100.0, 100.0, 450.0], fifth, math.hypot(600.0, 300.0)),  # entra a la abertura por y = 400 en x = 700
+            ([100.0, 100.0, 450.0], third, 675.0),  # sube 2/3 por unidad: z = 900 a 675 (la abertura, a 900)
+            ([100.0, 100.0, 300.0], [0.0, 0.0, -1.0], 300.0)]  # baja hasta z = 0
+    clearances = [([1000.0, 500.0, 450.0], [0.6, 0.8, 0.0], 250.0),  # lado x = 800 de la abertura: 200/√(1 − 0.6²)
+                  ([1000.0, 300.0, 200.0], [1.0, 0.0, 0.0], 200.0),  # cara z = 0: 200/1
+                  ([100.0, 100.0, 450.0], [0.0, 0.0, 1.0], 100.0)]  # lados x = 0 e y = 0, perpendiculares al eje
+    segments = [([0.0, 0.0, 0.0], [1000.0, 0.0, 0.0], [500.0, -500.0, 300.0], [500.0, 500.0, 300.0], 300.0),  # alabeados
+                ([0.0, 0.0, 0.0], [1000.0, 0.0, 0.0], [200.0, 400.0, 0.0], [800.0, 400.0, 0.0], 400.0),  # paralelos
+                ([0.0, 0.0, 0.0], [100.0, 0.0, 0.0], [300.0, 0.0, 400.0], [300.0, 500.0, 400.0], math.hypot(200.0, 400.0)),
+                # las rectas se acercan en x = 300 (fuera del primero) e y = 0 (antes del segundo): extremo con extremo
+                ([0.0, 0.0, 0.0], [100.0, 0.0, 0.0], [300.0, 100.0, 0.0], [300.0, 500.0, 0.0], math.hypot(200.0, 100.0))]
+    return {"rays": rays, "clearances": clearances, "segments": segments}
+
+
 def main() -> None:
     out: dict[str, Any] = {"description": "Layout 3D (D-198): cabezal de 4 pilotes analítico y por enumeración, prisma y zona poliédrica.",
-           "tolerance_rel": 1e-6, "pyramid": _pyramid(), "prism": _prism(), "zone": _zone()}
+           "tolerance_rel": 1e-6, "pyramid": _pyramid(), "prism": _prism(), "zone": _zone(),
+                           "geometry": _geometry()}
     OUT.write_text(json.dumps(out, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"escrito {OUT}: V = {out['pyramid']['volume']:.6e}, enumeración = {out['pyramid']['enumerated']:.6e}")
 

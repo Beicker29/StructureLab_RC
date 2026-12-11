@@ -785,6 +785,68 @@ pypdfium2 en el scratchpad. Las páginas son índices del PDF.
   - E4: 1020 frente a 1530 psi;
   - E5: imprime βs = 0.75 pero calcula con 0.6.
 
+## Fuentes de F7b: MNL-17 E5 y ACI 318-25 sobre cabezales (D-199)
+
+**MNL-17(21), cap. 14, Ejemplo 5 (PDF 247–259; ACI 318-19, in.-lb), cabezal de cinco pilotes** (también Klein, SP-208,
+ej. 9):
+
+- **Geometría:**
+  - cabezal de 120 × 120 in; columna de 24 × 24 in;
+  - 5 pilotes de 14 × 14 in, empotrados 6 in: las esquinas a 18 in de los bordes (±42 in del centro) y uno al centro;
+  - f′c = 4000 psi y fy = 60 000 psi; se desprecia el peso propio.
+- **Caso I:**
+  - Pu = 1.2·550 + 1.6·275 = 1100 kip, con 220 kip por pilote;
+  - la carga va en cinco áreas iguales de la columna (115.2 in²): cuatro a ±7 in y una al centro;
+  - profundidad de la cercha 29.5 in (44 − 6 − 3.5 − 5) y α = arctan(29.5/(√2·42 − √2·7)) = 30.8°;
+  - **fuerzas:** S1 = 220/sin30.8° = 430 kip, T1 = S2 = 430·cos30.8°·cos45° = 261 kip y S3 = 220 kip;
+  - **resistencias (Step 6):**
+    - βc = 1 «conservadoramente»;
+    - S2 de borde, φfce = 2550 psi;
+    - las demás con βs = 0.6, citando 13.4.6.4 de ACI 318-19, φfce = 1530 psi;
+    - nudos: CCC 2550 psi, CCT 2040 psi y CTT 1530 psi.
+  - **N1 (Step 7), que E5 llama CCT:**
+    - aplastamiento: 2040 × 196 = 399 840 lb ≥ 220 kip;
+    - wt = 2 × 7.5 in, ws = 14·sin30.8° + 15·cos30.8° = 20.1 in y φFns = 1530 × 14 × 20.1 = 430 500 lb ≥ 430 kip;
+    - Ats = 261 000/(0.75 × 60 000) = 5.8 in², con 6 #9 en dos capas.
+  - **N2, el nudo superior CCC:**
+    - S3: Acs = 220 000/1530 = 144 in²;
+    - cada diagonal: A2 = (576 − 144)/4 = 108 in², cuadrada con ws = √(430 000/1530) = 16.8 in;
+    - ws2 = 108/16.8 = 6.4 in y ws1 = 15.7 in (de ws = ws2·sinα + ws1·cosα);
+    - S2: φFns = 2550 × 16 × 15.7 = 640 560 lb (escribe 16 por 16.8);
+    - H = 29.5 + 6 + 15/2 + 15.7/2 = 50.8 in, y se usan 52 in.
+- **Caso II:**
+  - Pu = 940 kip y Mu = 1.2·200 + 1.6·200 = 560 ft·kip;
+  - reacciones de 228, 188 y 148 kip; en la columna, 428, 428, −52 (tracción), −52 y 188 kip;
+  - fuerzas: S1 = −445, S2 = −336, S3 = −58, S4 = −35, S5 = −446, S6 = −188, T1 = 271, T2 = 52 y T3 = 200 kip (Step 11);
+  - **N1:** wt = 2 × 8 in, ws = 20.9 in y φFns = 1530 × 14 × 20.9 = 447 678 lb ≥ 445 kip; Ats = 271 000/45 000 = 6.0 in²;
+  - **nudo superior (Step 13):** la suma de las áreas, 120 + 122 + 2·(89 + 58 + 20) = 576 in², es igual a la columna;
+    H = 29.5 + 6 + 16/2 + 16.7/2 = 51.85 in.
+- **Notas del Step 14:**
+  1. refuerzo adicional en el perímetro a la altura de los pilotes;
+  2. «geometric dissimilarities between struts and nodes can be neglected, but checks should be made to assure the
+     centroid is properly located and node area is sufficient».
+- **Diferencias con ACI 318-25 (manda la norma, D-199):**
+  - βs = 0.6 ya no existe: R13.4.6.6 remite a las filas (d) o (f);
+  - N1 ancla dos tirantes (en x y en y), así que es CTT (Tabla 23.9.2(c)).
+- **Sectional (Step 3, para F7c):** h = 50 in, d = 39.5 in; cortante en dos direcciones con λs = 0.636 y vc = 161 psi;
+  Mu = 1140 ft·kip, 10 #9 en cada dirección.
+
+**ACI CODE-318-25, texto extraído del PDF:**
+
+- **13.2.6.5:** «Foundation design in accordance with the strut-and-tie method, Chapter 23, shall be permitted».
+- **R13.2.6.5:** los cabezales se pueden diseñar con un STM 3D que cumpla el capítulo 23 (Adebar et al. 1990) «provided
+  the shear force limits of 23.4.4 are also satisfied».
+- **13.4.6.5:** «Except for pile caps designed in accordance with 13.2.6.5», el cabezal cumple (a) ϕVn ≥ Vu (22.5, una
+  dirección) y (b) ϕvn ≥ vu (22.6, dos direcciones), con Vu según 13.4.6.7.
+- **13.4.6.6:** con el STM, fce de las bielas según 23.4.3. **R13.4.6.6:** «It is typically necessary to take the effective
+  concrete compressive strength from expression (d) or (f) in Table 23.4.3(a) because it is generally not practical to
+  provide confining reinforcement satisfying 23.5 in a pile cap».
+- **23.4.4:** si βs = 0.75 sale de la fila (e), Vu ≤ ϕ·0.42·tanθ·λ·λs·√f′c·bw·d (23.4.4), con λs de 23.4.4.1.
+- **23.5.3:** las bielas están restringidas si (a) la región es continua perpendicular al plano del modelo, (b) «the
+  concrete restraining the strut extends beyond each side face of the strut a distance not less than half the width of
+  the strut», o (c) la biela está en un nudo restringido según 15.5.2.5.
+- **NSR-10:** el PDF del Título C está escaneado, sin capa de texto; C.15 se lee renderizando las páginas en F7c.
+
 ## Datos que no se pudieron extraer con seguridad
 
 Resumen de los **[VERIFICAR]** del documento:

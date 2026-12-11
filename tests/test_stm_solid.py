@@ -53,6 +53,21 @@ def test_prism_matches_the_oracle() -> None:
         assert domain.contains_segment(tuple(a), tuple(b), 1e-6) is inside, (a, b)
 
 
+def test_the_3d_geometry_of_the_checks_matches_the_oracle() -> None:
+    """F7b (D-199): la salida de un rayo por el prisma, la holgura perpendicular a un eje y la distancia entre
+    segmentos."""
+    case, geometry = ORACLE["prism"], ORACLE["geometry"]
+    domain = solid.prism([tuple(p) for p in case["outline"]], tuple(tuple(tuple(p) for p in o) for o in case["openings"]),
+                         case["z0"], case["z1"])
+    for point, direction, distance in geometry["rays"]:
+        assert domain.ray_exit(point, direction) == pytest.approx(distance, rel=1e-9), (point, direction)
+    for point, axis, clearance in geometry["clearances"]:
+        assert domain.clearance(point, axis) == pytest.approx(clearance, rel=1e-9), (point, axis)
+    for p, q, r, t, distance in geometry["segments"]:
+        assert solid.segment_distance(p, q, r, t) == pytest.approx(distance, rel=1e-9)
+        assert solid.segment_distance(r, t, p, q) == pytest.approx(distance, rel=1e-9)
+
+
 def test_the_effective_prism_retreats_the_plan_and_both_faces() -> None:
     outline = ((0.0, 0.0), (2000.0, 0.0), (2000.0, 2000.0), (0.0, 2000.0))
     domain = solid.effective_prism(outline, (), 0.0, 900.0, 75.0)

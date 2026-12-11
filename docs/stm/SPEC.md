@@ -47,11 +47,14 @@ NSR-10, Apéndice C-A, leídas de los PDF de `references/` en la fase F5.
 - F7, 3D y cabezales de pilotes, partida en tres (decisión del usuario, 2026-12-11):
   - [x] F7a: layout 3D: dominio prismático (planta con aberturas, extruida), malla y ground structure 3D, cargas y
     apoyos en área, LP, simplificación y GO en 3D; el MILP sin cruces queda solo para 2D (D-198, 2026-12-11).
-  - [ ] F7b: verificaciones 3D: bielas y nudos con áreas reales, placas como áreas, βc con A2 en 3D, tirantes y anclaje.
+  - [x] F7b: verificaciones 3D: bielas cuadradas y nudos con áreas (hipótesis del módulo), placas en las caras, βc con A2
+    en 3D, tirantes y anclaje, restricción automática de 23.5.3(b) y cabida 3D; MNL-17 E5 como oráculo (D-199,
+    2026-12-11).
   - [ ] F7c: cabezales: el STM como alternativa elegible en `pile_caps`, con la entrada generada desde el cabezal.
-  - Verificación automática de ACI 23.5.3(b) en 3D: el concreto a cada lado de la biela ≥ la mitad de su ancho; con eso
-    las bielas de los cabezales quedan restringidas sin malla (Tabla 23.5.1, fila (c)) sin declararlo (D-192). En F5b-1
-    la restricción se declara (`StmDetails.restraint` o `restrained_struts`).
+    **Prioridad: 23.4.4 en 3D** (R13.2.6.5): sin ella, en ACI toda biela de cabezal sin malla va con βs = 0.4 (fila (f));
+    si la cumple, aplica la fila (e) con 0.75 (decisión del usuario, D-199).
+  - Hecho en F7b (D-199): la verificación automática de ACI 23.5.3(b) en 3D (el concreto a cada lado de la biela ≥ la
+    mitad de su ancho, perpendicular al eje en su tramo libre). En 2D la restricción se sigue declarando.
 - [ ] F8: optimización de costo (dimensiones), con prioridad en cabezales.
 
 Prioridad en el ROADMAP (decisión del usuario): F1–F3 (2D) ahora; F7 alineada con el módulo de cabezales.
@@ -334,15 +337,22 @@ Partida en tres subfases (decisión del usuario, 2026-12-11), cada una con su pl
   - el MILP sin cruces (F4c) es solo 2D y en 3D da error.
   - **Aceptación:** el cabezal de 4 pilotes analítico (h ≤ 2a) a 10⁻⁶ sobre su ground structure mínima y por
     enumeración, V_malla ≤ V_pirámide en la malla densa, y la GO 2D sin cambio (HG15 y huellas).
-- **F7b, verificaciones 3D:**
-  - bielas y nudos con áreas reales (sin espesor `t`), placas de columna y pilotes como áreas;
-  - βc con A2 en 3D, tirantes y anclaje, y la verificación automática de 23.5.3(b).
-  - **Aceptación:** MNL-17 E5 (cabezal de cinco pilotes) transcrito y casos derivados.
+- **F7b, verificaciones 3D (D-199):**
+  - bielas cuadradas y nudos sin placa como cubos (hipótesis del módulo: la norma no fija la forma, 23.2.2);
+  - placas de columna y pilotes como áreas, con Acs = Ai·sinθ + A_tr·cosθ (R23.2.6b);
+  - βc con A2 en 3D, tirantes y anclaje, y la verificación automática de 23.5.3(b);
+  - en 3D una biela solo es de borde por declaración;
+  - donde la norma calla, la opción conservadora con la fuente citada, y si E5 contradice ACI 318-25 manda la norma.
+  - **Aceptación:** MNL-17 E5 (cabezal de cinco pilotes) transcrito, con sus diferencias justificadas, y casos derivados;
+    una prueba de que el módulo no tiene literales de norma.
 - **F7c, cabezales:**
   - El STM como alternativa elegible en `domain/pile_cap/`: el usuario elige por cabezal entre secciones (CRSI, D-138) y
     STM.
   - La entrada se genera desde el cabezal: pilotes, columnas, reacciones por caso, contorno y alturas.
-  - Qué verificaciones seccionales reemplaza el STM se decide en su plan, tras leer ACI 13.4.6 y NSR C.15.
+  - Qué verificaciones seccionales reemplaza el STM se decide en su plan. En ACI 318-25, 13.4.6.5 exime del cortante en
+    una y dos direcciones al cabezal diseñado con el STM, y R13.2.6.5 pide además 23.4.4 (D-199). Falta leer NSR C.15
+    (PDF escaneado).
+  - Prioridad: 23.4.4 en 3D (ver el checklist).
   - Memoria, figuras (planta y corte), despiece, ejemplos y huellas.
   - Se vuelven a medir `joint_fraction` y la separación de la malla por omisión.
   - **Aceptación:** por definir en su plan.

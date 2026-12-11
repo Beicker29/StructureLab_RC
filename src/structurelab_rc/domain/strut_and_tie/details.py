@@ -89,3 +89,32 @@ class StmDetails:
     boundary_angle: float = 10.0
     node_groups: tuple[tuple[int, ...], ...] = ()
     chains: tuple[TieChain, ...] = ()
+
+
+@dataclass(frozen=True)
+class AreaPlate:
+    """Placa 3D de la fase F7b (D-199): un área de apoyo o de carga sobre la cara inferior o superior del prisma (la más
+    cercana a sus nudos), con los nudos del layout que toma, su forma ("rectangle", lados size[0] en x y size[1] en y, o
+    "circle", diámetro size[0]) en mm."""
+
+    nodes: tuple[int, ...]
+    size: tuple[float, float]
+    shape: Literal["rectangle", "circle"] = "rectangle"
+
+
+@dataclass(frozen=True)
+class SolidDetails:
+    """Lo que la verificación 3D necesita además del layout (F7b, D-199): recubrimiento (mm); placas 3D; refuerzo de los
+    tirantes; la restricción lateral declarada de las bielas (ACI 23.5.3, como en StmDetails; sin declaración se evalúa
+    23.5.3(b) automáticamente); los papeles declarados de las bielas (barra → "boundary", "interior" o "tension"; en 3D
+    una biela solo es de borde por declaración, decisión del usuario); las cadenas de tirantes (D-196); y confinement:
+    False toma βc = 1 en todas las placas (la hipótesis conservadora de MNL-17 E5)."""
+
+    cover: float
+    plates: tuple[AreaPlate, ...] = ()
+    ties: Mapping[int, TieBars] = field(default_factory=dict)
+    restraint: str | None = None
+    restrained_struts: Mapping[int, str] = field(default_factory=dict)
+    roles: Mapping[int, str] = field(default_factory=dict)
+    chains: tuple[TieChain, ...] = ()
+    confinement: bool = True

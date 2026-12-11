@@ -6050,6 +6050,119 @@
   - la proyección de los puntos de carga y apoyo al dominio efectivo queda para F7c, donde se arma la entrada;
   - X24-3 no se comparó: su geometría y sus cargas tienen datos marcados [VERIFICAR] en NOTES.
 
+### D-199: STM, fase F7b: verificaciones 3D (bielas, nudos con placa, tirantes, restricción y cabida)
+
+- **Fecha:** 2026-12-11
+- **Alcance:** las verificaciones del STM en 3D, neutras respecto del elemento. El cabezal llega en F7c.
+  - `domain/strut_and_tie/solid_checks.py` (nuevo): `solid_checks(basis, layout, domain, loads, details)`, para un layout
+    en un prisma (D-198);
+  - `domain/strut_and_tie/details.py`: `AreaPlate` (rectangular o circular, en la cara inferior o superior) y
+    `SolidDetails`;
+  - `domain/strut_and_tie/checks.py`: comparte con 3D `spec_of`, `restraint_cases`, `strut_beta`, `tie_areas` y
+    `anchorage_check`. En 2D no cambia nada (huellas iguales);
+  - `mechanics/stm/solid.py`: `PrismDomain.ray_exit`, `PrismDomain.clearance` y `segment_distance`;
+  - `mechanics/stm/nodal.py`: `acute_angle` acepta 3D (en 2D, la misma fórmula).
+- **Lectura de la norma (ACI 318-25, texto extraído del PDF):**
+  - 13.2.6.5 permite diseñar fundaciones con el STM;
+  - R13.2.6.5: el cabezal con STM 3D debe cumplir además los límites de cortante de 23.4.4;
+  - 13.4.6.5: un cabezal diseñado con el STM queda exento del cortante en una y dos direcciones;
+  - 13.4.6.6 y R13.4.6.6: fce según 23.4.3; en los cabezales suele tomarse de las filas (d) o (f) de la Tabla 23.4.3(a),
+    porque la malla de 23.5 no es práctica;
+  - 23.5.3(b): la biela está restringida si el concreto se extiende a cada lado al menos la mitad de su ancho.
+  - Lo propio del cabezal va a F7c.
+  - El PDF de NSR-10 está escaneado, sin texto: C.15 se lee en F7c.
+- **Decisiones del usuario (2026-12-11):** el plan, con las decisiones 1 a 9 y estos ajustes.
+  1. En 3D una biela **no** se clasifica de borde automáticamente, porque es la única hipótesis no conservadora: solo
+     por declaración (`roles`). En la prueba de E5, S2 se declara de borde.
+  2. La biela cuadrada y la cabida con cuadrados y cubos equivalentes se presentan como **hipótesis del módulo**, no
+     como requisito normativo. La norma no fija la forma; 23.2.2 solo exige una geometría coherente. Así lo dice la
+     nota de cada Check.
+  3. Las fórmulas del comentario y de la literatura citan su fuente en la cláusula:
+     - ws o Acs: R23.2.6b / C-RA.1;
+     - wt: R23.8.1 / C-RA.4.2;
+     - ℓanc: R23.8.4 / C-RA.4.3;
+     - el reparto de la placa: Wight 9.ª ed., Ej. 17-1.
+  4. **Regla para F7:** donde la norma calla, la opción conservadora, con la fuente citada. Si E5 contradice ACI 318-25,
+     manda la norma.
+  5. `solid_checks.py` no repite nada normativo: φ, 0.85, βs, βn, βc, el ángulo mínimo y los límites de fy vienen de
+     `codes/<perfil>/`. Una prueba revisa con el AST que el módulo no tenga literales de norma.
+  6. Prioridad de F7c: 23.4.4 en 3D (R13.2.6.5). Sin ella, en ACI toda biela de cabezal sin malla va con βs = 0.4 (fila
+     (f)); si la cumple, aplica la fila (e) con 0.75.
+- **Decisiones de F7b (las del plan):**
+  1. **Biela cuadrada** (hipótesis): el área requerida es F/(φ·fce), sin espesor.
+  2. **Placa 3D:**
+     - aplastamiento R ≤ φ·fce,n·A (23.9.1);
+     - cada cara de la zona frente a φ·fce,n;
+     - la placa se reparte entre las bielas en proporción a la componente normal de su fuerza (D-192, decisión 6);
+     - **Acs = Ai·sinθ + A_tr·cosθ**, la fórmula de R23.2.6b con el ancho fuera del plano igual al lado de la parte Ai:
+       - A_tr es wt·√Ai con el tirante anclado;
+       - sin tirante, A_tr es la cara trasera requerida, F·cosθ/(φ·fce,n);
+       - con un solo extremo en la placa, reproduce el nudo N1 de E5.
+     - La cara de un tirante es wt por el lado menor de la placa.
+  3. **βc (solo ACI):**
+     - A1 es el área de la placa y A2 la base del tronco 1:2 dentro del prisma, con el mismo retiro en todos los lados
+       (`frustum_base`, la regla de D-192);
+     - en una placa circular, βc = 1 (conservador);
+     - con `confinement=False`, βc = 1 en todas (la hipótesis de E5);
+     - en NSR, 1.
+  4. **Biela de borde:** solo declarada (ajuste 1).
+  5. **23.5.3(b) automático (ACI):**
+     - el tramo libre de la biela va entre donde su eje sale del cubo de cada extremo;
+     - en él, la holgura hasta el contorno, medida perpendicular al eje, debe ser ≥ w. Hasta un plano a la distancia δ
+       con normal n, la holgura es δ/√(1 − (n·eje)²);
+     - se muestrea en 11 puntos;
+     - una biela restringida (declarada o automática) no exige malla (Tabla 23.5.1, fila (c)), pero sin malla su βs es el
+       reducido;
+     - la malla 3D no está implementada: una biela interior no restringida da `BLOCKED` en «Refuerzo distribuido»;
+     - en NSR no se exige malla y los puntales van con 0.60λ.
+  6. **Nudo sin placa:** cada cara con Fi/(φ·fce,i), D-193 sin el espesor. Un tirante que sigue recto por el nudo cuenta
+     con la diferencia.
+  7. **Cabida** (hipótesis):
+     - la biela, con la mitad de su ancho, dentro del prisma en su tramo libre;
+     - dos bielas que no comparten nudo, a una distancia ≥ (w1 + w2)/2 entre sus tramos libres;
+     - el cubo de cada nudo sin placa dentro del prisma y sin superponerse con otro;
+     - el eje de cada tirante dentro del prisma.
+  8. **Tirantes:** el área (F5a) y el anclaje.
+     - En una placa: ℓanc = e + ℓb/2 + (wt/2)/tanθ, con e hasta la salida del eje por el prisma menos el recubrimiento y
+       ℓb el largo de la placa en la dirección del tirante.
+     - En un nudo sin placa: e más el tramo dentro de su cubo.
+     - La selección y el acomodo de las barras en la franja quedan para F7c.
+  9. **Código:** un módulo nuevo que reutiliza `checks.py`, `classification.py`, `codes/` y `nodal`. `checks.py` no cambia
+     de comportamiento.
+- **Oráculo:**
+  - **MNL-17(21), cap. 14, E5** (cabezal de 5 pilotes, ACI 318-19, in.-lb), transcrito en NOTES y convertido a SI con 1 %
+    de tolerancia. Se le da a las verificaciones la cercha del libro: S1, S2, S3 y T1, con las placas de E5.
+    - Sus números se comparan con el perfil **NSR-10**, porque E5 usa βs = 0.6 (ACI 318-19, igual a C-A.3.2.2(b)).
+    - Con ACI 318-25, la diagonal va con βs = 0.4 (fila (f)).
+  - `tests/oracles/mechanics/stm_solid.json` agrega la geometría resuelta a mano (salida de rayos, holgura
+    perpendicular y distancia entre segmentos). Los valores de D-198 no cambian.
+- **Diferencias con E5 (manda la norma, ajuste 4):**
+  1. **N1 es CTT, no CCT.**
+     - Ancla dos tirantes T1 (en x y en y), así que βn = 0.6 (Tabla 23.9.2(c) / C-A.5.2.3).
+     - El aplastamiento da φFnn = 299.9 kip ≥ 220 kip; E5 da 399.8 kip porque mira el nudo en el plano de un solo tirante.
+     - La prueba sigue a la norma. Ese cambio se hizo después de la primera corrida y está documentado en el docstring.
+  2. **S1 en N1 queda en el 100.05 %.** Con α exacto (30.795°): S1 = 429.7 kip y φFns = 429.5 kip. E5 da «OK» porque
+     redondea ws a 20.1 in. La prueba compara los valores (1 %), no el estado.
+  3. **Extremo superior de S1:**
+     - E5 elige la cara trasera del nudo superior tan alta como haga falta (ws1 = 15.7 in) y luego verifica la altura
+       total;
+     - D-192 usa la cara trasera mínima (la que pide la componente horizontal), que es conservadora: S1 da 1.56 allí.
+  4. **Cabida bajo la columna:** las cinco placas de E5 bajo la columna dejan S3 a 7 in de las S2, y se superponen. E5
+     desprecia esa incoherencia (Step 14, nota 2); 23.2.6 no la permite.
+- **Pruebas** (`tests/test_stm_solid_checks.py`, 13; fallaban antes de implementar):
+  - E5: fuerzas, nudo N1 y biela S1, S3 y tirantes, y el nudo N1 del caso II (228 kip, wt = 16 in);
+  - E5 con ACI (βs = 0.4) y S2 sin declarar (interior);
+  - las notas de hipótesis y las fuentes citadas;
+  - βc = 5/3 con un pilote a 100 mm del borde;
+  - 23.5.3(b) automático, declarado y en NSR;
+  - cabida: una biela que sale del prisma y dos que se superponen;
+  - el reparto de la placa entre dos bielas;
+  - sin literales de norma.
+- **Geometría** (`tests/test_stm_solid.py`): una prueba con el oráculo. Se escribió después del código, así que se
+  verificó con 3 mutaciones: la holgura sin el factor, el rayo hacia abajo y la distancia sin recorte. Las tres quedaron
+  detectadas; las dos últimas solo después de agregar al oráculo un rayo hacia abajo y un caso de la rama de recorte.
+- **Regresión 2D:** las pruebas de STM y las cuatro huellas STM no cambian.
+
 ## Consultas abiertas
 
 ### C-017: presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163)

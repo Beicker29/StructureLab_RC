@@ -28,8 +28,17 @@ def anchorage_length(end: float, plate: float, tie: float, angle: float) -> floa
     return end + plate / 2 + tie / 2 / math.tan(angle)
 
 
-def acute_angle(first: Point, second: Point) -> float:
-    """Ángulo agudo (rad) entre dos rectas de direcciones dadas (vectores no nulos)."""
+def acute_angle(first: Sequence[float], second: Sequence[float]) -> float:
+    """Ángulo agudo (rad) entre dos rectas de direcciones dadas (vectores no nulos, en 2D o, desde F7b, en 3D: la norma
+    del producto cruz)."""
+    if len(first) > 2:  # noqa: PLR2004
+        x = first[1] * second[2] - first[2] * second[1]
+        y = first[2] * second[0] - first[0] * second[2]
+        z = first[0] * second[1] - first[1] * second[0]
+        cross = math.sqrt(x * x + y * y + z * z)
+        dot = sum(a * b for a, b in zip(first, second, strict=True))
+        angle = math.atan2(cross, dot)
+        return min(angle, math.pi - angle)
     cross = first[0] * second[1] - first[1] * second[0]
     dot = first[0] * second[0] + first[1] * second[1]
     angle = math.atan2(abs(cross), dot)
