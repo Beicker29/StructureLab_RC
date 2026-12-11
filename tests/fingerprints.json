@@ -26,7 +26,7 @@
   },
   "examples/aci_318_25/cabezales/una_columna/pruebas/cabezal_tres_pilotes.json": {
     "resultado.json": "8de8b38af45600ac674617d821366abc24601f37943a968c4cf1c8df3b750f6d",
-    "memoria.txt": "c6bb9ac4e943650fb3f9b0ffa546bfc9ffabe907dbadfe6f28b92c90ff8cb034",
+    "memoria.txt": "e4f994ccd419ab9809b32a6501d0288a2ba5be153a161b863760b05a2af50bb8",
     "cabezal_tres_pilotes_drawing.json": "80d4b9b27e1bf53ab6c590ada27d1b9004a10f767678c0eff54e7723f3959304"
   },
   "examples/aci_318_25/cabezales/una_columna/pruebas/diseno_cabezal_columna.json": {
