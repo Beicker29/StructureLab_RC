@@ -53,7 +53,14 @@ NSR-10, Apéndice C-A, leídas de los PDF de `references/` en la fase F5.
   - [x] F7c: cabezales: el STM como alternativa elegible en `pile_caps` (`method = "stm"`), con la entrada generada desde
     el cabezal; ACI 23.4.4 por dirección, NSR-10 C.15.5.3, franjas de tirante en la malla, memoria y figuras (D-200,
     2026-12-11). Pendientes: franjas concentradas declarables sobre los pilotes y el STM en el diseño (F8); la malla 3D
-    de refuerzo distribuido; varias combinaciones que se invierten (riesgo 12) dan tirantes diagonales sin refuerzo.
+    de refuerzo distribuido; varias combinaciones que se invierten (riesgo 12) dan modelos difusos. Cierre: tirantes solo
+    en x, y (la malla) o z (pasadores o anclaje), +ΔR en las cargas y la medición de 5, 6 y 9 pilotes (D-200).
+  - [ ] F7d (decisión del usuario, 2026-12-11; antes de F8): en los cabezales, las secciones sirven para diseño y
+    verificación y el STM solo para diseño. Con `method = "stm"` el usuario no declara la malla: el STM genera el modelo,
+    propone el refuerzo (franjas concentradas sobre las líneas de pilotes con barras elegidas por la fuerza del tirante,
+    reutilizando select_ties de F6a y D-197, y el mínimo de fundaciones en el resto, con anulación opcional), verifica ese
+    armado y genera despiece, cartilla y DL-NET. Se elimina la verificación STM de una malla declarada; la entrada y el
+    despiece del cabezal admiten franjas.
     **Prioridad: 23.4.4 en 3D** (R13.2.6.5): sin ella, en ACI toda biela de cabezal sin malla va con βs = 0.4 (fila (f));
     si la cumple, aplica la fila (e) con 0.75 (decisión del usuario, D-199).
   - Hecho en F7b (D-199): la verificación automática de ACI 23.5.3(b) en 3D (el concreto a cada lado de la biela ≥ la

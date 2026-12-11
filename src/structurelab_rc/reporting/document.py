@@ -172,7 +172,8 @@ _CAP_CONVENTIONS = (
     "mismo criterio dentro de su ancho; el punzonamiento, por columna y en el perímetro común de las que se traslapan.",
 )
 _CAP_LIMITATIONS = (
-    "Puntal-tensor y requisitos sísmicos de los pilotes: falta implementación.",
+    "Requisitos sísmicos de los pilotes: falta implementación. Bielas y tirantes 3D: method = \"stm\" (D-200); el armado "
+    "que propone el STM (franjas sobre las líneas de pilotes) llega en F7d.",
     "Grupos de pilotes que punzonan en conjunto: se enumeran todos (el alcance es de hasta 16 pilotes por cabezal, D-152).",
 )
 _CAP_STM_LIMITATIONS = (

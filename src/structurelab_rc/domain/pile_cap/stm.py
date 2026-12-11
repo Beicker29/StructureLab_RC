@@ -15,18 +15,18 @@ Decisiones del usuario (consulta y plan de F7c):
   con la fila (f) (0.4).
 - Tirantes con la malla declarada (o diseñada) del cabezal: las barras de la dirección del tirante cuyo eje cae dentro
   del ancho del pilote, centrado en la línea del tirante (franja angosta: MNL-17 E5, Step 7; ACI 23.8.1 / NSR C-A.4.2).
-  Un tirante que no es paralelo a x o a y (desvío > chain_angle) o sin malla en su cara no tiene refuerzo: FAIL.
+  Ajuste del usuario al cerrar F7c: en el LP solo las barras alineadas con x o con y (a menos de chain_angle) pueden
+  llevar acero (a_t = 0 en las demás, que trabajan solo como bielas). Un tirante sin malla en su cara: FAIL.
 
 Hipótesis del módulo (la norma no las fija):
 
 - Brazo 2d − h: los nudos inferiores en el centroide de la malla inferior (h − d sobre la cara inferior) y los superiores
   a la misma distancia de la cara superior; con MNL-17 E5 (h = 50 in, d = 39.5 in) da 29 in frente a los 29.5 in del
   libro (conservador).
-- Cargas: las reacciones de los pilotes del cabezal rígido (cap_analysis, guía CRSI, como E5) hacia arriba en el área de
-  cada pilote, sin la mala ubicación (ΔR no cierra el equilibrio), y cada columna en su área con fuerzas lineales (P/n ±
-  M·x/Σx², los momentos llevados al nivel de los nudos) y el cortante repartido; el peso del cabezal, del relleno y de
-  las sobrecargas, por igual en los nudos superiores. Tres apoyos mínimos de estabilidad cierran el equilibrio; su
-  reacción se reporta.
+- Cargas: cada pilote en su nudo central con su reacción del cabezal rígido (cap_analysis, guía CRSI, como E5) con la
+  mala ubicación del lado de la compresión (+ΔR, como el Vu de 23.4.4; ajuste del usuario) y cada columna en cinco nudos
+  que cierran el equilibrio (ver _loads). Tres apoyos mínimos de estabilidad quitan los modos rígidos; su reacción se
+  reporta.
 - El prisma de la verificación arranca en la cabeza de los pilotes (como E5): el concreto bajo ella rodea al pilote.
 """
 
@@ -67,10 +67,14 @@ _BAND_SLACK = 1e-6  # mm
 _INITIAL = math.sqrt(3.0)  # member adding desde las diagonales del cubo de la malla (D-198)
 _RESIDUAL = 1e-3  # fracción de la carga que pueden tomar los apoyos de estabilidad sin aviso
 _AXES = ("x", "y")
+# Las direcciones posibles de los tirantes: x e y (la malla del cabezal) y z (los pasadores de la columna o el anclaje del
+# pilote: sin ellos, la tracción de una columna con gran excentricidad no tiene camino; D-200).
+_MESH_AXES = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
 _HYPOTHESIS = ("Hipotesis del modulo: brazo 2d − h = {lever:.0f} mm (nudos inferiores en el centroide de la malla inferior, a "
                "h − d = {bottom:.0f} mm de la cara inferior, y superiores a la misma distancia de la cara superior), "
                "conservador frente a MNL-17 E5 (29 in con este criterio, 29.5 in en el libro); reacciones del cabezal "
-               "rigido (guia CRSI, como E5) sin la mala ubicacion; franja del tirante = ancho del pilote (E5, Step 7)")
+               "rigido (guia CRSI, como E5) con la mala ubicacion (+ΔR); tirantes solo en x y en y (la malla); franja del "
+               "tirante = ancho del pilote (E5, Step 7)")
 
 
 @dataclass(frozen=True)
@@ -279,30 +283,20 @@ def _layout(basis: Basis, cap: PileCap, factored: Sequence[FactoredCap], levels:
     column_nodes = [[centre, *quarter[4 * i:4 * i + 4]] for i, centre in enumerate(centres)]
     loads = tuple(_loads(cap, item, (pile_nodes, column_nodes), gs) for item in factored)
     restraints = _stability(gs, list(gs.extra_nodes[:len(piles) + len(columns)]), tol)
+    # Solo las barras alineadas con x, y (la malla) o z (pasadores o anclaje) llevan acero, a menos de chain_angle (D-200,
+    # ajuste del usuario; ACI 23.8.1 / NSR C-A.4.2). Las demás trabajan solo como bielas.
     layout_options = LayoutOptions(stresses.sigma_t, stresses.sigma_c, initial_length=_INITIAL * spacing,
-                                   joint_fraction=options.joint_fraction)
-    warnings: list[str] = []
+                                   joint_fraction=options.joint_fraction, tie_axes=_MESH_AXES,
+                                   tie_angle=math.radians(options.chain_angle))
     try:
-        if options.geometry:
-            start = START_JOINT if options.joint_fraction > 0 else START_LP
-            geometry = optimize_geometry(gs, restraints, loads, layout_options,
-                                         GeometryOptions(spacing=spacing, start=start, time_limit=options.time_limit), domain)
-            layout, loads, origin = geometry.layout, geometry.loads, geometry.origin
-            ground, restraints = geometry.ground, geometry.restraints
-            warnings += list(geometry.warnings)
-            final_options = replace(layout_options, joint_fraction=0.0, initial_length=None)
-        else:
-            layout = optimize_layout(gs, restraints, loads, layout_options)
-            origin, ground, final_options = tuple(range(len(gs.nodes))), gs, layout_options
-            warnings += list(layout.warnings)
-        if layout.status == OPTIMAL:
-            layout = reported_layout(ground, restraints, loads, layout, final_options, warnings)
+        solved = _solve(cap, (gs, restraints, loads), layout_options, domain)
+        if isinstance(solved, str):  # el conjunto inicial del member adding no ancla los tirantes: el LP completo
+            solved = _solve(cap, (gs, restraints, loads), replace(layout_options, initial_length=None), domain)
     except SolverUnavailable as error:
         return _stop(cap, Status.BLOCKED, blocked(str(error), member=cap.id))
-    except ValueError as error:
-        return _stop(cap, Status.INCOMPLETE, incomplete(f"No se obtuvo el modelo de bielas y tirantes: {error}", member=cap.id))
-    if layout.status != OPTIMAL:
-        return _stop(cap, Status.INCOMPLETE, incomplete(f"El LP no encontro un modelo ({layout.status})", member=cap.id))
+    if isinstance(solved, str):
+        return _stop(cap, Status.INCOMPLETE, incomplete(f"No se obtuvo el modelo de bielas y tirantes: {solved}", member=cap.id))
+    layout, loads, origin, warnings = solved
     warnings += _residual(layout, loads, factored)
     final = {old: tuple(j for j, o in enumerate(origin) if o in old) for old in map(frozenset, (*pile_nodes, *column_nodes))}
     plates: list[tuple[str, AreaPlate]] = []
@@ -315,6 +309,39 @@ def _layout(basis: Basis, cap: PileCap, factored: Sequence[FactoredCap], levels:
     return layout, tuple(tuple(load) for load in loads), tuple(plates), warnings
 
 
+Solved = tuple[LayoutResult, tuple[tuple[float, ...], ...], tuple[int | None, ...], list[str]]
+
+
+def _solve(cap: PileCap, problem: tuple[GroundStructure, dict[int, tuple[bool, ...]], tuple[tuple[float, ...], ...]],
+           layout_options: LayoutOptions, domain: PrismDomain) -> Solved | str:
+    """El layout (con la GO si se pide) y el modelo reportado en equilibrio (region.reported_layout): (layout, cargas,
+    origen de cada nudo final, avisos), o el motivo si el LP no es óptimo. SolverUnavailable pasa."""
+    gs, restraints, loads = problem
+    options = cap.stm
+    warnings: list[str] = []
+    try:
+        if options.geometry:
+            start = START_JOINT if options.joint_fraction > 0 else START_LP
+            geometry = optimize_geometry(gs, restraints, loads, layout_options,
+                                         GeometryOptions(spacing=options.grid_spacing, start=start, time_limit=options.time_limit),
+                                         domain)
+            layout, final_loads, origin = geometry.layout, geometry.loads, geometry.origin
+            ground, final_restraints = geometry.ground, geometry.restraints
+            warnings += list(geometry.warnings)
+            final_options = replace(layout_options, joint_fraction=0.0, initial_length=None)
+        else:
+            layout = optimize_layout(gs, restraints, loads, layout_options)
+            final_loads, origin, ground = loads, tuple(range(len(gs.nodes))), gs
+            final_restraints, final_options = restraints, layout_options
+            warnings += list(layout.warnings)
+    except ValueError as error:
+        return str(error)
+    if layout.status != OPTIMAL:
+        return f"el LP no encontro un modelo ({layout.status})"
+    layout = reported_layout(ground, final_restraints, final_loads, layout, final_options, warnings)
+    return layout, tuple(tuple(load) for load in final_loads), tuple(origin), warnings
+
+
 def _spread(vector: list[float], nodes: Sequence[int], force: tuple[float, float, float]) -> None:
     for node in nodes:
         for axis in range(_DIM):
@@ -322,7 +349,7 @@ def _spread(vector: list[float], nodes: Sequence[int], force: tuple[float, float
 
 
 def _loads(cap: PileCap, item: FactoredCap, areas: tuple[list[list[int]], list[list[int]]], gs: GroundStructure) -> tuple[float, ...]:
-    """Las fuerzas nodales de un caso (D-200). Las reacciones de los pilotes (cabezal rígido, sin la mala ubicación) hacia
+    """Las fuerzas nodales de un caso (D-200). Las reacciones de los pilotes (cabezal rígido, con +ΔR) hacia
     arriba en su nudo, con su fuerza horizontal (la declarada con las cargas de los pilotes; con las de las columnas, el
     cortante de las columnas repartido por igual, como la guía CRSI). Las columnas cierran el equilibrio del cabezal: la
     vertical de cada una (la declarada, ajustada al total, así que el peso del cabezal, el relleno y las sobrecargas baja
@@ -337,7 +364,8 @@ def _loads(cap: PileCap, item: FactoredCap, areas: tuple[list[list[int]], list[l
     shear_x, shear_y = sum(load.vx for load in columns), sum(load.vy for load in columns)
     for index, nodes in enumerate(pile_nodes):
         horizontal = forces.shears[index] if cap.from_piles else (-shear_x / count, -shear_y / count)
-        _spread(vector, nodes, (horizontal[0], horizontal[1], item.case.reaction(index, 0.0)))
+        # con la mala ubicación del lado de la compresión (+ΔR), como el Vu de 23.4.4 (ajuste del usuario, D-200)
+        _spread(vector, nodes, (horizontal[0], horizontal[1], item.reaction(index)))
     totals = [sum(vector[axis::_DIM]) for axis in range(_DIM)]
     declared = [value if (value := item.verticals[i]) is not None else item.case.bearing[i] for i in range(len(cap.columns))]
     known = sum(value for value in declared if value is not None)
@@ -427,13 +455,19 @@ def _ties(basis: Basis, cap: PileCap, layout: LayoutResult, levels: tuple[float,
         a, b = (layout.nodes[n] for n in members[demand.bar].nodes)
         dx, dy, dz = (b[i] - a[i] for i in range(_DIM))
         horizontal = math.hypot(dx, dy)
-        direction = ("x" if abs(dy) <= tolerance * abs(dx) else "y" if abs(dx) <= tolerance * abs(dy) else "") \
-            if abs(dz) <= tolerance * horizontal else ""
+        if horizontal <= tolerance * abs(dz):
+            direction = "z"
+        elif abs(dz) <= tolerance * horizontal:
+            direction = "x" if abs(dy) <= tolerance * abs(dx) else "y" if abs(dx) <= tolerance * abs(dy) else ""
+        else:
+            direction = ""
         face = "inferior" if abs((a[2] + b[2]) / 2 - bottom) <= abs((a[2] + b[2]) / 2 - top) else "superior"
         mat, rows = mats[face]
-        found = rows.get(direction) if direction else None
+        found = rows.get(direction) if direction in _AXES else None
         if mat is None or found is None:
-            reason = "no es paralelo a x ni a y" if not direction else f"no hay malla {face}"
+            reason = {"": "no es paralelo a x, y ni z",
+                      "z": "es vertical (pasadores de la columna o anclaje del pilote; su armado queda para F7d)"}.get(
+                direction, f"no tiene malla {face}")
             checks.append(Check(TIE_BAND, Status.FAIL, clause="23.8.1 / C-A.4.2", member=cap.id,
                                 note=f"barra {demand.bar}: el tirante {reason}; la malla del cabezal no le da refuerzo"))
             ties.append(CapTie(demand.bar, "", "", 0.0, cap.pile.size, (), "", 0))

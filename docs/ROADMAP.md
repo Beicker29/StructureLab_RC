@@ -25,7 +25,9 @@ posproceso de cruces (D-191); F4 congelada (D-191); y F5b-1, bielas, nudos con p
 la geometría real (D-192); y F5b-2, nudos interiores y cabida del modelo (D-193); y F6a, entrada JSON, flujo de diseño
 en el engine, barras de los tirantes, resultado, memoria, ejemplos y huellas (D-194); y F6b, figuras SVG del modelo en la
 memoria (D-195); y F6c, despiece, cartilla y planos de los tirantes por cadena y de la malla (D-196). F6 cerrada. F7 se partió en F7a, F7b y F7c (decisión del usuario, 2026-12-11); cerradas F7a, layout 3D (D-198), F7b, verificaciones 3D (D-199), y F7c, el STM como método de los cabezales (D-200). **F5c (combinaciones desde cargas base) queda diferida hasta después de F6** (decisión
-del usuario, 2026-12-09). F8 (optimización de costo, con el STM en el diseño de los cabezales y las franjas concentradas sobre los pilotes)
+del usuario, 2026-12-09). Sigue F7d (decisión del usuario, 2026-12-11): en los cabezales, el STM solo para diseño; con
+`method = "stm"` propone las franjas sobre las líneas de pilotes y el mínimo en el resto, verifica ese armado y lo
+despieza. Después, F8 (optimización de costo, con el STM en el diseño de los cabezales y las franjas concentradas sobre los pilotes)
 prioriza los cabezales.
 
 Después, el usuario elige entre:

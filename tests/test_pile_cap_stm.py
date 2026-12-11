@@ -5,6 +5,7 @@ Oráculo: tests/oracles/derive_pile_cap_stm.py (cabezal CP1 del ejemplo congelad
 
 import copy
 import json
+import math
 from pathlib import Path
 from typing import Any
 
@@ -116,6 +117,31 @@ def test_the_model_closes_equilibrium_with_the_rigid_cap_reactions(aci: tuple[Ba
         total = sum(abs(value) for value in load)
         reaction = sum(abs(value) for force in model.layout.reactions[k].values() for value in force)
         assert reaction <= 1e-3 * total
+
+
+def test_only_bars_along_the_mesh_or_vertical_carry_steel(aci: tuple[Basis, Any, Any, Any]) -> None:
+    """Cierre de F7c (ajuste del usuario): a_t = 0 en las barras que no siguen x, y (la malla) o z (pasadores o anclaje),
+    a menos de chain_angle; esas barras solo trabajan como bielas (ACI 23.8.1 / NSR C-A.4.2)."""
+    basis, cap, _, analysis = aci
+    model = cap_stm(basis, cap, analysis)
+    assert model.layout is not None
+    limit = math.cos(math.radians(cap.stm.chain_angle)) - 1e-9
+    for member in model.layout.members:
+        if (member.steel_area or 0.0) <= 0 and member.kind == "strut":
+            continue
+        a, b = (model.layout.nodes[n] for n in member.nodes)
+        length = math.dist(a, b)
+        assert max(abs(b[i] - a[i]) / length for i in range(3)) >= limit, member
+
+
+def test_the_stm_loads_include_the_mislocation_of_the_piles(aci: tuple[Basis, Any, Any, Any]) -> None:
+    """Cierre de F7c (ajuste del usuario): las reacciones de los pilotes van con +ΔR, como el Vu de 23.4.4."""
+    basis, cap, _, analysis = aci
+    model = cap_stm(basis, cap, analysis)
+    item = analysis.factored[0]
+    upward = sum(value for value in model.loads[0][2::3] if value > 0)
+    assert any(item.case.forces.spread)
+    assert upward == pytest.approx(sum(item.reaction(i) for i in range(len(cap.piles))), rel=1e-9)
 
 
 # --- ACI 23.4.4 por dirección ---

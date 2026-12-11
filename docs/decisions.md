@@ -6265,6 +6265,49 @@
 - **Ejemplos y huellas (cambio registrado):** `examples/<perfil>/cabezales/una_columna/cabezal_stm.json` (CP1 con
   `method: stm`, nivel ordinario o DMI), con sus copias en `pruebas/` y la fila en los LEEME; huellas nuevas de los dos.
   Los cabezales por secciones no cambian.
+- **Decisión del usuario tras F7c (2026-12-11): en los cabezales, el método por secciones sirve para diseño y
+  verificación (como hoy); el STM es solo para diseño.** Con `method = "stm"` el usuario no declarará la malla: el STM
+  propondrá el refuerzo (franjas concentradas sobre las líneas de pilotes y el mínimo de fundaciones en el resto) y
+  verificará ese mismo armado (fase F7d, antes de F8). La verificación STM de una malla declarada se elimina en F7d.
+- **Cierre de F7c (ajustes del usuario):**
+  1. **a_t = 0 fuera de los ejes de los tirantes** (`LayoutOptions.tie_axes` y `tie_angle` en `mechanics/stm/layout.py`:
+     cota superior cero del acero y sin término de tracción en el criterio del member adding; la GO evalúa cada paso
+     con ese LP). Base: el tirante necesita refuerzo a lo largo de su eje (ACI 23.8.1 / NSR C-A.4.2).
+     - **Desviación que el usuario debe confirmar:** además de x e y se permite **z** (los pasadores de la columna o el
+       anclaje del pilote). Con solo x e y, el caso 0.9D+EX del ejemplo es **infactible**: la columna tiene e = M/P =
+       400/1097 = 0.36 m ≫ c/6 = 0.08 m y su lado en tracción solo baja al cabezal por un tirante vertical. Los tirantes
+       verticales no tienen refuerzo de la malla: «Tirante: franja» FAIL («su armado queda para F7d»).
+     - Con la restricción, el member adding no arranca: su conjunto inicial (barras ≤ √3·s) no une los pilotes en x ni
+       en y (los pilotes no caen en las filas de la malla), así que el primer LP es infactible. Si pasa, se repite con el
+       LP completo (`initial_length = None`); con una combinación tarda unos 2 s.
+  2. **+ΔR en las cargas del STM** (`FactoredCap.reaction`, con la mala ubicación del lado de la compresión), coherente
+     con el Vu de 23.4.4. Las columnas cierran el equilibrio, así que su carga crece en ΣΔR (conservador).
+  3. **El texto de limitaciones de los cabezales por secciones** ya no dice que falta el puntal-tensor (huellas de la
+     memoria de los 21 cabezales, registradas aquí).
+  4. **Cabezales de 5 (E5), 6 y 9 pilotes** con una combinación de gravedad (1.2D + 1.6L), malla uniforme (E5 #9 a 300;
+     6 y 9 pilotes #7 y #8 a 150), ACI con nivel ordinario (NSR, iguales salvo la fila):
+
+     | Cabezal | Secciones | STM: nudos / bielas / tirantes | Volumen (m³) | Tx STM / convencional (kN) | Biela máx STM / convencional (kN) | 23.4.4 | STM: lo que falla |
+     | --- | --- | --- | --- | --- | --- | --- | --- |
+     | E5, 5 pilotes (uno central), h = 50 in | As mín. de la malla | 11 / 13 / 4 | 1.29 | 2850 / 3313 | 2276 / 2621 | cumple (2217 ≤ 2285 kN), fila (e) | bielas 12, tirantes 4 (1 #9 en la franja de 14 in), refuerzo distribuido BLOCKED |
+     | 6 pilotes (2 × 3), h = 1000 | flexión, As mín. y cortante en x | 12 / 16 / 5 | 1.97 | 3126 / 3573 | 1961 / 2223 | no (1877 > 1027 kN), fila (f) | bielas 14, nudos 5, tirantes 5 (3 #7), cabida 4 |
+     | 9 pilotes (3 × 3, uno interior), h = 1200 | **cumple** | 15 / 21 / 6 | 3.32 | 3409 / 3942 | 2104 / 2102 | no (2651 > 2422 kN), fila (f) | bielas 21, nudo 1, tirantes 6 (3 #8), cabida 4 |
+
+     - «Convencional»: la analogía de viga de los manuales (guía CRSI; Wight), T = Σ R·|x|/brazo de los pilotes de un
+       lado del eje de la columna, y la biela del pilote más lejano, R/sinθ, con el mismo brazo 2d − h. El STM da un Tx
+       13–14 % menor (reparte por el pilote central y entre filas) y la misma biela máxima en el de 9 pilotes.
+     - Con una combinación el modelo es limpio (todos los tirantes sobre las líneas de pilotes, en x o y); falla por las
+       bielas (βs 0.4 o 0.6 sin la malla de 23.5, con la biela cuadrada) y por los tirantes con la malla uniforme y la
+       franja = ancho del pilote: es lo que F7d resuelve proponiendo las franjas.
+     - E5 por el camino del cabezal (no la cercha del libro, que sigue en `test_stm_solid_checks.py`): brazo 758 mm (29.8
+       in) frente a 29.5 in; Tx = 2850 kN frente a 2·T1 = 522 kip = 2322 kN del libro (el STM lleva +ΔR y el peso por la
+       columna; el libro, las cargas en subnudos a ±7 in sin ΔR).
+     - El ejemplo `cabezal_stm` (tres combinaciones, el sismo se invierte): 128 miembros en ACI, 96 en NSR (riesgo 12),
+       27 a 34 s; falla, y por secciones cumple.
+- **Pruebas del cierre:** dos más en `tests/test_pile_cap_stm.py` (14): solo las barras alineadas con x, y o z llevan
+  acero, y las cargas del STM llevan +ΔR.
+- **Huellas del cierre (cambio registrado):** cambian las memorias de los 21 cabezales por secciones (el texto de
+  limitaciones) y el resultado de los dos `cabezal_stm` (la restricción y +ΔR).
 
 ## Consultas abiertas
 

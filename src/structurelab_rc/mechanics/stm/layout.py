@@ -68,7 +68,10 @@ class LayoutOptions:
     máximo, HGS19), backend del LP, tope de iteraciones, formulación (two_areas, la de diseño, o single_area, solo para
     validar, D-187) y joint_fraction, la longitud de nudo s como fracción de la mayor dimensión de la caja de los nudos
     (0: sin costo por nudo, D-188); time_limit: tope en segundos para todos los LP del member adding (lo pasa la GO con lo
-    que queda de su plazo, D-191; con tope, el estado puede ser time_limit)."""
+    que queda de su plazo, D-191; con tope, el estado puede ser time_limit). tie_axes y tie_angle (D-200): si se dan, solo
+    las barras alineadas con alguno de esos ejes unitarios (a menos de tie_angle, en rad) pueden llevar acero; las demás
+    tienen a_t = 0 y solo trabajan como bielas (el tirante necesita refuerzo a lo largo de su eje, ACI 23.8.1 / NSR
+    C-A.4.2; en los cabezales, la malla en x y en y)."""
 
     sigma_t: float
     sigma_c: float
@@ -80,6 +83,8 @@ class LayoutOptions:
     formulation: str = TWO_AREAS
     joint_fraction: float = 0.0
     time_limit: float = math.inf
+    tie_axes: tuple[tuple[float, ...], ...] = ()
+    tie_angle: float = 0.0
 
     @property
     def blocks(self) -> int:
@@ -158,6 +163,7 @@ class _Problem:
     force_scale: float = 1.0
     length_scale: float = 1.0
     joint_length: float = 0.0  # s, en las unidades de la entrada
+    no_steel: Any = None  # barras sin acero posible (tie_axes, D-200); None: todas pueden llevarlo
 
 
 def _problem(gs: GroundStructure, restraints: Mapping[int, tuple[bool, ...]]) -> _Problem:
@@ -233,6 +239,8 @@ def _solve(problem: _Problem, active: Any, loads: Any, options: LayoutOptions, c
     col_upper = np.full(blocks * s + combinations * s, math.inf)
     if area_upper is not None:  # cotas de las áreas (blocks × s): el LP con las binarias del MILP fijadas (F4c, D-190)
         col_upper[: blocks * s] = np.asarray(area_upper, dtype=np.float64).ravel()
+    if problem.no_steel is not None and options.formulation == TWO_AREAS:  # a_t = 0 fuera de los ejes de los tirantes (D-200)
+        col_upper[:s][problem.no_steel[active]] = 0.0
     return solver.solve_lp(cost.tolist(), matrix, (lower.tolist(), upper.tolist()), (col_lower.tolist(), col_upper.tolist()),
                            backend=options.backend, crossover=crossover, time_limit=time_limit)
 
@@ -254,6 +262,8 @@ def _violations(problem: _Problem, displacements: Any, options: LayoutOptions) -
     if options.formulation == SINGLE_AREA:
         return np.maximum(options.sigma_t * elongation, -options.sigma_c * elongation).sum(axis=0) / costs
     tension = np.clip(elongation, 0.0, None).sum(axis=0)
+    if problem.no_steel is not None:  # sin acero posible, la barra no se agrega por tracción (D-200)
+        tension = np.where(problem.no_steel, 0.0, tension)
     compression = np.clip(-elongation, 0.0, None).sum(axis=0)
     return np.maximum(options.sigma_t * tension / (options.w_steel * costs), options.sigma_c * compression / costs)
 
@@ -281,8 +291,21 @@ def _scaled(gs: GroundStructure, restraints: Mapping[int, tuple[bool, ...]], loa
     force_scale = float(np.abs(forces).max()) if forces.size and np.abs(forces).max() > 0 else 1.0
     length_scale = float(problem.lengths.max()) if problem.lengths.size else 1.0
     problem = replace(problem, lengths=problem.lengths / length_scale, costs=(problem.lengths + joint) / length_scale,
-                      force_scale=force_scale, length_scale=length_scale, joint_length=joint)
+                      force_scale=force_scale, length_scale=length_scale, joint_length=joint,
+                      no_steel=steel_forbidden(problem.cosines, options))
     return problem, forces, forces / force_scale
+
+
+def steel_forbidden(cosines: Any, options: LayoutOptions) -> Any:
+    """Las barras que no pueden llevar acero (D-200): con tie_axes, las que no se alinean con ninguno de esos ejes a menos
+    de tie_angle (|c·eje| < cos(tie_angle)); None sin tie_axes."""
+    if not options.tie_axes:
+        return None
+    import numpy as np
+
+    axes = np.asarray(options.tie_axes, dtype=np.float64)
+    aligned = np.abs(np.asarray(cosines, dtype=np.float64) @ axes.T).max(axis=1)
+    return aligned < math.cos(options.tie_angle) - TOLERANCE_FACTOR
 
 
 def optimize_layout(gs: GroundStructure, restraints: Mapping[int, tuple[bool, ...]], loads: Sequence[Sequence[float]],
