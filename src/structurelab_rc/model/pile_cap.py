@@ -112,6 +112,18 @@ class CapColumn(Column):
         return self.cx * self.cy
 
 
+class CapStmOptions(_Input):
+    """El STM del cabezal (D-200): separación máxima de la malla de nudos (300 mm por omisión, por las mediciones de
+    D-198), fracción de longitud de nudo (D-188), optimización geométrica (D-189), tope de la GO (s) y desvío máximo (°)
+    de un tirante respecto a x o y para tomar la malla de esa dirección (el chain_angle de D-196)."""
+
+    grid_spacing: PositiveFloat = 300.0
+    joint_fraction: NonNegativeFloat = 0.06
+    geometry: bool = True
+    time_limit: PositiveFloat = 600.0
+    chain_angle: float = Field(default=5.0, ge=0.0, lt=45.0)
+
+
 def _case_key(load: FootingLoad) -> tuple[float, float, bool]:
     return load.dead_factor, load.live_factor, load.seismic
 
@@ -122,9 +134,13 @@ class PileCap(FootingBody):
     de las columnas aumenta los brazos y las reacciones (excentricidad accidental); con las de los pilotes, solo los brazos
     (decisión del usuario, D-138). reactions_include_weight dice, con las cargas de los pilotes, si sus reacciones ya
     incluyen el peso del cabezal, el relleno y las sobrecargas; si no, se suman repartidos por igual. loads_from declara,
-    sin ambigüedad, de dónde llegan las cargas: column (loads de cada columna) o piles (loads de cada pilote)."""
+    sin ambigüedad, de dónde llegan las cargas: column (loads de cada columna) o piles (loads de cada pilote). method
+    (D-200): sections (por omisión, la guía CRSI) o stm, el modelo de bielas y tirantes 3D, que reemplaza el cortante en
+    una y dos direcciones (ACI 13.2.6.5 y 13.4.6.5; NSR-10 C.15.5.3), con sus opciones en stm."""
 
     loads_from: Literal["column", "piles"]
+    method: Literal["sections", "stm"] = "sections"
+    stm: CapStmOptions = CapStmOptions()
     bottom_cover: PositiveFloat
     pile: PileType
     piles: tuple[Pile, ...] = Field(min_length=1)

@@ -4,7 +4,7 @@ Generado por `tools/make_decisions_index.py` a partir de [decisions.md](decision
 actualizarlo: `python tools/make_decisions_index.py`. El tema sale de palabras clave del título: es una guía para
 buscar, no una clasificación oficial. La línea es la del encabezado en decisions.md.
 
-199 decisiones y 2 consultas abiertas.
+200 decisiones y 2 consultas abiertas.
 
 ## Decisiones por número
 
@@ -209,11 +209,12 @@ buscar, no una clasificación oficial. La línea es la del encabezado en decisio
 | [D-197](decisions.md#d-197-stm-tirantes-en-varias-capas) | STM, tirantes en varias capas | General y arquitectura | 5911 |
 | [D-198](decisions.md#d-198-stm-fase-f7a-layout-3d-dominio-prismático-lp-simplificación-y-go-en-3d) | STM, fase F7a: layout 3D (dominio prismático, LP, simplificación y GO en 3D) | General y arquitectura | 5965 |
 | [D-199](decisions.md#d-199-stm-fase-f7b-verificaciones-3d-bielas-nudos-con-placa-tirantes-restricción-y-cabida) | STM, fase F7b: verificaciones 3D (bielas, nudos con placa, tirantes, restricción y cabida) | General y arquitectura | 6053 |
+| [D-200](decisions.md#d-200-stm-fase-f7c-el-stm-como-método-de-los-cabezales-sobre-pilotes) | STM, fase F7c: el STM como método de los cabezales sobre pilotes | Cabezal sobre pilotes | 6166 |
 
 ## Decisiones por tema
 
 - **Muro de contención** (8): D-173, D-175, D-176, D-177, D-179, D-180, D-181, D-183
-- **Cabezal sobre pilotes** (7): D-138, D-140, D-141, D-143, D-145, D-152, D-166
+- **Cabezal sobre pilotes** (8): D-138, D-140, D-141, D-143, D-145, D-152, D-166, D-200
 - **Diseño por tipologías** (12): D-069, D-074, D-075, D-077, D-078, D-111, D-146, D-153, D-155, D-157, D-171, D-172
 - **Zapata combinada y T invertida** (45): D-036, D-080, D-081, D-082, D-084, D-085, D-088, D-091, D-093, D-094, D-095, D-099, D-101, D-103, D-104, D-106, D-107, D-108, D-109, D-110, D-112, D-113, D-114, D-115, D-116, D-117, D-118, D-119, D-120, D-122, D-131, D-136, D-142, D-148, D-149, D-151, D-154, D-156, D-158, D-163, D-164, D-165, D-167, D-169, D-170
 - **Zapata aislada y suelo** (19): D-052, D-053, D-054, D-055, D-056, D-059, D-061, D-063, D-065, D-070, D-072, D-079, D-083, D-086, D-092, D-125, D-126, D-130, D-168
@@ -227,5 +228,5 @@ buscar, no una clasificación oficial. La línea es la del encabezado en decisio
 
 | Consulta | Título | Elemento o tema | Línea |
 | --- | --- | --- | --- |
-| [C-017](decisions.md#c-017-presión-del-suelo-bajo-una-combinada-trapezoidal-o-en-planta-t-fase-b-de-d-163) | presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163) | Zapata combinada y T invertida | 6168 |
-| [C-016](decisions.md#c-016-páginas-restantes-de-la-fe-de-erratas-del-aci-318-25-si) | páginas restantes de la fe de erratas del ACI 318-25 (SI) | General y arquitectura | 6189 |
+| [C-017](decisions.md#c-017-presión-del-suelo-bajo-una-combinada-trapezoidal-o-en-planta-t-fase-b-de-d-163) | presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163) | Zapata combinada y T invertida | 6271 |
+| [C-016](decisions.md#c-016-páginas-restantes-de-la-fe-de-erratas-del-aci-318-25-si) | páginas restantes de la fe de erratas del ACI 318-25 (SI) | General y arquitectura | 6292 |

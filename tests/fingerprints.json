@@ -19,6 +19,11 @@
     "memoria.txt": "fd36974d1b7587b6e205d4f311c33394a628bda3bd0a5bb248dc11e0123dbfaa",
     "cabezal_pilotes_etabs_drawing.json": "35f00fd749afb9b86d4e6c82c454b1e261c129c07353061376a1568a07bd41e0"
   },
+  "examples/aci_318_25/cabezales/una_columna/pruebas/cabezal_stm.json": {
+    "resultado.json": "8d4732395811f4e787f8b6e118fbab18c865d6d6b2fdd3e549cbc4d998c07551",
+    "memoria.txt": "00ae531e86d571143cf36ed32808cbf60155217b457bf323fe552d077bc17cda",
+    "cabezal_stm_drawing.json": "9eec9c709a6417d0a0183d865e829255f68b77360540169a5d7920ca4790b5fb"
+  },
   "examples/aci_318_25/cabezales/una_columna/pruebas/cabezal_tres_pilotes.json": {
     "resultado.json": "8de8b38af45600ac674617d821366abc24601f37943a968c4cf1c8df3b750f6d",
     "memoria.txt": "c6bb9ac4e943650fb3f9b0ffa546bfc9ffabe907dbadfe6f28b92c90ff8cb034",
@@ -250,6 +255,11 @@
     "resultado.json": "3dfefa2272f46c2471c8719901720292a158ff42afbcb6b7ebcfaa219f969c9e",
     "memoria.txt": "41f26e2f2d3fa501fd5a184e75fcdbe74d93cd82fe4d28927a9a178977b47406",
     "cabezal_pilotes_etabs_drawing.json": "35f00fd749afb9b86d4e6c82c454b1e261c129c07353061376a1568a07bd41e0"
+  },
+  "examples/nsr_10/cabezales/una_columna/pruebas/cabezal_stm.json": {
+    "resultado.json": "dbe513ec9ae3b8191add6a1528f83e5c62aea369ba707dc5fd84ecb164f425f3",
+    "memoria.txt": "99c58c9d2ca2fcbddf6310d75002f4a1947892269e8b8d54316a10e98103c76d",
+    "cabezal_stm_drawing.json": "9eec9c709a6417d0a0183d865e829255f68b77360540169a5d7920ca4790b5fb"
   },
   "examples/nsr_10/cabezales/una_columna/pruebas/cabezal_tres_pilotes.json": {
     "resultado.json": "5e29b0482d783609205f4353c92edac81c33453c7cd574b073ce7d1e64937f7d",

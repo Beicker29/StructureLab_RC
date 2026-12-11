@@ -188,7 +188,7 @@ def solid_checks(basis: Basis, layout: LayoutResult, domain: PrismDomain, loads:
     ctx = _Context(basis, code, clauses, lam, layout, loads, details, domain, plates, (), largest)
     ctx = replace(ctx, kinds=node_kinds(layout, loads, _pulling(ctx)))
     roles = {m.bar: details.roles.get(m.bar, INTERIOR) for m in layout.members if m.kind in {"strut", "mixed"}}
-    beta_s = {bar: value for bar, role in roles.items() if (value := strut_beta(code, lam, role, False)) is not None}
+    beta_s = {bar: value for bar, role in roles.items() if (value := _beta(code, lam, role, details)) is not None}
     ctx = replace(ctx, roles=roles, beta_s=beta_s)
     struts = [m for m in layout.members if m.bar in roles and not ctx.internal(m)]
     checks = [_distributed(ctx, struts)]
@@ -199,6 +199,19 @@ def solid_checks(basis: Basis, layout: LayoutResult, domain: PrismDomain, loads:
     checks += _fits(ctx, struts)
     checks += _angles(ctx)
     return tuple(checks)
+
+
+DIAGONAL_TENSION_CATEGORY = "diagonal_tension_checked"  # fila (e) de la Tabla 23.4.3(a), en el vocabulario de ACI
+
+
+def _beta(code: StrutAndTie, lam: float, role: str, details: SolidDetails) -> float | None:
+    """βs sin malla (no implementada en 3D): la fila (e) de la Tabla 23.4.3(a) para las bielas interiores si el elemento
+    cumple ACI 23.4.4 (details.diagonal_tension, D-200) y el perfil tiene esa fila; si no, la del papel (strut_beta)."""
+    if details.diagonal_tension and role == INTERIOR:
+        value = code.strut_coefficient(DIAGONAL_TENSION_CATEGORY, lam)
+        if value is not None:
+            return value
+    return strut_beta(code, lam, role, False)
 
 
 # --- Placas ---

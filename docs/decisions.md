@@ -6163,6 +6163,109 @@
   detectadas; las dos últimas solo después de agregar al oráculo un rayo hacia abajo y un caso de la rama de recorte.
 - **Regresión 2D:** las pruebas de STM y las cuatro huellas STM no cambian.
 
+### D-200: STM, fase F7c: el STM como método de los cabezales sobre pilotes
+
+- **Fecha:** 2026-12-11
+- **Problema:** F7a y F7b dejaron el layout y las verificaciones 3D, pero ningún elemento las usaba: los cabezales (D-138)
+  se verificaban solo por secciones (guía CRSI).
+- **Norma leída** (NOTES, «Fuentes de F7c»): NSR-10 C.15.5.3 y CR15.5.3 (pág. C-294, de la imagen escaneada) y ACI
+  23.4.4 y 23.4.4.1 (texto del PDF); ACI 13.2.6.5, R13.2.6.5, 13.4.6.5 y R13.4.6.6 de F7b.
+- **Decisiones del usuario (consulta de F7c, 2026-12-11):**
+  1. **Método por cabezal:** `method: "sections" | "stm"` (`sections` por omisión). Con `stm`, el STM reemplaza el
+     cortante en una y dos direcciones y los límites CRSI (ACI 13.2.6.5 y 13.4.6.5; NSR-10 C.15.5.3); las demás
+     verificaciones se conservan. El diseño por búsqueda sigue por secciones; el STM en el diseño queda para F8.
+  2. **ACI 23.4.4 por dirección:** en x y en y, en las caras de cada columna: Vu = el cortante del cuerpo libre con la
+     reacción interpolada de 13.4.6.7 (`FactoredCap.beyond`, la fuente del cortante por secciones, con la mala ubicación y
+     el peso), bw = el ancho del cabezal en la cara, d = la promedio de la malla inferior y θ el de la diagonal proyectada
+     en el plano con el tirante (de la columna al pilote más lejano más allá de la cara: el menor θ); λs de 23.4.4.1(b)
+     sin malla. Si cumplen las dos direcciones, las bielas interiores van con la fila (e) de la Tabla 23.4.3(a) (0.75);
+     si no, con la (f) (0.4). Se citan 23.4.4, R13.2.6.5 y 13.4.6.7. La norma no limita √f′c en 23.4.4.
+  3. **NSR-10 C.15.5.3:** con un pilote a más de 2·(h − empotramiento) del eje de la columna más cercana, el STM da
+     BLOCKED («C.15.5.3 exige el método por secciones») y el cabezal se verifica además por secciones; si se permite,
+     todos los puntales con C-A.3.2.2(b) (0.60λ). NSR-10 no tiene 23.4.4.
+  4. **Tirantes con la malla declarada (o diseñada):** las barras de la malla de la dirección del tirante cuyo eje cae
+     dentro del **ancho del pilote**, centrado en la línea del tirante (franja angosta; fuente: MNL-17 E5, Step 7, y ACI
+     23.8.1 / NSR C-A.4.2). Un tirante que no es paralelo a x ni a y (desvío > `stm.chain_angle`, 5°) o sin malla en su
+     cara: «Tirante: franja» FAIL y «Tirante: area» FAIL con As = 0.
+- **Ajustes del usuario al aprobar el plan:**
+  1. **Malla uniforme frente a franjas (consulta del usuario):** el cabezal solo admite, por dirección, una malla de
+     designación y separación únicas (`Mat`/`BarSet` en `model/footing.py`), con `band_spacing` únicamente en la franja
+     γs de la dirección corta con una columna (D-059, punto 4; validador `FootingBody._check_body`). No hay franjas sobre
+     los pilotes ni con otro diámetro. **Las franjas concentradas declarables quedan para F8.** Medición en los ejemplos
+     (abajo).
+  2. **El brazo 2d − h es hipótesis del módulo** y la memoria lo presenta así, con su fuente.
+  3. **`joint_fraction` se volvió a medir con los cabezales** (abajo) antes de fijarlo.
+- **Hipótesis del módulo** (la norma no las fija; en la nota de «Cabezal: bielas y tirantes» y en la memoria):
+  - **Brazo 2d − h:** los nudos inferiores en el centroide de la malla inferior (h − d sobre la cara inferior) y los
+    superiores a la misma distancia de la cara superior. Con MNL-17 E5 (h = 50 in, d = 39.5 in) da 29 in frente a los
+    29.5 in del libro: conservador.
+  - **Cargas:** cada pilote en su nudo central con su reacción del cabezal rígido (`cap_analysis`, guía CRSI, como E5) sin
+    la mala ubicación (ΔR no cierra el equilibrio) y su fuerza horizontal (con las cargas de las columnas, el cortante de
+    las columnas repartido por igual). Cada columna en cinco nudos (centro y ±c/4) que **cierran el equilibrio**: su
+    vertical (la declarada, ajustada al total: el peso del cabezal, el relleno y las sobrecargas baja por las columnas,
+    conservador; E5 lo desprecia), el cortante contrario al de los pilotes y el par que anula el momento resultante,
+    lineal en sus nudos (con varias columnas, repartido por igual). Tres apoyos mínimos de estabilidad (D-198) quitan los
+    modos rígidos; con el cierre, toman 0 kN (aviso si pasan de 10⁻³ de la carga).
+  - **Prisma de la verificación** desde la cabeza de los pilotes hasta la cara superior (como E5); el del layout, entre
+    los dos niveles, con la planta retranqueada `cover`.
+- **Mediciones** (cabezal CP1 de `cabezal_columna`: 2000 × 2000 × 900 mm, cuatro pilotes de 400 mm, malla #7 a 150 mm;
+  ACI, s = 300 mm):
+
+  | Cargas en el área de pilotes y columnas | Combinaciones | GO | joint_fraction | Nudos | Barras | Tirantes | Tiempo |
+  | --- | --- | --- | --- | --- | --- | --- | --- |
+  | repartidas en toda el área, peso en los nudos superiores | 1 | sí | 0.06 | 82 | 169 | 45 | 8 s |
+  | repartidas en toda el área, peso en los nudos superiores | 3 | no | 0.06 | 100 | 535 | 358 | 258 s |
+  | concentradas (la versión adoptada) | 1 | sí | 0 | 27 | 57 | 37 | 6 s |
+  | concentradas | 1 | sí | **0.06** | **10** | **22** | **5** | **3 s** |
+  | concentradas | 3 | sí | 0.06 | 19 | 67 | 43 | 51 s |
+  | concentradas | 3 | no | 0.06 | 19 | 86 | 61 | 55 s |
+
+  - **`joint_fraction` = 0.06 se mantiene** (D-194): con una combinación deja la pirámide (columna, cuatro diagonales y
+    tirantes entre pilotes); sin longitud de nudo, 37 tirantes. Las cargas concentradas reemplazaron a las repartidas
+    porque cada nudo cargado pide su propio camino hasta los pilotes.
+  - **Varias combinaciones que se invierten (riesgo 12, ahora en 3D):** con las tres del ejemplo (gravedad y sismo en los
+    dos sentidos) el LP conjunto da 43 tirantes, la mayoría diagonales.
+- **Malla uniforme y franja = ancho del pilote, medición en los ejemplos `cabezal_stm` (riesgo):**
+  - por secciones el cabezal **cumple** en los dos perfiles; con el STM **no cumple**;
+  - ACI: 23.4.4 no cumple (Vu = 1769 kN > φVlím = 1607 kN, con +ΔR y el peso), así que las bielas van con 0.4; de los
+    43 tirantes, 39 son diagonales sin refuerzo en la malla y los demás toman 3 #7 (1 en uno) de la franja; fallan
+    bielas, nudos, tirantes (área y anclaje), cabida y ángulos, y el refuerzo distribuido queda BLOCKED (malla 3D no
+    implementada, bielas no restringidas);
+  - NSR-10: C.15.5.3 lo permite (849 mm ≤ 2·825 mm); 43 tirantes, 39 diagonales; mismas fallas sin 23.4.4;
+  - con una sola combinación (gravedad), 5 tirantes: 3 sobre las líneas de pilotes con 3 #7 y 2 diagonales.
+  - **Conclusión:** con la malla uniforme y la franja angosta el STM es mucho más exigente que las secciones; queda
+    como riesgo y como motivo de F8 (franjas concentradas declarables y STM en el diseño).
+- **Implementación:**
+  - `model/pile_cap.py`: `method` y `stm` (`CapStmOptions`: `grid_spacing` 300, `joint_fraction` 0.06, `geometry`,
+    `time_limit` 600 s, `chain_angle` 5°).
+  - `codes/<perfil>/pile_cap.py`: `strut_and_tie_permitted` (C.15.5.3; en ACI, siempre, 13.2.6.5) y
+    `diagonal_tension_limit` (ec. 23.4.4 con 23.4.4.1; NSR, None), con sus cláusulas; protocolo en `registry.py`.
+  - `domain/pile_cap/stm.py` (`cap_stm`, `tie_band`, `CapStm`): permiso, 23.4.4 por cara, layout 3D (F7a, con GO y el
+    modelo reportado en equilibrio de `region.reported_layout`, antes `_reported`), franjas y `solid_checks` (F7b); los
+    Checks llevan el id del cabezal y la barra o el nudo en la nota.
+  - `SolidDetails.diagonal_tension` y `solid_checks._beta`: la fila (e) para las bielas interiores si el elemento cumple
+    23.4.4 y el perfil tiene esa fila.
+  - `domain/pile_cap/checks.py`: `cap_analysis` agrega `CapAnalysis.stm`; `_shear` cambia el cortante por el STM (con
+    C.15.5.3 BLOCKED, el STM y las secciones).
+  - `reporting`: `pile_caps[].stm` en el resultado, el capítulo «Modelo de bielas y tirantes» con las figuras en planta y
+    alzado (`cap_stm_figures`, con `stm_svg` de D-195), el de las verificaciones del STM, convenciones y limitaciones
+    propias y el glosario («Cabezal: bielas y tirantes», «Cabezal: cortante de las bielas», «Tirante: franja»).
+- **Pendiente para el usuario:** la limitación de los cabezales por secciones sigue diciendo «Puntal-tensor … falta
+  implementación» para no cambiar sus huellas (criterio del plan); cambiar el texto mueve las huellas de todos los
+  cabezales (solo la memoria).
+- **Oráculo:** `tests/oracles/derive_pile_cap_stm.py` → `tests/oracles/mechanics/pile_cap_stm.json` (d por dirección y su
+  promedio, el brazo 2d − h, 23.4.4 en una dirección con λs, C.15.5.3 permitido y no, y la franja del pilote: 3 barras).
+- **Pruebas:** `tests/test_pile_cap_stm.py` (12; fallaban antes de implementar): entrada y opciones, reglas del perfil
+  contra el oráculo, franja, brazo e hipótesis, equilibrio con las reacciones del cabezal rígido, 23.4.4 contra el
+  oráculo, fila (e) con h = 1100 mm, fila (f) en CP1, NSR sin 23.4.4 y con C-A.3.2.2(b), C.15.5.3 BLOCKED con secciones,
+  el reemplazo del cortante y el engine.
+  - **Ajuste de las pruebas (premisa equivocada, informado al usuario):** suponían que CP1 cumple 23.4.4 (mi cálculo a
+    mano sin ΔR ni el peso); no cumple. La prueba de la fórmula ahora compara con el oráculo y exige que el estado
+    corresponda a Vu ≤ φVlím; la rama «fila (e)» usa CP1 con h = 1100 mm y la rama «fila (f)», CP1 (antes h = 750 mm).
+- **Ejemplos y huellas (cambio registrado):** `examples/<perfil>/cabezales/una_columna/cabezal_stm.json` (CP1 con
+  `method: stm`, nivel ordinario o DMI), con sus copias en `pruebas/` y la fila en los LEEME; huellas nuevas de los dos.
+  Los cabezales por secciones no cambian.
+
 ## Consultas abiertas
 
 ### C-017: presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163)

@@ -17,9 +17,12 @@ de las caras de una columna (column_faces_along) y del lado del cuerpo libre (fr
 los dos si empatan, D-143), que usan las secciones, el cortante, el punzonamiento y las franjas.
 """
 
+from __future__ import annotations
+
 import math
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING
 
 from structurelab_rc.domain.footing.base import BaseResultant
 from structurelab_rc.domain.footing.flexure import FaceMoments, Section
@@ -27,6 +30,9 @@ from structurelab_rc.domain.footing.loads import uniform_load
 from structurelab_rc.domain.pile_cap.outline import beyond, centroid
 from structurelab_rc.model.footing import FootingLoad, UnitWeighted
 from structurelab_rc.model.pile_cap import CapColumn, PileCap
+
+if TYPE_CHECKING:
+    from structurelab_rc.domain.pile_cap.stm import CapStm
 
 _SINGULAR = 1e-9
 
@@ -383,12 +389,14 @@ class CapAnalysis:
     """El análisis de un cabezal, calculado una vez (D-138): todos los casos con las reacciones de los pilotes, los casos
     mayorados con la mala ubicación del lado de la compresión (cortante y punzonamiento) y los momentos de sus secciones
     de cada caso mayorado; con las cargas de las columnas, cada caso da dos, con +ΔR (malla inferior) y −ΔR (momento
-    negativo). unresolved: (caso, sección) sin ningún lado calculable (D-143)."""
+    negativo). unresolved: (caso, sección) sin ningún lado calculable (D-143). stm: el modelo de bielas y tirantes del
+    cabezal con method = "stm" (domain/pile_cap/stm.py, D-200), calculado una vez con el análisis."""
 
     cases: tuple[CapCase, ...]
     factored: tuple[FactoredCap, ...]
     moments: tuple[FaceMoments, ...]
     unresolved: tuple[tuple[str, str], ...] = ()
+    stm: CapStm | None = None
 
 
 def analyze(cap: PileCap, weights: UnitWeighted, share: Callable[[float, float], float]) -> CapAnalysis:

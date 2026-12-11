@@ -10,6 +10,8 @@
 - Desarrollo, pasadores y aplastamiento: los de la zapata (domain/footing/connection.py).
 """
 
+from dataclasses import replace
+
 from structurelab_rc.domain.basis import Basis
 from structurelab_rc.domain.check import Check
 from structurelab_rc.domain.footing.connection import BEARING, Support, column_connection_checks
@@ -19,6 +21,7 @@ from structurelab_rc.domain.pile_cap.loads import CapAnalysis, analyze
 from structurelab_rc.domain.pile_cap.outline import edge_distance
 from structurelab_rc.domain.pile_cap.service import service_checks
 from structurelab_rc.domain.pile_cap.shear import shear_checks
+from structurelab_rc.domain.pile_cap.stm import cap_stm
 from structurelab_rc.domain.pile_cap.strips import strip_checks, unresolved_checks
 from structurelab_rc.domain.status import Status
 from structurelab_rc.errors import incomplete
@@ -56,8 +59,12 @@ def _geometry_checks(basis: Basis, cap: PileCap) -> list[Check]:
 
 
 def cap_analysis(basis: Basis, cap: PileCap, soil: PileCapSoil) -> CapAnalysis:
-    """El análisis del cabezal con la interpolación de las reacciones del perfil."""
-    return analyze(cap, soil, basis.profile.pile_cap.reaction_share)
+    """El análisis del cabezal con la interpolación de las reacciones del perfil y, con method = "stm", su modelo de bielas
+    y tirantes (D-200), calculado una vez para las verificaciones, el resultado y la memoria."""
+    analysis = analyze(cap, soil, basis.profile.pile_cap.reaction_share)
+    if cap.method == "stm" and analysis.factored:
+        return replace(analysis, stm=cap_stm(basis, cap, analysis))
+    return analysis
 
 
 def pile_cap_checks(basis: Basis, cap: PileCap, soil: PileCapSoil, analysis: CapAnalysis | None = None) -> list[Check]:
@@ -69,7 +76,19 @@ def pile_cap_checks(basis: Basis, cap: PileCap, soil: PileCapSoil, analysis: Cap
         error = incomplete("El cabezal no tiene casos mayorados", member=cap.id)
         return [*checks, Check(STRUCTURAL, Status.INCOMPLETE, (error,), member=cap.id)]
     return [*checks, *flexure_checks(basis, cap, analysis), *unresolved_checks(basis, cap, analysis), *strip_checks(basis, cap, analysis),
-            *footing_min_spacing_checks(basis, cap), *shear_checks(basis, cap, analysis), *_connection_checks(basis, cap, analysis)]
+            *footing_min_spacing_checks(basis, cap), *_shear(basis, cap, analysis), *_connection_checks(basis, cap, analysis)]
+
+
+def _shear(basis: Basis, cap: PileCap, analysis: CapAnalysis) -> list[Check]:
+    """El cortante del cabezal: por secciones (guía CRSI) o, con method = "stm", el modelo de bielas y tirantes, que lo
+    reemplaza (ACI 13.2.6.5 y 13.4.6.5; NSR-10 C.15.5.3, D-200). Si el perfil no permite el STM en el cabezal (NSR-10
+    C.15.5.3), su verificación queda BLOCKED y el cortante se revisa por secciones."""
+    model = analysis.stm
+    if cap.method != "stm" or model is None:
+        return shear_checks(basis, cap, analysis)
+    if not model.permitted:
+        return [*model.checks, *shear_checks(basis, cap, analysis)]
+    return list(model.checks)
 
 
 def _connection_checks(basis: Basis, cap: PileCap, analysis: CapAnalysis) -> list[Check]:

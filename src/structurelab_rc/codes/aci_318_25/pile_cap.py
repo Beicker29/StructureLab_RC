@@ -26,6 +26,7 @@ _CRSI_ONE_WAY_MAX = 10.0 * _PSI_TO_MPA  # LS5 y LS6: ≤ 10√f'c
 _CRSI_DEEP_A, _CRSI_DEEP_B = 3.5, 2.5  # factor de viga alta 3.5 − 2.5·Mu/(Vu·d)
 _CRSI_CORNER = 2.0 * _PSI_TO_MPA  # P4: 2√f'c
 _CRSI_CORNER_DEPTH = 330.0  # P4: d ≤ 13 in en la longitud de la sección (decisión del usuario, D-138)
+_DIAGONAL_TENSION = 0.42  # ecuación (23.4.4)
 
 
 def clauses() -> dict[str, str]:
@@ -46,6 +47,8 @@ def clauses() -> dict[str, str]:
         "pile_punching": "13.4.6.5(b) y 22.6 (guia CRSI, estados limite P1 y P3)",
         "adjacent_piles_punching": "13.4.6.5(b) y 22.6 (guia CRSI, estado limite P2, y su extension a grupos)",
         "corner_one_way": "Guia CRSI, estado limite P4 (R13.4.6.7)",
+        "strut_and_tie": "13.2.6.5 y 13.4.6.5 (sin el cortante por secciones); 13.4.6.6",
+        "diagonal_tension": "23.4.4 y 23.4.4.1; R13.2.6.5; Vu con 13.4.6.7",
     }
 
 
@@ -136,3 +139,17 @@ def corner_one_way_stress(*, fc: float, lam: float) -> float:
 def corner_depth_limit() -> float:
     """Guía CRSI, estado límite P4: d que entra en la longitud de la sección, ≤ 330 mm (13 in); en mm."""
     return _CRSI_CORNER_DEPTH
+
+
+def strut_and_tie_permitted(pile_offset: float, pile_depth: float) -> bool:
+    """13.2.6.5: el diseño de las fundaciones por bielas y tirantes (capítulo 23) se permite en todo cabezal; ACI 318-25
+    no limita la distancia del pilote a la columna (pile_offset y pile_depth no se usan, D-200)."""
+    return True
+
+
+def diagonal_tension_limit(*, fc: float, lam: float, d: float, bw: float, tan_theta: float, distributed: bool) -> float | None:
+    """Ecuación (23.4.4) sin φ: 0.42·tanθ·λ·λs·√f'c·bw·d, en N, el límite de Vu para usar βs = 0.75 de la fila (e) de la
+    Tabla 23.4.3(a) (R13.2.6.5 lo pide en los cabezales con STM 3D). λs de 23.4.4.1: 1.0 con la malla de 23.5
+    (distributed) y si no, ecuación (23.4.4.1), √(2/(1 + d/250)) ≤ 1. La norma no limita √f'c en 23.4.4."""
+    lam_s = 1.0 if distributed else min(math.sqrt(2 / (1 + d / _SIZE_REFERENCE)), 1.0)
+    return _DIAGONAL_TENSION * tan_theta * lam * lam_s * math.sqrt(fc) * bw * d

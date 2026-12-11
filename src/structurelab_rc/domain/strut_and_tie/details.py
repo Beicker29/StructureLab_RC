@@ -107,8 +107,10 @@ class SolidDetails:
     """Lo que la verificación 3D necesita además del layout (F7b, D-199): recubrimiento (mm); placas 3D; refuerzo de los
     tirantes; la restricción lateral declarada de las bielas (ACI 23.5.3, como en StmDetails; sin declaración se evalúa
     23.5.3(b) automáticamente); los papeles declarados de las bielas (barra → "boundary", "interior" o "tension"; en 3D
-    una biela solo es de borde por declaración, decisión del usuario); las cadenas de tirantes (D-196); y confinement:
-    False toma βc = 1 en todas las placas (la hipótesis conservadora de MNL-17 E5)."""
+    una biela solo es de borde por declaración, decisión del usuario); las cadenas de tirantes (D-196); confinement:
+    False toma βc = 1 en todas las placas (la hipótesis conservadora de MNL-17 E5); y diagonal_tension: True si el
+    elemento cumple el límite de cortante de ACI 23.4.4 (el cabezal, D-200), con lo que las bielas interiores sin malla
+    van con la fila (e) de la Tabla 23.4.3(a) en el perfil que la tiene."""
 
     cover: float
     plates: tuple[AreaPlate, ...] = ()
@@ -118,3 +120,4 @@ class SolidDetails:
     roles: Mapping[int, str] = field(default_factory=dict)
     chains: tuple[TieChain, ...] = ()
     confinement: bool = True
+    diagonal_tension: bool = False

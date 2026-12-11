@@ -847,6 +847,29 @@ ej. 9):
   the strut», o (c) la biela está en un nudo restringido según 15.5.2.5.
 - **NSR-10:** el PDF del Título C está escaneado, sin capa de texto; C.15 se lee renderizando las páginas en F7c.
 
+## Fuentes de F7c: cabezales (D-200)
+
+Leídas el 2026-12-11 en el PC de la oficina, sin librerías de PDF: un script de Python puro (zlib y Pillow) lee la xref
+comprimida del PDF, extrae la imagen escaneada de cada página (NSR-10) o el texto de su flujo de contenido (ACI). En el
+PDF de NSR-10, el índice de página (desde 0) es la página impresa + 9 (C-271 es el índice 280; C-294, el 303).
+
+- **NSR-10 C.15.5.3 (pág. C-294):** «Cuando la distancia entre el eje de cualquier pilote y el eje de la columna es mayor
+  a dos veces la distancia entre la parte superior del cabezal de los pilotes y la parte superior del pilote, el cabezal
+  de los pilotes debe cumplir con C.11.11 y C.15.5.4. Otros cabezales de pilotes deben cumplir ya sea con el Apéndice
+  C-A, o ambos C.11.11, y C.15.5.4. Si se usa el Apéndice C-A, la resistencia a la compresión efectiva del concreto de los
+  puntales, fce, debe determinarse usando C-A.3.2.2(b).»
+- **CR15.5.3:** los cabezales sobre pilotes en más de un plano pueden diseñarse con modelos tridimensionales de
+  puntal-tensor que cumplan el Apéndice C-A; fce de C-A.3.2.2(b) porque en general no es posible el refuerzo de
+  confinamiento de C-A.3.3.1 y C-A.3.3.2 en un cabezal.
+- **C.15.5.4 (pág. C-294):** la reacción del pilote cuenta completa a dpile/2 o más afuera de la sección, nada a dpile/2
+  o más adentro, interpolada entre ambas (la misma regla de ACI 13.4.6.7; ya implementada en D-138).
+- **ACI 318-25, 23.4.4 y 23.4.4.1 (pág. 486, texto del flujo de contenido):** «If use of βs of 0.75 is based on line (e)
+  of Table 23.4.3(a), member dimensions shall be selected to satisfy Eq. (23.4.4)», Vu ≤ φ·0.42·tanθ·λ·λs·√f′c·bw·d; λs
+  = 1.0 con la malla de 23.5 (a) y, sin ella, (b) ec. (23.4.4.1), λs = √(2/(1 + d/250)) ≤ 1. R23.4.4: la ecuación
+  evita la falla por tensión diagonal, cuya resistencia crece con el ángulo de la biela.
+- La Tabla 23.4.3(a) de ACI 318-25: (d) malla de la Tabla 23.5.1, 0.75; (e) sin ella pero cumpliendo 23.4.4, 0.75; (f)
+  los demás casos, 0.4 (ya en `codes/aci_318_25/strut_and_tie.py`).
+
 ## Datos que no se pudieron extraer con seguridad
 
 Resumen de los **[VERIFICAR]** del documento:

@@ -18,6 +18,7 @@ from structurelab_rc.domain.envelope import Envelope
 from structurelab_rc.domain.footing.combined_beam import two_way_warning
 from structurelab_rc.domain.footing.combined_columns import BEAM_SHEAR
 from structurelab_rc.domain.pile_cap.loads import CapAnalysis
+from structurelab_rc.domain.pile_cap.stm import CapStm
 from structurelab_rc.domain.retaining_wall.pressures import CasePressures
 from structurelab_rc.domain.retaining_wall.section import wall_section
 from structurelab_rc.domain.retaining_wall.thrust import Thrust
@@ -211,7 +212,37 @@ def pile_cap_data(cap: PileCap, soil: PileCapSoil, checks: list[Check], analysis
         "reactions": reactions,
         "status": _status(checks),
         "checks": [{**check_data(check), "case": check.case} for check in checks],
+        **({"stm": {**cap_stm_data(analysis.stm), "outline [mm]": [list(point) for point in cap.outline]}}
+           if analysis.stm is not None else {}),
     }
+
+
+def cap_stm_data(model: CapStm) -> dict[str, Any]:
+    """El STM del cabezal (D-200): la fila de las bielas interiores, los niveles de los nudos, si el perfil lo permite, los
+    casos, el modelo (nudos, barras con sus fuerzas por caso, placas), las franjas de los tirantes, ACI 23.4.4 por cara y
+    los avisos."""
+    data: dict[str, Any] = {"status": model.status.value, "permitted": model.permitted, "row": model.row,
+                            "levels [mm]": [significant(value) for value in model.levels], "cases": list(model.cases),
+                            "nodes": [], "members": [], "plates": [], "ties": [],
+                            "diagonal_tension": [{"case": item.case, "direction": "xy"[item.axis], "face": item.face,
+                                                  "Vu [kN]": significant(kN(item.vu)), "phi Vlim [kN]": significant(kN(item.capacity)),
+                                                  "tan theta": significant(item.tan_theta), "lambda s": significant(item.lam_s),
+                                                  "bw [mm]": significant(item.bw), "d [mm]": significant(item.d)}
+                                                 for item in model.diagonal],
+                            "warnings": list(model.warnings)}
+    layout = model.layout
+    if layout is None:
+        return data
+    used = sorted({node for member in layout.members for node in member.nodes})
+    data["nodes"] = [{"node": node, "xyz [mm]": [significant(value) for value in layout.nodes[node][:3]]} for node in used]
+    data["members"] = [{"bar": member.bar, "nodes": list(member.nodes), "kind": member.kind,
+                        "forces [kN]": [significant(kN(force)) for force in member.forces]} for member in layout.members]
+    data["plates"] = [{"label": label, "nodes": list(plate.nodes), "size [mm]": list(plate.size), "shape": plate.shape}
+                      for label, plate in model.plates]
+    data["ties"] = [{"bar": tie.bar, "direction": tie.direction, "mesh": tie.mat, "line [mm]": significant(tie.line),
+                     "width [mm]": tie.width, "designation": tie.designation, "count": tie.count,
+                     "positions [mm]": [significant(value) for value in tie.positions]} for tie in model.ties]
+    return data
 
 
 def combined_footing_data(footing: CombinedFooting, soil: Soil, checks: list[Check],

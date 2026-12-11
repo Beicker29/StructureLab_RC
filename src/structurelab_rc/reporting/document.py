@@ -175,6 +175,16 @@ _CAP_LIMITATIONS = (
     "Puntal-tensor y requisitos sísmicos de los pilotes: falta implementación.",
     "Grupos de pilotes que punzonan en conjunto: se enumeran todos (el alcance es de hasta 16 pilotes por cabezal, D-152).",
 )
+_CAP_STM_LIMITATIONS = (
+    "Requisitos sísmicos de los pilotes y bielas y tirantes en el sistema sismorresistente: falta implementación.",
+    "STM del cabezal (D-200): la malla de refuerzo distribuido 3D, las franjas concentradas sobre los pilotes y el STM en el "
+    "diseño por búsqueda (F8): pendientes.",
+)
+_CAP_STM_CONVENTIONS = (
+    "Bielas y tirantes 3D (D-198, D-199, D-200): el modelo se genera por optimización de layout en el prisma del cabezal, con "
+    "las reacciones de los pilotes del cabezal rígido (sin la mala ubicación) y las columnas cerrando el equilibrio (el "
+    "peso baja por las columnas); reemplaza el cortante en una y dos direcciones (ACI 13.2.6.5 y 13.4.6.5; NSR-10 C.15.5.3).",
+)
 
 
 def _severity(check: dict[str, Any]) -> tuple[int, float, float, float]:
@@ -1413,9 +1423,10 @@ def _cap_demands(cap: dict[str, Any]) -> list[Block]:
     return blocks
 
 
-def pile_cap_document(results: dict[str, Any], cap: dict[str, Any], full: bool,
-                      drawings: list[DrawingFigure] | None = None) -> list[Block]:
-    """Memoria de un cabezal sobre pilotes (D-138)."""
+def pile_cap_document(results: dict[str, Any], cap: dict[str, Any], full: bool, drawings: list[DrawingFigure] | None = None,
+                      stm_figures: list[tuple[Path, float]] | None = None) -> list[Block]:
+    """Memoria de un cabezal sobre pilotes (D-138); con el STM, su modelo, sus figuras en planta y alzado y sus
+    verificaciones (D-200)."""
     items: list[Located] = [(f"caso {check['case']}" if check.get("case") else "todo el cabezal", check) for check in cap["checks"]]
     kinds = [reaction["kind"] for reaction in cap["reactions"]]
     counts = {kind: kinds.count(kind) for kind in ("service", "factored")}
@@ -1433,11 +1444,69 @@ def pile_cap_document(results: dict[str, Any], cap: dict[str, Any], full: bool,
         (_CHAPTER_TITLES["punching"], lambda n: _chapter("punching", n, items, full)),
         (_CHAPTER_TITLES["development"], lambda n: _chapter("development", n, items, full)),
         (_CHAPTER_TITLES["bearing"], lambda n: _chapter("bearing", n, items, full)),
+        *_cap_stm_chapters(cap, items, full, stm_figures),
         ("Índices DCR", lambda _: _dcr(items)),
         *_detailing_chapter(cap, drawings),
-        ("Notas y limitaciones", lambda _: _notes(results, _CAP_CONVENTIONS, _CAP_LIMITATIONS)),
+        ("Notas y limitaciones", lambda _: _notes(results, *_cap_notes(cap))),
     ]
     return _assemble(head, chapters)
+
+
+def _cap_notes(cap: dict[str, Any]) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Las convenciones y limitaciones del cabezal; con el STM (D-200), las suyas."""
+    if "stm" not in cap:
+        return _CAP_CONVENTIONS, _CAP_LIMITATIONS
+    return (*_CAP_CONVENTIONS, *_CAP_STM_CONVENTIONS), _CAP_STM_LIMITATIONS
+
+
+_ROWS = {"diagonal_tension_checked": "fila (e) de la Tabla 23.4.3(a), βs = 0.75 (cumple 23.4.4 en las dos direcciones)",
+         "other": "fila (f) de la Tabla 23.4.3(a), βs = 0.4 (sin malla ni 23.4.4)",
+         "bottle_unreinforced": "C-A.3.2.2(b), βs = 0.60λ (C.15.5.3)"}
+
+
+def _cap_stm_chapters(cap: dict[str, Any], items: list[Located], full: bool,
+                      figures: list[tuple[Path, float]] | None) -> list[tuple[str, Callable[[str], list[Block]]]]:
+    """El modelo de bielas y tirantes del cabezal, con sus figuras, y sus verificaciones (D-200), si el cabezal lo usa."""
+    stm = cap.get("stm")
+    if stm is None:
+        return []
+    captions = ("Modelo de bielas y tirantes en planta, envolvente", "Modelo de bielas y tirantes en alzado (x–z), envolvente")
+    images: list[Block] = [{"kind": "image", "path": str(path), "aspect": aspect, "caption": caption}
+                           for (path, aspect), caption in zip(figures or [], captions, strict=False)]
+    return [("Modelo de bielas y tirantes", lambda _: [*_cap_stm_model(stm), *images]),
+            (_CHAPTER_TITLES["strut_and_tie"], lambda n: _chapter("strut_and_tie", n, items, full))]
+
+
+def _cap_stm_model(stm: dict[str, Any]) -> list[Block]:
+    """Texto del método con sus hipótesis, 23.4.4 por cara, las barras con sus fuerzas y las franjas de los tirantes."""
+    if not stm["permitted"]:
+        return [{"kind": "p", "text": "El perfil no permite el STM en este cabezal (NSR-10 C.15.5.3): se verifica por secciones."}]
+    bottom, top = stm["levels [mm]"]
+    text = (f"Modelo 3D por optimización de layout (D-198) en el prisma del cabezal, con las verificaciones de D-199. "
+            f"Hipótesis del módulo: brazo 2d − h = {number(top - bottom, 'mm')} mm, con los nudos inferiores a "
+            f"{number(bottom, 'mm')} mm de la cara inferior (centroide de la malla inferior) y los superiores a la misma "
+            "distancia de la cara superior; es conservador frente a MNL-17 E5 (29 in con este criterio, 29.5 in en el libro). "
+            f"Bielas interiores: {_ROWS.get(stm['row'], stm['row'] or '–')}.")
+    blocks: list[Block] = [{"kind": "p", "text": text}]
+    blocks += [{"kind": "alert", "text": warning} for warning in stm["warnings"]]
+    if stm["diagonal_tension"]:
+        rows = [[item["case"], item["direction"], item["face"], number(item["Vu [kN]"], "kN"), number(item["phi Vlim [kN]"], "kN"),
+                 f"{item['tan theta']:.3f}", f"{item['lambda s']:.3f}"] for item in stm["diagonal_tension"]]
+        blocks += [{"kind": "p", "text": "ACI 23.4.4 por dirección (R13.2.6.5): Vu del cuerpo libre en la cara de la columna con "
+                                         "la reacción interpolada de 13.4.6.7; θ de la diagonal proyectada en el plano."},
+                   {"kind": "table", "headers": ["Caso", "Dirección", "Cara", "Vu (kN)", "φVlím (kN)", "tanθ", "λs"], "rows": rows}]
+    cases = stm["cases"]
+    members = [[str(m["bar"]), f"{m['nodes'][0]}–{m['nodes'][1]}", {"strut": "biela", "tie": "tirante"}.get(m["kind"], "mixta"),
+                *(number(force, "kN") for force in m["forces [kN]"])] for m in stm["members"]]
+    if members:
+        blocks.append({"kind": "table", "headers": ["Barra", "Nudos", "Tipo", *(f"{case} (kN)" for case in cases)], "rows": members})
+    ties = [[str(t["bar"]), t["direction"] or "–", t["mesh"] or "–", number(t["line [mm]"], "mm"), number(t["width [mm]"], "mm"),
+             f"{t['count']} {t['designation']}".strip()] for t in stm["ties"]]
+    if ties:
+        blocks += [{"kind": "p", "text": "Franja de cada tirante (D-200): las barras de la malla de su dirección dentro del ancho del "
+                                         "pilote, centrado en la línea del tirante (MNL-17 E5, Step 7; ACI 23.8.1 / NSR C-A.4.2)."},
+                   {"kind": "table", "headers": ["Barra", "Dirección", "Malla", "Línea (mm)", "Franja (mm)", "Barras"], "rows": ties}]
+    return blocks
 
 
 _WALL_CONVENTIONS = (
@@ -1837,6 +1906,7 @@ class Figures:
     diagrams: dict[str, list[Path]] = field(default_factory=dict)
     loads: dict[str, list[Path]] = field(default_factory=dict)
     stm: dict[str, list[Path]] = field(default_factory=dict)  # D-195: el modelo de cada región de bielas y tirantes
+    caps: dict[str, list[tuple[Path, float]]] = field(default_factory=dict)  # D-200: el STM de cada cabezal, planta y alzado
 
 
 def report_documents(results: dict[str, Any], *, full: bool = False, figures: Figures | None = None,
@@ -1855,7 +1925,8 @@ def report_documents(results: dict[str, Any], *, full: bool = False, figures: Fi
     documents += [combined_document(results, footing, full, (own.pressure.get(footing["id"]), own.diagrams.get(footing["id"])),
                                     _drawn(drawings, footing))
                   for footing in results.get("combined_footings", [])]
-    documents += [pile_cap_document(results, cap, full, _drawn(drawings, cap)) for cap in results.get("pile_caps", [])]
+    documents += [pile_cap_document(results, cap, full, _drawn(drawings, cap), own.caps.get(cap["id"]))
+                  for cap in results.get("pile_caps", [])]
     documents += [retaining_wall_document(results, wall, full, (own.loads.get(wall["id"]), own.diagrams.get(wall["id"])),
                                           _drawn(drawings, wall))
                   for wall in results.get("retaining_walls", [])]

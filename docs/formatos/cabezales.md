@@ -36,6 +36,8 @@ Tiene los campos de la zapata aislada ([zapatas](zapatas.md)): `id`, `quantity` 
 | `pile.embedment` | mm | Empotramiento del pilote en el cabezal. |
 | `piles[]` | | `id`, `x`, `y` (mm, respecto al centroide del cabezal) y, con cargas de los pilotes, `loads`. |
 | `mislocation_mm` | mm | Tolerancia de mala ubicación de los pilotes, obligatoria. Con ACI 318-25, menor que 75 mm no cumple (13.4.1.4). |
+| `method` | | `sections` (por omisión, la guía CRSI) o `stm`, el modelo de bielas y tirantes 3D, que reemplaza el cortante en una y dos direcciones (D-200; abajo). |
+| `stm` | | Opciones del STM: `grid_spacing` (300 mm), `joint_fraction` (0.06), `geometry` (`true`), `time_limit` (600 s) y `chain_angle` (5°, el desvío con el que un tirante toma la malla de x o de y). |
 | `columns[].loads` | | Con `loads_from: column`, las cargas de la columna, como en la zapata aislada; todas las columnas con los mismos casos y factores. Con `loads_from: piles`, opcionales y solo mayoradas (casos de los pilotes): dan la carga de la columna para el aplastamiento, los pasadores y las secciones que la necesitan; si faltan, esas revisiones quedan INCOMPLETO (con una sola columna, su carga sale del equilibrio, D-138). |
 | `reactions_include_weight` | | Obligatorio con cargas de los pilotes: si sus reacciones ya incluyen el peso del cabezal, el relleno y las sobrecargas. Si no, se suman repartidos por igual. |
 
@@ -116,6 +118,28 @@ contorno, la distancia de los pilotes a los bordes y, en cada recorte, el cortan
 al recorte a dp/2 + d (d ≤ 330 mm) del pilote más cercano; P3 solo en las esquinas sin recortar. El despiece da barras de
 largo variable (de borde a borde del contorno menos el recubrimiento, medido a lo largo de la barra) y el dibujo, el
 contorno real. El As mínimo, la separación y la franja central se revisan con las mallas completas.
+
+## Bielas y tirantes (`method = "stm"`, D-200)
+
+El cabezal se verifica con el modelo 3D de bielas y tirantes (D-198, D-199) en lugar del cortante en una y dos
+direcciones (ACI 13.2.6.5 y 13.4.6.5; NSR-10 C.15.5.3). Las demás verificaciones (pilotes, geometría, flexión de las
+mallas, desarrollo, pasadores y aplastamiento) se mantienen.
+
+- **NSR-10 C.15.5.3:** con un pilote a más de 2·(h − empotramiento) del eje de la columna, el STM queda BLOCKED y el
+  cabezal se verifica por secciones; si se permite, los puntales van con C-A.3.2.2(b).
+- **ACI 23.4.4 por dirección (R13.2.6.5):** en x y en y, en las caras de la columna, con Vu de 13.4.6.7, bw el ancho del
+  cabezal, d la promedio de la malla inferior, θ de la diagonal proyectada (de la columna al pilote más lejano) y λs de
+  23.4.4.1. Si cumplen las dos direcciones, las bielas interiores van con la fila (e) de la Tabla 23.4.3(a) (0.75); si
+  no, con la (f) (0.4).
+- **Modelo (hipótesis del módulo):** nudos inferiores en el centroide de la malla inferior y superiores a la misma
+  distancia de la cara superior (brazo 2d − h); cada pilote en su nudo central con su reacción del cabezal rígido (sin la
+  mala ubicación) y cada columna en cinco puntos (centro y ±c/4) que cierran el equilibrio (el peso baja por las
+  columnas). Una combinación del STM por caso mayorado.
+- **Tirantes:** las barras de la malla de su dirección dentro del ancho del pilote, centrado en la línea del tirante. Un
+  tirante que no es paralelo a x ni a y (desvío > `chain_angle`) no tiene refuerzo: «Tirante: franja» y «Tirante: area»
+  dan FAIL.
+- **Salida:** `stm` en el cabezal (fila, niveles, casos, nudos, barras con sus fuerzas, placas, franjas, 23.4.4 y avisos)
+  y las figuras `stm_<cabezal>_planta.svg` y `stm_<cabezal>_alzado.svg` en la memoria.
 
 ## Dibujo (D-138, D-166)
 

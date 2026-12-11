@@ -135,7 +135,7 @@ def region_analysis(basis: Basis, region: StmRegion) -> RegionAnalysis:
             stop, remaining, warnings = "", 0, list(layout.warnings)
             ground, restraints, final_options = built.gs, built.restraints, layout_options
         if layout.status == OPTIMAL:
-            layout = _reported(ground, restraints, loads, layout, final_options, warnings)
+            layout = reported_layout(ground, restraints, loads, layout, final_options, warnings)
     except SolverUnavailable as error:
         return RegionAnalysis(region, Status.BLOCKED, (blocked(str(error), member=region.id),), stresses=stresses)
     except ValueError as error:
@@ -179,7 +179,7 @@ def _keeping(layout: LayoutResult) -> float:
     return KEEP_MARGIN * min(working) / largest
 
 
-def _reported(gs: GroundStructure, restraints: Mapping[int, tuple[bool, ...]], loads: Sequence[Sequence[float]],  # noqa: PLR0913, PLR0917
+def reported_layout(gs: GroundStructure, restraints: Mapping[int, tuple[bool, ...]], loads: Sequence[Sequence[float]],  # noqa: PLR0913, PLR0917
               layout: LayoutResult, options: LayoutOptions, warnings: list[str]) -> LayoutResult:
     """El modelo reportado en equilibrio (ajuste del usuario, D-194). Con dos áreas, el filtro de los miembros (umbral
     relativo a la mayor área total, que es la de concreto de una biela, D-186) dejaba fuera tirantes de acero con fuerza.

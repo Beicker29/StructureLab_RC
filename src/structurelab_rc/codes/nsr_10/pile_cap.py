@@ -1,6 +1,7 @@
 """Cabezales sobre pilotes según NSR-10 Título C, C.15.5.3, C.15.5.4 y C.15.7 (D-138).
 
-C.15.5.3 permite en todos los cabezales el método por secciones (C.11.11 con C.15.5.4). NSR-10 no exige empotramiento
+C.15.5.3 permite en todos los cabezales el método por secciones (C.11.11 con C.15.5.4) y el Apéndice C-A solo en los que
+tienen todos sus pilotes a no más de 2 veces la altura sobre el pilote del eje de la columna (D-200). NSR-10 no exige empotramiento
 del pilote, borde del cabezal ni tolerancia de mala ubicación (esta se declara y se aplica, D-138). Los límites de la
 cara de la columna son los de la guía CRSI "Design Guide for Pile Caps" (2015, estados límite 4 a 6), con sus
 constantes en √psi pasadas a √MPa con el factor 0.083 (2√f'c → 0.17√f'c; decisión del usuario, D-138).
@@ -18,6 +19,7 @@ _CRSI_ONE_WAY_MAX = 10.0 * _PSI_TO_MPA  # LS5 y LS6: ≤ 10√f'c
 _CRSI_DEEP_A, _CRSI_DEEP_B = 3.5, 2.5  # factor de viga alta 3.5 − 2.5·Mu/(Vu·d)
 _CRSI_CORNER = 2.0 * _PSI_TO_MPA  # P4: 2√f'c
 _CRSI_CORNER_DEPTH = 330.0  # P4: d ≤ 13 in en la longitud de la sección (decisión del usuario, D-138)
+_STM_DEPTH_RATIO = 2.0  # C.15.5.3: pilote a más de 2 veces la altura sobre él → por secciones
 
 
 def clauses() -> dict[str, str]:
@@ -38,6 +40,8 @@ def clauses() -> dict[str, str]:
         "pile_punching": "C.11.11.2.1 (guia CRSI, estados limite P1 y P3)",
         "adjacent_piles_punching": "C.11.11.2.1 (guia CRSI, estado limite P2, y su extension a grupos)",
         "corner_one_way": "Guia CRSI, estado limite P4",
+        "strut_and_tie": "C.15.5.3 (Apendice C-A, puntales con C-A.3.2.2(b))",
+        "diagonal_tension": "no aplica en NSR-10",
     }
 
 
@@ -120,3 +124,16 @@ def corner_one_way_stress(*, fc: float, lam: float) -> float:
 def corner_depth_limit() -> float:
     """Guía CRSI, estado límite P4: d que entra en la longitud de la sección, ≤ 330 mm (13 in); en mm."""
     return _CRSI_CORNER_DEPTH
+
+
+def strut_and_tie_permitted(pile_offset: float, pile_depth: float) -> bool:
+    """C.15.5.3: si la distancia del eje de un pilote al eje de la columna (pile_offset) es mayor que 2 veces la de la cara
+    superior del cabezal a la parte superior del pilote (pile_depth), el cabezal debe cumplir C.11.11 y C.15.5.4 (por
+    secciones); los demás pueden usar el Apéndice C-A (leído de la pág. C-294, D-200)."""
+    return pile_offset <= _STM_DEPTH_RATIO * pile_depth
+
+
+def diagonal_tension_limit(*, fc: float, lam: float, d: float, bw: float, tan_theta: float, distributed: bool) -> float | None:
+    """NSR-10 no tiene el límite de ACI 23.4.4: None. Con el Apéndice C-A, los puntales del cabezal van con C-A.3.2.2(b)
+    (C.15.5.3, D-200)."""
+    return None

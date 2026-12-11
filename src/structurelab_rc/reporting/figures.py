@@ -685,6 +685,42 @@ def stm_figures(results: dict[str, Any], folder: Path) -> dict[str, list[Path]]:
     return figures
 
 
+def _cap_projection(cap: dict[str, Any], view: str) -> dict[str, Any]:
+    """El modelo 3D del STM de un cabezal (D-200) proyectado como una región de F6b: en planta (x, y) o en alzado (x, z),
+    sin placas, sin marcas de FAIL (las verificaciones del cabezal no se ubican por barra en el plano) y sin rótulos de las
+    barras (en la proyección se tapan; las fuerzas van en la tabla de la memoria)."""
+    stm = cap["stm"]
+    geometry = cap["geometry [mm]"]
+    if view == "planta":
+        outline = stm["outline [mm]"]
+        nodes = [{"node": n["node"], "x [mm]": n["xyz [mm]"][0], "y [mm]": n["xyz [mm]"][1]} for n in stm["nodes"]]
+    else:
+        hx, h = geometry["lx"] / 2, geometry["h"]
+        outline = [[-hx, 0.0], [hx, 0.0], [hx, h], [-hx, h]]
+        nodes = [{"node": n["node"], "x [mm]": n["xyz [mm]"][0], "y [mm]": n["xyz [mm]"][2]} for n in stm["nodes"]]
+    return {"id": f"{cap['id']} ({view})", "title": "Cabezal", "labels": False,
+            "geometry": {"outline [mm]": outline, "openings [mm]": [], "cover [mm]": 0.0}, "nodes": nodes,
+            "members": stm["members"], "plates": [], "checks": [],
+            "combinations": [{"id": case} for case in stm["cases"]]}
+
+
+def cap_stm_figures(results: dict[str, Any], folder: Path) -> dict[str, list[tuple[Path, float]]]:
+    """Por cabezal con STM (D-200): stm_<cabezal>_planta.svg y stm_<cabezal>_alzado.svg, la envolvente del modelo 3D en
+    planta (x, y) y en alzado (x, z), con su proporción alto/ancho."""
+    figures: dict[str, list[tuple[Path, float]]] = {}
+    for cap in results.get("pile_caps", []):
+        if not cap.get("stm", {}).get("members"):
+            continue
+        folder.mkdir(parents=True, exist_ok=True)
+        figures[cap["id"]] = []
+        for view in ("planta", "alzado"):
+            region = _cap_projection(cap, view)
+            path = folder / f"stm_{_file_slug(cap['id'])}_{view}.svg"
+            path.write_text(stm_svg(region, None), encoding="utf-8", newline="\n")
+            figures[cap["id"]].append((path, stm_aspect(region)))
+    return figures
+
+
 def _force_text(force: float) -> str:
     return f"{force:.0f}" if force >= 10 else f"{force:.1f}"  # noqa: PLR2004 - kN: sin decimales desde 10 kN
 
@@ -877,7 +913,7 @@ def stm_svg(region: dict[str, Any], combination: str | None) -> str:
         return left + (x - x0) * scale, _STM_TOP + (y1 - y) * scale
 
     largest = max((abs(f) for member in region["members"] for f in member["forces [kN]"]), default=0.0) or 1.0
-    title = f"Región {region['id']} · " + ("envolvente" if combination is None else combination)
+    title = f"{region.get('title', 'Región')} {region['id']} · " + ("envolvente" if combination is None else combination)
     geometry = region["geometry"]
     parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{_STM_WIDTH}" height="{height:.0f}" '
              f'viewBox="0 0 {_STM_WIDTH} {height:.0f}">',
@@ -893,7 +929,8 @@ def stm_svg(region: dict[str, Any], combination: str | None) -> str:
     parts += _stm_lines(drawn, failing_bars)
     node_parts, placed = _stm_nodes(nodes, failing_nodes)
     parts += node_parts
-    parts += _stm_labels(drawn, combination is None and len(region["combinations"]) > 1, placed)
+    if region.get("labels", True):  # las proyecciones del cabezal (D-200) van sin rótulos: las fuerzas, en la tabla
+        parts += _stm_labels(drawn, combination is None and len(region["combinations"]) > 1, placed)
     parts += _stm_footer(_STM_TOP + (y1 - y0) * scale, left, (x1 - x0, scale, largest), any(item[6] == "mixed" for item in drawn))
     parts.append("</svg>")
     return "\n".join(parts) + "\n"
