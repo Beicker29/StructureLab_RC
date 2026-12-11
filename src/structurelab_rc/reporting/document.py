@@ -1501,12 +1501,33 @@ def _cap_stm_model(stm: dict[str, Any]) -> list[Block]:
                 *(number(force, "kN") for force in m["forces [kN]"])] for m in stm["members"]]
     if members:
         blocks.append({"kind": "table", "headers": ["Barra", "Nudos", "Tipo", *(f"{case} (kN)" for case in cases)], "rows": members})
-    ties = [[str(t["bar"]), t["direction"] or "–", t["mesh"] or "–", number(t["line [mm]"], "mm"), number(t["width [mm]"], "mm"),
-             f"{t['count']} {t['designation']}".strip()] for t in stm["ties"]]
-    if ties:
-        blocks += [{"kind": "p", "text": "Franja de cada tirante (D-200): las barras de la malla de su dirección dentro del ancho del "
-                                         "pilote, centrado en la línea del tirante (MNL-17 E5, Step 7; ACI 23.8.1 / NSR C-A.4.2)."},
-                   {"kind": "table", "headers": ["Barra", "Dirección", "Malla", "Línea (mm)", "Franja (mm)", "Barras"], "rows": ties}]
+    return [*blocks, *_cap_stm_reinforcement(stm["reinforcement"])]
+
+
+def _cap_stm_reinforcement(proposal: dict[str, Any]) -> list[Block]:
+    """El armado que propone el STM (D-201): las franjas, los tirantes verticales y la malla de fondo."""
+    blocks: list[Block] = [{"kind": "p", "text": "Armado propuesto por el STM (D-201): una franja por cadena de tirantes, en su "
+                                                 "dirección, del ancho del pilote (si sus extremos son pilotes) o de wt, con las barras "
+                                                 "del mayor Ats,req de la cadena; los tirantes verticales con los pasadores de la "
+                                                 "columna o el anclaje del pilote; la malla mínima de fondo fuera de las franjas. "
+                                                 "Las franjas que se cruzan van en niveles distintos, apilados desde el "
+                                                 "recubrimiento; los nudos inferiores del modelo, en el centroide ponderado de las "
+                                                 "franjas inferiores (hipótesis del módulo)."}]
+    bands = [[", ".join(map(str, b["bars"])), f"{b['angle [deg]']:.0f}", b["face"], str(b["level"]), number(b["width [mm]"], "mm"),
+              f"{b['count']} {b['designation']}" + (f" en {b['layers']} capas" if b["layers"] > 1 else ""),
+              number(b["centroid [mm]"], "mm"), number(b["Ats,req [mm2]"], "mm2"), number(b["As [mm2]"], "mm2"),
+              "sí" if b["fits"] else "no"] for b in proposal["bands"]]
+    if bands:
+        blocks.append({"kind": "table", "headers": ["Tirantes", "Ángulo (°)", "Cara", "Nivel", "Ancho (mm)", "Barras", "Centroide (mm)",
+                                                    "Ats,req (mm²)", "As (mm²)", "Cabe"], "rows": bands})
+    verticals = [[str(v["bar"]), "columna" if v["source"] == "column" else "pilote", v["owner"],
+                  f"{v['count']} {v['designation']}" if v["count"] else "faltan"] for v in proposal["verticals"]]
+    if verticals:
+        blocks.append({"kind": "table", "headers": ["Tirante vertical", "Sobre", "Elemento", "Barras"], "rows": verticals})
+    mesh = proposal["mesh"]["bottom"]
+    if mesh is not None:
+        blocks.append({"kind": "p", "text": f"Malla de fondo inferior: {mesh['x']['designation']} a {mesh['x']['spacing']:.0f} mm en "
+                                            f"x y {mesh['y']['designation']} a {mesh['y']['spacing']:.0f} mm en y (D-140)."})
     return blocks
 
 

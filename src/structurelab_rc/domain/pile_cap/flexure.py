@@ -6,7 +6,9 @@ from structurelab_rc.domain.basis import Basis
 from structurelab_rc.domain.check import Check
 from structurelab_rc.domain.flexure_strength import RectangularSection, required_area
 from structurelab_rc.domain.footing.flexure import SectionRules, Values, mat_flexure_checks
-from structurelab_rc.domain.footing.mesh import BarRow, mat_rows
+from structurelab_rc.domain.footing.mesh import BarRow, band_area, mat_rows
+
+__all__ = ["SHRINKAGE", "band_area", "cap_rules", "flexure_checks", "shrinkage_checks"]
 from structurelab_rc.domain.pile_cap.loads import CapAnalysis
 from structurelab_rc.domain.pile_cap.outline import section_row
 from structurelab_rc.domain.status import Status

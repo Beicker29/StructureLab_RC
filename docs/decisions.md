@@ -6309,6 +6309,122 @@
 - **Huellas del cierre (cambio registrado):** cambian las memorias de los 21 cabezales por secciones (el texto de
   limitaciones) y el resultado de los dos `cabezal_stm` (la restricción y +ΔR).
 
+### D-201: STM, fase F7d: el STM diseña el refuerzo del cabezal
+
+- **Fecha:** 2026-12-11
+- **Problema:** en F7c (D-200) el STM verificaba la malla declarada y, con la malla uniforme, fallaba donde las secciones
+  cumplen. Decisión del usuario tras F7c: en los cabezales, las secciones sirven para diseño y verificación y **el STM
+  solo para diseño**. Con `method = "stm"` el usuario no declara la malla: el STM propone el refuerzo, lo verifica y lo
+  despieza.
+- **Norma leída** (texto del PDF de ACI 318-25; NSR-10 de D-200):
+  - **13.2.6.5:** «Foundation design in accordance with the strut-and-tie method, Chapter 23, shall be permitted.»
+  - **R13.2.6.5:** «Pile caps may be designed using a three-dimensional strut-and-tie model satisfying Chapter 23
+    (Adebar et al. 1990) provided the shear force limits of 23.4.4 are also satisfied.»
+  - **13.4.6.5:** «Except for pile caps designed in accordance with 13.2.6.5, the pile cap shall be designed such that
+    (a) is satisfied for one-way foundations and (a) and (b) are satisfied for two-way foundations»: (a) φVn ≥ Vu de
+    22.5 (una dirección) y (b) φvn ≥ vu de 22.6 (dos direcciones), con Vu de 13.4.6.7.
+  - **NSR-10 C.15.5.3:** el Apéndice C-A sustituye «C.11.11 y C.15.5.4», los dos de cortante.
+  - **Conclusión (corrección del usuario):** ninguna de las dos normas dice que el STM reemplace la flexión, solo el
+    cortante en una y dos direcciones. **La flexión por secciones se mantiene** con `method = "stm"`.
+- **Decisiones del usuario (consulta de F7d, 2026-12-11):**
+  1. **Layout sin restringir la dirección horizontal de los tirantes.** Se revierte la restricción a_t = 0 fuera de x,
+     y o z del cierre de F7c (D-200; `LayoutOptions.tie_axes` y `tie_angle` se eliminaron). Solo como desempate entre
+     soluciones de igual volumen: el costo del acero de las barras no alineadas con x ni y se multiplica por (1 + ε),
+     ε = 10⁻⁶ (`preferred_axes`, `preference`).
+  2. **Tirantes verticales solo dentro del área de la columna o de un pilote** (`vertical_steel_zones`,
+     `vertical_angle` = `chain_angle`): una barra casi vertical lleva acero solo si sus dos extremos caen en planta en la
+     misma zona. Las oblicuas en 3D, en ninguna (solo bielas). Bajo la columna, la mitad de sus pasadores (los de su mitad
+     del área); sobre un pilote, `pile.anchorage` (campo nuevo, `{designation, count}`); sin ellos, INCOMPLETE. Horquillas
+     propuestas: F8.
+  3. **Una franja por cadena** de tirantes horizontales colineales (D-196), en la dirección del tirante (ortogonal,
+     diagonal u oblicua), de cara a cara menos el recubrimiento a lo largo de su eje, con las barras del mayor Ats,req de
+     la cadena (`choose_bars`, D-194/D-197, capas hasta `max_layers`, designación común por ancho). **Ancho:** el del
+     pilote si los dos extremos de la cadena son pilotes; si no, wt = 2·(h − d) (D-185). Las franjas que se cruzan en
+     planta van en niveles distintos (de abajo arriba por mayor Ats,req). Anulaciones por punto (`overrides`), como en
+     2D.
+  4. **Malla de fondo** fuera de las franjas: la regla mínima de los cabezales (D-138/D-140), As = mín(As,mín, ρt·b·h)
+     por franja de 1 m, con la separación máxima del perfil y la menor barra permitida. La superior, solo si el modelo
+     pide tirantes arriba.
+  5. **Verificaciones con `method = "stm"`:** el STM (en lugar del cortante en una y dos direcciones), la flexión por
+     secciones, las geotécnicas, la geometría, los pasadores y el aplastamiento, y el mínimo y la separación de la malla
+     de fondo. En la flexión, **cada franja aporta As·cos²θ** en la dirección de cada sección (θ entre la franja y las
+     barras de la sección; criterio de Wood–Armer, hipótesis citada), más la malla de fondo que cruza la sección.
+  6. **Despiece, cartilla, DL-NET y dibujo** con las barras oblicuas.
+  7. **Nivel de los nudos (consulta durante la implementación):** las franjas se apilan desde el recubrimiento y su
+     centroide sube sobre el nivel supuesto. Subir los nudos a la franja más alta divergía: el brazo baja, crece el acero,
+     entran más capas y 2d − h llega a ser negativo en los cabezales de 6 y 9 pilotes. **Decisión: los nudos inferiores
+     en el centroide ponderado de las franjas inferiores**, Σ As·d / Σ As (como la d promedio de la malla de D-200), y los
+     superiores a la misma distancia de la cara superior. El STM se repite hasta 5 veces hasta que el centroide y el
+     nivel coinciden a 5 mm; si no converge o el brazo deja de ser positivo, «Cabezal: bielas y tirantes» FAIL con el
+     motivo. Cada tirante lleva en su `TieBars` el centroide real de su franja (wt y anclaje).
+- **Hipótesis del módulo** (la norma no las fija; en la memoria):
+  - **Malla provisional:** al validar, con `method = "stm"` se inserta una malla inferior con la primera barra de
+    `stm.reinforcement.bars` a 300 mm, que solo da la d con la que arranca el modelo (`cap_strength`); la reemplaza el
+    armado propuesto.
+  - **Apilado:** cada nivel en planta ocupa la altura de su franja más alta, n·db + (n − 1)·s (n capas, s la separación
+    libre entre capas del perfil); los niveles se tocan (barra sobre barra donde se cruzan). La malla de fondo no cambia
+    los niveles.
+  - **Zonas de los pilotes circulares:** el cuadrado circunscrito.
+  - **Nudos en la vertical:** sobre cada pilote (nivel superior) y bajo cada punto de la columna (nivel inferior), para
+    que sus tirantes z tengan barra aunque no caigan sobre la malla de 300 mm. Sin ellos, el cabezal de tres pilotes
+    con sismo era infactible (columna en y = −253.6 y pilote en y = 439.2).
+  - **Malla de fondo:** se quitan las barras de la malla que caen dentro de una franja paralela.
+  - **Vista «Franjas del STM»** en el plano: el eje y el ancho de cada franja, con su rótulo.
+- **Mediciones** (ACI, nivel ordinario, s = 300 mm, `joint_fraction` 0.06, una combinación 1.2D + 1.6L, los cabezales
+  de las pruebas; «a» es la distancia de la cara inferior a los nudos inferiores, al final de las pasadas):
+
+  | Cabezal | Nudos / bielas / tirantes | Franjas propuestas (Ats,req) | a (mm) | Ats,req mayor, 1.ª pasada → final | Tiempo | Lo que falla |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | 4 pilotes, 2000 × 2000 × 900 | 10 / 12 / 2 (diagonales) | 2 diagonales de 8 #9 en 2 capas (5135 mm²) | 232 | 3933 → 5135 (+31 %) | 7 s | bielas 12 (fila (f): 23.4.4 no cumple) |
+  | 3 pilotes en triángulo, h = 900 | 9 / 16 / 3 (por los lados) | 3 de 6 #7 (2108 y 2184 mm²), centroides 161, 183 y 206 mm | 183 | 2050 → 2184 (+7 %) | 2 s | bielas 4 |
+  | 6 pilotes (2 × 3), h = 1000 | 12 / 16 / 5 | 2 diagonales de 10 #10 en 2 capas (7118), 1 en y de 5 #10 (3728), 2 en x de 2 #10 (1061) | 277 | 4666 → 7118 (+53 %) | 46 s | bielas 14, nudos 2, ángulos 4, 23.4.4 y la franja central γs de la malla de fondo |
+  | 9 pilotes (3 × 3), h = 1200 | 15 / 21 / 4 | 2 diagonales de 10 #10 en 2 capas (7708), 2 ortogonales de 8 #10 en 2 capas (5465) | 319 | 4985 → 7708 (+55 %) | 145 s | bielas 21, nudos 3, cabida 4, ángulos 4, 23.4.4 y el área mínima de pasadores |
+
+  - Todas las franjas caben y cumplen «Tirante: area». Lo que falla son las bielas con βs de la fila (f) (0.4) o de 0.6
+    sin la malla de 23.5, como en F7c: la propuesta del refuerzo no cambia las bielas.
+  - El apilado de los niveles donde se cruzan las franjas sube los nudos y aumenta el acero: hasta +55 % frente a la
+    primera pasada, con los nudos en la malla provisional.
+  - Con el centroide de la franja más alta (la primera versión), los de 6 y 9 pilotes divergían (2d − h < 0 en la
+    segunda repetición); con el ponderado convergen en 3 pasadas y el de 4 pilotes, en 5 (oscila entre 240 y 232 mm).
+  - **Ejemplos** (tres combinaciones, el sismo se invierte, riesgo 12): `cabezal_stm` de ACI con 54 miembros y 12
+    franjas (#8), a = 224 mm; el de NSR con 50 miembros y 13 franjas. Los dos fallan: bielas, nudos, cabida, anclajes y
+    los tirantes verticales bajo la columna, donde la mitad de los pasadores (4 #6, 1136 mm²) no alcanza la tracción del
+    sismo (1365 y 1892 mm²). `cabezal_stm_tres_pilotes`: en ACI no converge (el centroide queda en 223.7 mm y los nudos
+    en 236.7 mm tras 5 pasadas: FAIL con el motivo); en NSR, a = 224 mm, falla por bielas, nudos y anclajes. Los cuatro
+    corren en unos 4 minutos.
+- **Implementación:**
+  - `mechanics/stm/layout.py`: `vertical_steel_zones`, `vertical_angle`, `preferred_axes` y `preference` en
+    `LayoutOptions` (sin `tie_axes` ni `tie_angle`), `steel_forbidden` y el factor del acero.
+  - `model/footing.py`: `Band` y `Mat.bands` (solo en los cuerpos que las admiten, `allows_bands`); `model/pile_cap.py`:
+    `PileAnchorage`, `CapStmReinforcement` (`bars`, `min_count`, `max_layers`, `clear_spacing`, `end`, `overrides`), la
+    malla provisional y el error si se declara la malla con `stm`.
+  - `design/pile_cap/stm.py` (nuevo): `propose` → `CapReinforcement` (franjas, verticales, mallas, `TieBars` por barra).
+  - `domain/pile_cap/stm.py`: `cap_stm` con las pasadas del nivel, `_vertical_zones`, `_proposal_checks`; sin `tie_band`.
+    `CapStm.cap`, el cabezal con el armado propuesto, que usan las demás verificaciones, el resultado y el despiece.
+  - `domain/footing/mesh.py`: `BarRow.extra_area` (Σ As·cos²θ) y `band_area`; `domain/footing/detailing.py`: las barras
+    de las franjas (con su pendiente en planta); `domain/pile_cap/drawing.py`: la vista de franjas.
+  - `reporting`: `stm.reinforcement` en el resultado (franjas con su centroide, verticales, mallas) y su tabla en la
+    memoria.
+- **Oráculo:** `tests/oracles/derive_pile_cap_stm_design.py` → `tests/oracles/mechanics/pile_cap_stm_design.json` (la
+  pirámide de la mecánica con sus tirantes preferidos, el caso colgado con la barra vertical, el de 4 pilotes con R, a,
+  la razón mínima y la malla mínima, los ángulos del triángulo y As·cos²θ).
+- **Pruebas:** `tests/test_pile_cap_stm_design.py` (12; fallaban antes de implementar).
+  - **Ajuste (informado al usuario):** la de 4 pilotes esperaba tirantes de borde; con `joint_fraction` dos tirantes
+    diagonales salen más baratos. Ahora acepta borde o diagonal (criterio del usuario), con brazo a o a·√2.
+  - **Pruebas de F7c adaptadas** (`tests/test_pile_cap_stm.py`, cambio de diseño aprobado): sin malla con `stm` (las
+    barras empiezan en #7, para que la d de los niveles sea la del oráculo); se quitó la de `tie_band`; la de las
+    direcciones del acero ahora exige tirantes horizontales o verticales (no x/y/z); el engine lee
+    `stm.reinforcement.bands`; la del método por omisión parte de `method: sections`. Con la decisión 7, la del brazo y
+    la de 23.4.4 comparan con el oráculo la primera pasada (nudos en la d de la malla provisional), y la del brazo y la
+    del engine exigen además que el nivel final coincida con el centroide ponderado de las franjas (a 5 mm). El oráculo
+    no cambió.
+- **Ejemplos y huellas (cambio registrado):** `cabezal_stm.json` en los dos perfiles (y `pruebas/`) sin `bottom` ni `top`
+  y con `pile.anchorage` (6 #6); nuevo `cabezal_stm_tres_pilotes.json` (el de `cabezal_tres_pilotes` con `stm` y nivel
+  ordinario o DMI). Huellas (regeneradas en serie): cambian los dos `cabezal_stm` (resultado, memoria y dibujo), entran
+  los dos `cabezal_stm_tres_pilotes`, y cambia el `proyecto.json` de los cuatro `diseno_cabezal_*` (solo
+  `"anchorage": null` en `pile`, el campo nuevo). Los cabezales y zapatas verificados no cambian: la malla sin franjas
+  se escribe sin la clave `bands`.
+
 ## Consultas abiertas
 
 ### C-017: presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163)

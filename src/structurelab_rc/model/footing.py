@@ -6,9 +6,22 @@ base. Las propiedades derivadas (área, inercias, módulos, núcleo central, pes
 nunca se declaran.
 """
 
-from typing import Literal, Protocol, Self
+import math
+from typing import ClassVar, Literal, Protocol, Self
 
-from pydantic import BaseModel, ConfigDict, Field, NonNegativeFloat, PositiveFloat, PositiveInt, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    NonNegativeFloat,
+    NonNegativeInt,
+    PositiveFloat,
+    PositiveInt,
+    SerializerFunctionWrapHandler,
+    field_validator,
+    model_serializer,
+    model_validator,
+)
 
 from structurelab_rc.model.reinforcement import BarEnd
 
@@ -166,13 +179,48 @@ class BarSet(_Input):
     band_spacing: PositiveFloat | None = None
 
 
+class Band(_Input):
+    """Una franja concentrada de barras (D-201, el refuerzo que propone el STM del cabezal): el eje en planta de start a
+    end (mm, de extremo exterior a extremo exterior de las barras; puede ser oblicuo), el ancho en que caben sus barras,
+    la designación, el número de barras, las capas (D-197), el nivel en planta (0 junto a la cara; las franjas que se
+    cruzan van en niveles distintos), el extremo y el área requerida que la originó (mm², informativa)."""
+
+    start: tuple[float, float]
+    end: tuple[float, float]
+    width: PositiveFloat
+    designation: str = Field(min_length=1)
+    count: PositiveInt
+    layers: PositiveInt = 1
+    level: NonNegativeInt = 0
+    bar_end: BarEnd = "hook90"
+    required: NonNegativeFloat = 0.0
+
+    @property
+    def length(self) -> float:
+        return math.dist(self.start, self.end)
+
+    @property
+    def angle(self) -> float:
+        """El ángulo del eje en planta respecto al eje x, en rad (de 0 a π)."""
+        return math.atan2(self.end[1] - self.start[1], self.end[0] - self.start[0]) % math.pi
+
+
 class Mat(_Input):
     """Malla: x son las barras paralelas a X y y las paralelas a Y, cada una con su extremo (D-134). first es la dirección
-    más cercana a la cara."""
+    más cercana a la cara. bands: las franjas concentradas que propone el STM del cabezal (D-201; solo en cabezales)."""
 
     first: Literal["x", "y"]
     x: BarSet
     y: BarSet
+    bands: tuple[Band, ...] = ()
+
+    @model_serializer(mode="wrap")
+    def _without_empty_bands(self, handler: SerializerFunctionWrapHandler) -> dict[str, object]:
+        """Sin franjas, la malla se escribe como antes de D-201 (sin la clave bands)."""
+        data: dict[str, object] = handler(self)
+        if not self.bands:
+            data.pop("bands", None)
+        return data
 
 
 class FootingLoad(_Input):
@@ -288,6 +336,7 @@ class FootingBody(RectangularBase, _Input):
     surcharge_live: NonNegativeFloat = Field(validation_alias="surcharge_live_kNm2")
     bottom: Mat
     top: Mat | None
+    allows_bands: ClassVar[bool] = False  # las franjas concentradas solo en el cabezal (D-201)
 
     @field_validator("surcharge_dead", "surcharge_live")
     @classmethod
@@ -301,6 +350,8 @@ class FootingBody(RectangularBase, _Input):
         for mat in (self.bottom, self.top):
             if mat is None:
                 continue
+            if mat.bands and not self.allows_bands:
+                raise ValueError(f"en '{self.id}' las franjas (bands) solo las admite el cabezal con method = stm (D-201)")
             for direction, bar_set in (("x", mat.x), ("y", mat.y)):
                 if bar_set.band_spacing is not None and (direction != self.short_direction or self.band_centre is None):
                     raise ValueError(f"en '{self.id}' solo las barras de la direccion corta admiten band_spacing, y solo con una "

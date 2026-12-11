@@ -13,13 +13,15 @@ pilote (empuja el cabezal hacia arriba), Vx y Vy la fuerza horizontal y Mx, My e
 """
 
 import math
-from typing import Literal, Self
+from typing import Any, ClassVar, Literal, Self
 
-from pydantic import Field, NonNegativeFloat, PositiveFloat, field_validator, model_validator
+from pydantic import Field, NonNegativeFloat, PositiveFloat, PositiveInt, field_validator, model_validator
 
 from structurelab_rc.model.footing import N_MM3_PER_KN_M3, N_PER_KN, Column, FootingBody, FootingLoad, _Input
+from structurelab_rc.model.reinforcement import BarEnd
 
 MAX_PILES = 16  # alcance: cabezales de hasta 16 pilotes (decisión del usuario, D-152)
+_PROVISIONAL_SPACING = 300.0  # mm: la malla provisional del cabezal con method = stm, que el STM reemplaza (D-201)
 
 
 class PileCapSoil(_Input):
@@ -53,13 +55,22 @@ class PileCapSoil(_Input):
         return self.seismic_capacity_factor if seismic else 1.0
 
 
+class PileAnchorage(_Input):
+    """Las barras del pilote ancladas en el cabezal (D-201): el tirante vertical del STM sobre el pilote."""
+
+    designation: str = Field(min_length=1)
+    count: PositiveInt
+
+
 class PileType(_Input):
     """El pilote del cabezal: sección circular (size = diámetro) o cuadrada (size = lado) y empotramiento en el cabezal.
-    Sus capacidades van en el suelo (PileCapSoil)."""
+    Sus capacidades van en el suelo (PileCapSoil). anchorage: las barras del pilote ancladas en el cabezal (opcional; el
+    STM las pide si el modelo tiene un tirante vertical sobre el pilote, D-201)."""
 
     shape: Literal["circular", "square"]
     size: PositiveFloat
     embedment: NonNegativeFloat
+    anchorage: PileAnchorage | None = None
 
     @property
     def side(self) -> float:
@@ -112,16 +123,39 @@ class CapColumn(Column):
         return self.cx * self.cy
 
 
+class CapBandOverride(_Input):
+    """Barras fijadas por el usuario para la franja del tirante cuyo eje pasa a menos de media separación de malla del
+    punto (en planta, mm), como en 2D (D-194, D-201); layers opcional (D-197)."""
+
+    point: tuple[float, float]
+    designation: str = Field(min_length=1)
+    count: PositiveInt
+    layers: PositiveInt | None = None
+
+
+class CapStmReinforcement(_Input):
+    """El refuerzo que propone el STM del cabezal (D-201): barras permitidas, número mínimo por franja, capas máximas de
+    una franja (D-197), separación libre, extremo de las barras y anulaciones por posición."""
+
+    bars: tuple[str, ...] = Field(default=("#5", "#6", "#7", "#8", "#9", "#10"), min_length=1)
+    min_count: PositiveInt = 2
+    max_layers: PositiveInt = 3
+    clear_spacing: PositiveFloat = 50.0
+    end: BarEnd = "hook90"
+    overrides: tuple[CapBandOverride, ...] = ()
+
+
 class CapStmOptions(_Input):
-    """El STM del cabezal (D-200): separación máxima de la malla de nudos (300 mm por omisión, por las mediciones de
-    D-198), fracción de longitud de nudo (D-188), optimización geométrica (D-189), tope de la GO (s) y desvío máximo (°)
-    de un tirante respecto a x o y para tomar la malla de esa dirección (el chain_angle de D-196)."""
+    """El STM del cabezal (D-200, D-201): separación máxima de la malla de nudos (300 mm por omisión, por las mediciones de
+    D-198), fracción de longitud de nudo (D-188), optimización geométrica (D-189), tope de la GO (s), desvío máximo (°)
+    de una cadena de tirantes (D-196) y de un tirante vertical, y el refuerzo que propone (D-201)."""
 
     grid_spacing: PositiveFloat = 300.0
     joint_fraction: NonNegativeFloat = 0.06
     geometry: bool = True
     time_limit: PositiveFloat = 600.0
     chain_angle: float = Field(default=5.0, ge=0.0, lt=45.0)
+    reinforcement: CapStmReinforcement = CapStmReinforcement()
 
 
 def _case_key(load: FootingLoad) -> tuple[float, float, bool]:
@@ -148,6 +182,22 @@ class PileCap(FootingBody):
     mislocation: NonNegativeFloat = Field(validation_alias="mislocation_mm")
     reactions_include_weight: bool | None = None
     clipped_corners: tuple[CornerClip, ...] = ()
+    allows_bands: ClassVar[bool] = True  # las franjas que propone el STM (D-201)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _stm_mesh(cls, data: Any) -> Any:
+        """Con method = "stm" la malla no se declara: la propone el STM (decisión del usuario, D-201). Hasta el diseño, el
+        cabezal lleva una malla provisional con la menor barra permitida a 300 mm, que el STM reemplaza."""
+        if not isinstance(data, dict) or data.get("method") != "stm":
+            return data
+        if "bottom" in data or "top" in data:
+            raise ValueError(f"el cabezal '{data.get('id', '')}' usa method = stm: la malla (bottom, top) no se declara, la "
+                             "propone el STM (D-201)")
+        options = data.get("stm") or {}
+        bars = (options.get("reinforcement") or {}).get("bars") or CapStmReinforcement().bars
+        provisional = {"designation": bars[0], "spacing": _PROVISIONAL_SPACING, "end": "hook90"}
+        return {**data, "bottom": {"first": "x", "x": provisional, "y": provisional}, "top": None}
 
     @model_validator(mode="after")
     def _check_piles(self) -> Self:
@@ -168,6 +218,8 @@ class PileCap(FootingBody):
         if self.bottom_cover + self.cover >= self.h:
             raise ValueError(f"los recubrimientos del cabezal '{self.id}' no dejan espacio para las mallas")
         self._check_loads()
+        if self.method != "stm" and (self.bottom.bands or (self.top is not None and self.top.bands)):
+            raise ValueError(f"el cabezal '{self.id}' declara franjas (bands): solo las propone el STM (method = stm, D-201)")
         return self
 
     def _check_columns(self) -> None:

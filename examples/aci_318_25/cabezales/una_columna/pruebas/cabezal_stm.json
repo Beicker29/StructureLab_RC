@@ -1,5 +1,5 @@
 {
-  "description": "El cabezal de cuatro pilotes de cabezal_columna.json verificado con el modelo de bielas y tirantes 3D (method = stm, D-200): layout en el prisma del cabezal, ACI 23.4.4 por dirección o NSR-10 C.15.5.3 y la franja de cada tirante en la malla inferior. Datos ilustrativos. Unidades: mm, MPa, kN/m2, kN/m3, kN y kN-m.",
+  "description": "El cabezal de cuatro pilotes de cabezal_columna.json diseñado con el modelo de bielas y tirantes 3D (method = stm, D-200, D-201): el STM propone una franja de barras a lo largo de cada cadena de tirantes, los tirantes verticales (pasadores de la columna y anclaje de los pilotes) y la malla mínima de fondo; la malla no se declara. ACI 23.4.4 por dirección o NSR-10 C.15.5.3 en lugar del cortante; la flexión se verifica por secciones. Datos ilustrativos. Unidades: mm, MPa, kN/m2, kN/m3, kN y kN-m.",
   "profile": "aci-318-25",
   "seismic": {
     "level": "ordinary",
@@ -130,36 +130,14 @@
           ]
         }
       ],
-      "bottom": {
-        "first": "x",
-        "x": {
-          "designation": "#7",
-          "spacing": 150.0,
-          "end": "hook90"
-        },
-        "y": {
-          "designation": "#7",
-          "spacing": 150.0,
-          "end": "hook90"
-        }
-      },
-      "top": {
-        "first": "x",
-        "x": {
-          "designation": "#5",
-          "spacing": 250.0,
-          "end": "hook90"
-        },
-        "y": {
-          "designation": "#5",
-          "spacing": 250.0,
-          "end": "hook90"
-        }
-      },
       "pile": {
         "shape": "circular",
         "size": 400.0,
-        "embedment": 75.0
+        "embedment": 75.0,
+        "anchorage": {
+          "designation": "#6",
+          "count": 6
+        }
       },
       "mislocation_mm": 75.0,
       "piles": [

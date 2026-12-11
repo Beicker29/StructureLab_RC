@@ -11,11 +11,11 @@ diámetro de estribo más hacia adentro desde las caras inferior y superior y, l
 
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from structurelab_rc.model.catalog import RebarSpec
 from structurelab_rc.model.combined import CombinedFooting
-from structurelab_rc.model.footing import BarSet, FootingBody, Mat
+from structurelab_rc.model.footing import Band, BarSet, FootingBody, Mat
 
 _TOLERANCE = 1e-6
 
@@ -33,10 +33,11 @@ class BarRow:
     positions: tuple[float, ...]
     band: tuple[float, float] | None
     band_positions: tuple[float, ...]
+    extra_area: float = 0.0  # las franjas del cabezal en esta dirección, Σ As·cos²θ (Wood–Armer, D-201)
 
     @property
     def area(self) -> float:
-        return len(self.positions) * self.bar_area
+        return len(self.positions) * self.bar_area + self.extra_area
 
     @property
     def band_area(self) -> float:
@@ -134,7 +135,32 @@ def mat_rows(footing: FootingBody | CombinedFooting, mat: Mat, bars: Sequence[Re
         spec = specs[bar_set.designation]
         from_face = cover + spec.diameter_mm / 2 if index == 0 else cover + first_diameter + spec.diameter_mm / 2
         rows[direction] = _row(footing, direction, (bar_set, spec), (from_face, lateral))
+    if mat.bands:  # las franjas del cabezal (D-201): cada una aporta As·cos²θ en la dirección de las barras de la fila
+        for direction, row in rows.items():
+            extra = sum(band_area(band.count * specs[band.designation].area_mm2,
+                                  band.angle if direction == "x" else math.pi / 2 - band.angle) for band in mat.bands)
+            rows[direction] = replace(row, extra_area=extra, positions=_outside_bands(row, mat.bands))
     return rows
+
+
+_PARALLEL_BAND = math.radians(1.0)  # una franja a menos de esto de la dirección de la fila la reemplaza en su ancho
+
+
+def _outside_bands(row: BarRow, bands: Sequence[Band]) -> tuple[float, ...]:
+    """Las barras de la malla de fondo fuera de las franjas paralelas a su dirección (D-201: la franja arma su ancho)."""
+    zones = []
+    for band in bands:
+        across = band.angle if row.direction == "x" else abs(math.pi / 2 - band.angle)
+        if min(across, math.pi - across) <= _PARALLEL_BAND:
+            line = (band.start[1] + band.end[1]) / 2 if row.direction == "x" else (band.start[0] + band.end[0]) / 2
+            zones.append((line - band.width / 2, line + band.width / 2))
+    return tuple(p for p in row.positions if not any(low - _TOLERANCE <= p <= high + _TOLERANCE for low, high in zones))
+
+
+def band_area(area: float, theta: float) -> float:
+    """El área efectiva de una franja de barras a θ (rad) de la dirección de las barras de la sección: As·cos²θ (criterio
+    de Wood–Armer para refuerzo oblicuo, hipótesis citada del módulo, D-201)."""
+    return area * math.cos(theta) ** 2
 
 
 def top_rows(footing: CombinedFooting, bars: Sequence[RebarSpec]) -> dict[str, BarRow]:

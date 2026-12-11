@@ -354,7 +354,9 @@ def _detailing(
 
     pile_soil = project.pile_soil
     if pile_soil is not None:  # cabezales (D-138), con su análisis
-        for cap in project.pile_caps:
+        for declared in project.pile_caps:
+            model = analyses[declared.id].stm
+            cap = model.cap if model is not None and model.cap is not None else declared  # con el STM, su armado (D-201)
             spans = (lambda direction, position, cap=cap: bar_span(cap, direction, position)) if cap.clipped_corners else None
             add(cap, footing_runs(basis, cap, moment_envelope(list(analyses[cap.id].moments)), spans),
                 sum(cap.weights(pile_soil)[:2]) / pile_soil.unit_weight_concrete / 1e9, pile_cap_views)

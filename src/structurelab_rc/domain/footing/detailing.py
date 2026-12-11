@@ -53,7 +53,7 @@ from structurelab_rc.domain.footing.mesh import BarRow, mat_rows, positions_with
 from structurelab_rc.errors import StructuredError
 from structurelab_rc.model.catalog import RebarSpec
 from structurelab_rc.model.combined import CombinedColumn, CombinedFooting
-from structurelab_rc.model.footing import Column, Dowels, Footing, FootingBody, Soil
+from structurelab_rc.model.footing import Column, Dowels, Footing, FootingBody, Mat, Soil
 from structurelab_rc.model.project import Section
 from structurelab_rc.model.reinforcement import ReinforcementLayout, Stirrups
 
@@ -121,6 +121,38 @@ def _row_run(basis: Basis, row: BarRow, given: tuple[str, float, tuple[Hook | No
                       placement=place)
     return BarRun(group, row.designation, spec.diameter_mm, spec.mass_kg_m, count, length, hooks, lap[0],
                   note=class_note(lap[1], ratio), placement=place)
+
+
+_BAND_STEEP = 1e6  # pendiente en planta por encima de la cual la franja va como barras paralelas a Y
+
+
+def _band_runs(basis: Basis, footing: FootingBody, mat: Mat, name: str) -> list[BarRun]:
+    """Las franjas que propone el STM del cabezal (D-201): una corrida por franja, recta u oblicua en planta (el Placement
+    inclinado de D-167: barras x con pendiente; casi paralela a Y, barras y), de extremo a extremo de su eje, con el
+    extremo y las capas de la franja y el empalme por traslapo con la clase B (sin demanda por análisis en la corrida)."""
+    runs = []
+    for number, band in enumerate(mat.bands, start=1):
+        spec = _spec(basis.bars, band.designation)
+        (x0, y0), (x1, y1) = band.start, band.end
+        z = footing.bottom_face_cover + spec.diameter_mm / 2 if name == "inferior" else footing.h - footing.cover - spec.diameter_mm / 2
+        if abs(x1 - x0) * _BAND_STEEP > abs(y1 - y0):
+            slope = (y1 - y0) / (x1 - x0)
+            place = Placement("x", ((y0 + y1) / 2,), z, (min(x0, x1), max(x0, x1)), slope=slope)
+        else:
+            place = Placement("y", ((x0 + x1) / 2,), z, (min(y0, y1), max(y0, y1)))
+        clear = basis.profile.development.min_layer_spacing()
+        bar = BarAnchorage(spec.diameter_mm, "straight", cb=footing.bottom_face_cover + spec.diameter_mm / 2, clear_cover=footing.cover,
+                           clear_spacing=clear)
+        lap = lap_splice(basis.profile, basis.materials, bar, (1.0, 0.5 if band.count > 1 else 1.0))
+        group = f"franja {name} {number}"
+        hooks = bar_hooks(basis, spec.diameter_mm, band.bar_end)
+        if isinstance(lap, StructuredError):
+            runs.append(BarRun(group, band.designation, spec.diameter_mm, spec.mass_kg_m, band.count, band.length, hooks, note=lap.message,
+                               placement=place))
+        else:
+            runs.append(BarRun(group, band.designation, spec.diameter_mm, spec.mass_kg_m, band.count, band.length, hooks, lap[0],
+                               note=class_note(lap[1], None), placement=place))
+    return runs
 
 
 def class_note(splice_class: str, ratio: float | None) -> str:
@@ -278,6 +310,7 @@ def footing_runs(basis: Basis, footing: FootingBody, envelope: Envelope | None, 
                                (spacing, name == "inferior", (h, cover), ratio), span)
                 if run is not None:
                     runs.append(run)
+        runs += _band_runs(basis, footing, mat, name)
     rows = mat_rows(footing, footing.bottom, basis.bars)
     embed = h - footing.bottom_face_cover - rows["x"].diameter - rows["y"].diameter
     labels = column_labels(footing)

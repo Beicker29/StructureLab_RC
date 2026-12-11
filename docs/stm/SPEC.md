@@ -55,12 +55,14 @@ NSR-10, Apéndice C-A, leídas de los PDF de `references/` en la fase F5.
     2026-12-11). Pendientes: franjas concentradas declarables sobre los pilotes y el STM en el diseño (F8); la malla 3D
     de refuerzo distribuido; varias combinaciones que se invierten (riesgo 12) dan modelos difusos. Cierre: tirantes solo
     en x, y (la malla) o z (pasadores o anclaje), +ΔR en las cargas y la medición de 5, 6 y 9 pilotes (D-200).
-  - [ ] F7d (decisión del usuario, 2026-12-11; antes de F8): en los cabezales, las secciones sirven para diseño y
-    verificación y el STM solo para diseño. Con `method = "stm"` el usuario no declara la malla: el STM genera el modelo,
-    propone el refuerzo (franjas concentradas sobre las líneas de pilotes con barras elegidas por la fuerza del tirante,
-    reutilizando select_ties de F6a y D-197, y el mínimo de fundaciones en el resto, con anulación opcional), verifica ese
-    armado y genera despiece, cartilla y DL-NET. Se elimina la verificación STM de una malla declarada; la entrada y el
-    despiece del cabezal admiten franjas.
+  - [x] F7d (decisión del usuario, 2026-12-11; antes de F8): en los cabezales, las secciones sirven para diseño y
+    verificación y el STM solo para diseño. Con `method = "stm"` el usuario no declara la malla: el STM genera el modelo
+    (tirantes horizontales en cualquier dirección con desempate hacia x e y; verticales solo bajo la columna o sobre un
+    pilote), propone una franja por cadena de tirantes (choose_bars de D-194/D-197, ancho del pilote o wt, niveles
+    apilados donde se cruzan, nudos en el centroide ponderado de las franjas), los tirantes verticales (pasadores y
+    `pile.anchorage`) y la malla mínima de fondo, con anulación opcional; verifica ese armado (el STM en lugar del
+    cortante y la flexión por secciones con As·cos²θ) y genera despiece, cartilla, DL-NET y dibujo con barras oblicuas.
+    Se eliminó la verificación STM de una malla declarada y la restricción x/y del cierre de F7c (D-201, 2026-12-11).
     **Prioridad: 23.4.4 en 3D** (R13.2.6.5): sin ella, en ACI toda biela de cabezal sin malla va con βs = 0.4 (fila (f));
     si la cumple, aplica la fila (e) con 0.75 (decisión del usuario, D-199).
   - Hecho en F7b (D-199): la verificación automática de ACI 23.5.3(b) en 3D (el concreto a cada lado de la biela ≥ la

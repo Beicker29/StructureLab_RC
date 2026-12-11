@@ -36,8 +36,10 @@ Tiene los campos de la zapata aislada ([zapatas](zapatas.md)): `id`, `quantity` 
 | `pile.embedment` | mm | Empotramiento del pilote en el cabezal. |
 | `piles[]` | | `id`, `x`, `y` (mm, respecto al centroide del cabezal) y, con cargas de los pilotes, `loads`. |
 | `mislocation_mm` | mm | Tolerancia de mala ubicación de los pilotes, obligatoria. Con ACI 318-25, menor que 75 mm no cumple (13.4.1.4). |
-| `method` | | `sections` (por omisión, la guía CRSI) o `stm`, el modelo de bielas y tirantes 3D, que reemplaza el cortante en una y dos direcciones (D-200; abajo). |
-| `stm` | | Opciones del STM: `grid_spacing` (300 mm), `joint_fraction` (0.06), `geometry` (`true`), `time_limit` (600 s) y `chain_angle` (5°, el desvío con el que un tirante toma la malla de x o de y). |
+| `method` | | `sections` (por omisión, la guía CRSI) o `stm`, el modelo de bielas y tirantes 3D, que propone el refuerzo y reemplaza el cortante en una y dos direcciones (D-200, D-201; abajo). Con `stm`, `bottom` y `top` no se declaran: error si vienen. |
+| `stm` | | Opciones del STM: `grid_spacing` (300 mm), `joint_fraction` (0.06), `geometry` (`true`), `time_limit` (600 s), `chain_angle` (5°: la tolerancia de colinealidad de las cadenas y de lo horizontal o vertical de un tirante) y `reinforcement` (abajo). |
+| `stm.reinforcement` | | Las barras de las franjas (D-201): `bars` (`#5` a `#10`; la primera da también la malla provisional con la que arranca el modelo), `min_count` (2), `max_layers` (3), `clear_spacing` (50 mm), `end` (`hook90`) y `overrides`, cada una `{point: [x, y], designation, count, layers?}`: la franja cuyo eje pasa a menos de `grid_spacing`/2 del punto (mm, respecto al centroide) toma esas barras. |
+| `pile.anchorage` | | Opcional (D-201): las barras del pilote ancladas en el cabezal, `{designation, count}`; son el tirante vertical sobre el pilote. Si el STM pide uno y falta, INCOMPLETO. |
 | `columns[].loads` | | Con `loads_from: column`, las cargas de la columna, como en la zapata aislada; todas las columnas con los mismos casos y factores. Con `loads_from: piles`, opcionales y solo mayoradas (casos de los pilotes): dan la carga de la columna para el aplastamiento, los pasadores y las secciones que la necesitan; si faltan, esas revisiones quedan INCOMPLETO (con una sola columna, su carga sale del equilibrio, D-138). |
 | `reactions_include_weight` | | Obligatorio con cargas de los pilotes: si sus reacciones ya incluyen el peso del cabezal, el relleno y las sobrecargas. Si no, se suman repartidos por igual. |
 
@@ -119,11 +121,13 @@ al recorte a dp/2 + d (d ≤ 330 mm) del pilote más cercano; P3 solo en las esq
 largo variable (de borde a borde del contorno menos el recubrimiento, medido a lo largo de la barra) y el dibujo, el
 contorno real. El As mínimo, la separación y la franja central se revisan con las mallas completas.
 
-## Bielas y tirantes (`method = "stm"`, D-200)
+## Bielas y tirantes (`method = "stm"`, D-200, D-201)
 
-El cabezal se verifica con el modelo 3D de bielas y tirantes (D-198, D-199) en lugar del cortante en una y dos
-direcciones (ACI 13.2.6.5 y 13.4.6.5; NSR-10 C.15.5.3). Las demás verificaciones (pilotes, geometría, flexión de las
-mallas, desarrollo, pasadores y aplastamiento) se mantienen.
+El STM es solo para diseño (decisión del usuario, D-201): el usuario no declara la malla; el modelo 3D de bielas y
+tirantes (D-198, D-199) propone el refuerzo y verifica ese mismo armado, en lugar del cortante en una y dos direcciones
+(ACI 13.2.6.5 y 13.4.6.5; NSR-10 C.15.5.3, que solo sustituyen el cortante). Las demás verificaciones (pilotes,
+geometría, **flexión por secciones**, mínimos y separación de la malla de fondo, desarrollo, pasadores y aplastamiento)
+se mantienen sobre el cabezal con el armado propuesto.
 
 - **NSR-10 C.15.5.3:** con un pilote a más de 2·(h − empotramiento) del eje de la columna, el STM queda BLOCKED y el
   cabezal se verifica por secciones; si se permite, los puntales van con C-A.3.2.2(b).
@@ -131,15 +135,26 @@ mallas, desarrollo, pasadores y aplastamiento) se mantienen.
   cabezal, d la promedio de la malla inferior, θ de la diagonal proyectada (de la columna al pilote más lejano) y λs de
   23.4.4.1. Si cumplen las dos direcciones, las bielas interiores van con la fila (e) de la Tabla 23.4.3(a) (0.75); si
   no, con la (f) (0.4).
-- **Modelo (hipótesis del módulo):** nudos inferiores en el centroide de la malla inferior y superiores a la misma
-  distancia de la cara superior (brazo 2d − h); cada pilote en su nudo central con su reacción del cabezal rígido (sin la
-  mala ubicación) y cada columna en cinco puntos (centro y ±c/4) que cierran el equilibrio (el peso baja por las
-  columnas). Una combinación del STM por caso mayorado.
-- **Tirantes:** las barras de la malla de su dirección dentro del ancho del pilote, centrado en la línea del tirante. Un
-  tirante que no es paralelo a x ni a y (desvío > `chain_angle`) no tiene refuerzo: «Tirante: franja» y «Tirante: area»
-  dan FAIL.
-- **Salida:** `stm` en el cabezal (fila, niveles, casos, nudos, barras con sus fuerzas, placas, franjas, 23.4.4 y avisos)
-  y las figuras `stm_<cabezal>_planta.svg` y `stm_<cabezal>_alzado.svg` en la memoria.
+- **Modelo (hipótesis del módulo):** nudos inferiores en el centroide ponderado de las franjas inferiores (Σ As·d / Σ As;
+  al principio, el de la malla provisional, y el STM se repite hasta 5 veces hasta que coinciden a 5 mm; si no, o si el
+  brazo deja de ser positivo, FAIL) y superiores a la misma distancia de la cara superior (brazo 2d − h); cada pilote en
+  su nudo central con su reacción del cabezal rígido (+ΔR) y cada columna en cinco puntos (centro y ±c/4) que cierran el
+  equilibrio (el peso baja por las columnas). Una combinación del STM por caso mayorado.
+- **Tirantes:** horizontales en cualquier dirección en planta (con un desempate hacia x e y) o verticales; los
+  verticales solo bajo la columna (la mitad de sus pasadores) o sobre un pilote (`pile.anchorage`). Las barras oblicuas
+  en 3D son bielas.
+- **Franjas:** una por cadena de tirantes horizontales colineales, en su dirección, de cara a cara menos el recubrimiento,
+  con las barras del mayor Ats,req de la cadena (en capas si hace falta, hasta `max_layers`). Ancho: el del pilote si
+  la cadena termina en pilotes; si no, wt = 2·(h − d). Las que se cruzan en planta van en niveles distintos, apilados
+  desde el recubrimiento; si una no cabe, «Tirante: franja» FAIL.
+- **Malla de fondo:** fuera de las franjas paralelas, la menor barra permitida con As = mín(As,mín, ρt·b·h) por metro y
+  la separación máxima del perfil (D-140); la superior, solo si el modelo pide tirantes arriba.
+- **Flexión por secciones:** cada franja aporta As·cos²θ en la dirección de cada sección (θ entre la franja y la
+  dirección de las barras de la sección; hipótesis de Wood–Armer), más la malla de fondo que cruza la sección.
+- **Salida:** `stm` en el cabezal (fila, niveles, casos, nudos, barras con sus fuerzas, placas, 23.4.4, avisos y
+  `reinforcement` con las franjas, sus centroides, los tirantes verticales y la malla de fondo), las figuras
+  `stm_<cabezal>_planta.svg` y `stm_<cabezal>_alzado.svg` y la vista «Franjas del STM» del plano; la cartilla y el DL-NET
+  con las barras de las franjas (también oblicuas).
 
 ## Dibujo (D-138, D-166)
 

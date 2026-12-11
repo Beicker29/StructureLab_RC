@@ -37,18 +37,17 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import Literal
 
+from structurelab_rc.design.pile_cap.stm import CapReinforcement, propose
 from structurelab_rc.domain.basis import Basis
 from structurelab_rc.domain.check import Check
-from structurelab_rc.domain.footing.mesh import BarRow, mat_rows
 from structurelab_rc.domain.pile_cap.loads import CapAnalysis, FactoredCap, column_faces_along
 from structurelab_rc.domain.pile_cap.outline import chord
 from structurelab_rc.domain.pile_cap.shear import CapStrength, cap_strength
 from structurelab_rc.domain.status import Status
-from structurelab_rc.domain.strut_and_tie.chains import tie_chains
-from structurelab_rc.domain.strut_and_tie.details import AreaPlate, SolidDetails, TieBars
+from structurelab_rc.domain.strut_and_tie.details import AreaPlate, SolidDetails
 from structurelab_rc.domain.strut_and_tie.region import reported_layout
 from structurelab_rc.domain.strut_and_tie.solid_checks import DIAGONAL_TENSION_CATEGORY, solid_checks
-from structurelab_rc.domain.strut_and_tie.strengths import lp_stresses, tie_requirements
+from structurelab_rc.domain.strut_and_tie.strengths import lp_stresses
 from structurelab_rc.errors import StructuredError, blocked, incomplete
 from structurelab_rc.mechanics.stm.domain import TOLERANCE_FACTOR, effective_domain
 from structurelab_rc.mechanics.stm.geometry import START_JOINT, START_LP, GeometryOptions, optimize_geometry
@@ -67,14 +66,16 @@ _BAND_SLACK = 1e-6  # mm
 _INITIAL = math.sqrt(3.0)  # member adding desde las diagonales del cubo de la malla (D-198)
 _RESIDUAL = 1e-3  # fracción de la carga que pueden tomar los apoyos de estabilidad sin aviso
 _AXES = ("x", "y")
-# Las direcciones posibles de los tirantes: x e y (la malla del cabezal) y z (los pasadores de la columna o el anclaje del
-# pilote: sin ellos, la tracción de una columna con gran excentricidad no tiene camino; D-200).
-_MESH_AXES = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
-_HYPOTHESIS = ("Hipotesis del modulo: brazo 2d − h = {lever:.0f} mm (nudos inferiores en el centroide de la malla inferior, a "
+_PLAN_AXES = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0))  # el desempate hacia los tirantes en x e y (D-201)
+_PREFERENCE = 1e-6  # ε del desempate: no cambia el volumen más que esto
+_LEVEL_PASSES = 5  # D-201: el STM inicial y hasta cuatro repeticiones con los nudos en el centroide de las franjas
+_LEVEL_TOLERANCE = 5.0  # mm: lo que el centroide de una franja puede quedar sobre los nudos sin repetir el STM
+_HYPOTHESIS = ("Hipotesis del modulo: brazo 2d − h = {lever:.0f} mm (nudos inferiores en el centroide del refuerzo inferior, a "
                "h − d = {bottom:.0f} mm de la cara inferior, y superiores a la misma distancia de la cara superior), "
                "conservador frente a MNL-17 E5 (29 in con este criterio, 29.5 in en el libro); reacciones del cabezal "
-               "rigido (guia CRSI, como E5) con la mala ubicacion (+ΔR); tirantes solo en x y en y (la malla); franja del "
-               "tirante = ancho del pilote (E5, Step 7)")
+               "rigido (guia CRSI, como E5) con la mala ubicacion (+ΔR); tirantes horizontales en cualquier direccion (con "
+               "desempate hacia x e y) y verticales solo bajo la columna o sobre un pilote; una franja por cadena de "
+               "tirantes, del ancho del pilote o de wt (D-201)")
 
 
 @dataclass(frozen=True)
@@ -93,25 +94,11 @@ class DiagonalShear:
 
 
 @dataclass(frozen=True)
-class CapTie:
-    """La franja de un tirante: la barra del layout, la dirección y la malla de la que toma barras ("" si ninguna), la
-    línea del tirante y el ancho de la franja (mm), las posiciones de las barras que cuentan, su designación y su número."""
-
-    bar: int
-    direction: str
-    mat: str
-    line: float
-    width: float
-    positions: tuple[float, ...]
-    designation: str
-    count: int
-
-
-@dataclass(frozen=True)
 class CapStm:
     """El STM de un cabezal: estado, verificaciones (con el miembro del cabezal), niveles de los nudos (mm), la fila de la
     Tabla 23.4.3(a) o la categoría de C-A.3.2 de las bielas interiores, layout, cargas por caso mayorado, rótulos de los
-    casos, placas con su rótulo, franjas de los tirantes, 23.4.4 por cara, avisos y si el perfil permite el STM."""
+    casos, placas con su rótulo, 23.4.4 por cara, avisos, si el perfil permite el STM, el armado propuesto (D-201) y el
+    cabezal con ese armado (la malla de fondo y las franjas), que usan las demás verificaciones, el resultado y el despiece."""
 
     status: Status
     checks: tuple[Check, ...]
@@ -121,15 +108,11 @@ class CapStm:
     loads: tuple[tuple[float, ...], ...] = ()
     cases: tuple[str, ...] = ()
     plates: tuple[tuple[str, AreaPlate], ...] = ()
-    ties: tuple[CapTie, ...] = ()
     diagonal: tuple[DiagonalShear, ...] = ()
     warnings: tuple[str, ...] = ()
     permitted: bool = True
-
-
-def tie_band(row: BarRow, line: float, width: float) -> tuple[float, ...]:
-    """Las barras de la fila cuyo eje cae dentro de la franja de ancho width centrada en line (D-200)."""
-    return tuple(p for p in row.positions if abs(p - line) <= width / 2 + _BAND_SLACK)
+    reinforcement: CapReinforcement = CapReinforcement()
+    cap: PileCap | None = None
 
 
 def _stop(cap: PileCap, status: Status, error: StructuredError, clause: str = "") -> CapStm:
@@ -150,12 +133,39 @@ def cap_stm(basis: Basis, cap: PileCap, analysis: CapAnalysis) -> CapStm:
     strength = cap_strength(basis, cap)
     if isinstance(strength, StructuredError):
         return _stop(cap, Status.BLOCKED, strength)
+    if not analysis.factored:
+        return _stop(cap, Status.INCOMPLETE, incomplete("El cabezal no tiene casos mayorados", member=cap.id))
+    # D-201 (decisión del usuario): los nudos inferiores van en el centroide ponderado de las franjas inferiores (D-185);
+    # si se aparta del nivel supuesto (al principio, el de la malla provisional), el STM se repite con ese nivel, hasta
+    # _LEVEL_PASSES veces; si no converge o el brazo 2d − h deja de ser positivo, FAIL con el motivo.
+    needed = cap.h - strength.depth
+    for _ in range(_LEVEL_PASSES):
+        distance = needed
+        built = _cap_model(basis, cap, analysis, replace(strength, depth=cap.h - distance))
+        needed = built.reinforcement.depth
+        if built.layout is None or not needed or abs(needed - distance) <= _LEVEL_TOLERANCE:
+            return built
+        if cap.h - 2 * needed <= 0:
+            return _unconverged(cap, built, f"con los nudos en el centroide de las franjas ({needed:.0f} mm de la cara inferior) el "
+                                            f"brazo 2d − h = {cap.h - 2 * needed:.0f} mm no es positivo")
+    return _unconverged(cap, built, f"tras {_LEVEL_PASSES} pasadas el centroide de las franjas ({needed:.1f} mm de la cara inferior) "
+                                    f"no coincide con el nivel de los nudos ({distance:.1f} mm) a {_LEVEL_TOLERANCE:.0f} mm")
+
+
+def _unconverged(cap: PileCap, built: CapStm, reason: str) -> CapStm:
+    """El último STM con un FAIL que explica por qué los nudos no quedaron en el centroide de las franjas (D-201)."""
+    check = Check(CAP_STM, Status.FAIL, member=cap.id,
+                  note=f"Nivel de los nudos (hipotesis del modulo): {reason}; aumentar h, las barras permitidas o max_layers")
+    return replace(built, status=Status.FAIL, checks=(*built.checks, check))
+
+
+def _cap_model(basis: Basis, cap: PileCap, analysis: CapAnalysis, strength: CapStrength) -> CapStm:
+    """El STM con los nudos a h − d de las caras (d = strength.depth): 23.4.4, layout, armado propuesto y verificaciones."""
+    clauses = basis.profile.pile_cap.clauses()
     bottom, top = cap.h - strength.depth, strength.depth
     if top <= bottom:
         return _stop(cap, Status.INCOMPLETE, incomplete(f"El brazo 2d − h = {top - bottom:.0f} mm no es positivo: el cabezal es muy "
                                                         "delgado para el STM", member=cap.id))
-    if not analysis.factored:
-        return _stop(cap, Status.INCOMPLETE, incomplete("El cabezal no tiene casos mayorados", member=cap.id))
     diagonal = _diagonal(basis, cap, analysis.factored, strength, top - bottom)
     code = basis.profile.strut_and_tie
     passes = bool(diagonal) and all(item.vu <= item.capacity for item in diagonal)
@@ -167,18 +177,41 @@ def cap_stm(basis: Basis, cap: PileCap, analysis: CapAnalysis) -> CapStm:
         return replace(built, checks=(head, *_diagonal_checks(cap, diagonal, clauses), *built.checks), levels=(bottom, top), row=row,
                        diagonal=tuple(diagonal))
     layout, loads, plates, warnings = built
-    ties, tie_bars, band_checks = _ties(basis, cap, layout, (bottom, top), row)
-    chains = tie_chains(layout, [tie.bar for tie in ties], cap.stm.chain_angle)
-    details = SolidDetails(cover=cap.cover, plates=tuple(plate for _, plate in plates), ties=tie_bars, chains=chains,
-                           diagonal_tension=row == DIAGONAL_TENSION_CATEGORY)
+    stresses = lp_stresses(basis.profile, basis.materials.fc, basis.materials.fy, category=row or None,
+                           concrete=basis.materials.concrete)
+    proposal = propose(basis, cap, layout, stresses, (bottom, top))  # el armado que propone el STM (D-201)
+    designed = cap.model_copy(update={"bottom": proposal.bottom or cap.bottom, "top": proposal.top})
+    details = SolidDetails(cover=cap.cover, plates=tuple(plate for _, plate in plates), ties=proposal.tie_bars,
+                           chains=proposal.chains, diagonal_tension=row == DIAGONAL_TENSION_CATEGORY)
     real = prism(cap.outline, (), cap.pile.embedment, cap.h)
     found = [_relabel(cap, check) for check in solid_checks(basis, layout, real, loads, details)]
+    warnings += list(proposal.warnings)
     if warnings:
         head = replace(head, note=head.note + ". Avisos: " + "; ".join(warnings))
-    checks = (head, *_diagonal_checks(cap, diagonal, clauses), *found, *band_checks)
+    checks = (head, *_diagonal_checks(cap, diagonal, clauses), *found, *_proposal_checks(cap, proposal))
     status = Status.FAIL if any(c.status is Status.FAIL for c in checks) else Status.PASS
     return CapStm(status, checks, (bottom, top), row, layout, loads, tuple(item.case.case for item in analysis.factored), plates,
-                  tuple(ties), tuple(diagonal), tuple(warnings))
+                  tuple(diagonal), tuple(warnings), reinforcement=proposal, cap=designed)
+
+
+def _proposal_checks(cap: PileCap, proposal: CapReinforcement) -> list[Check]:
+    """Lo que el armado propuesto no resuelve: una franja que no cabe ni con max_layers (FAIL, con la salida) y un tirante
+    vertical sin pasadores o sin el anclaje del pilote (INCOMPLETE, D-201)."""
+    out = []
+    for band in proposal.bands:
+        if not band.fits:
+            out.append(Check(TIE_BAND, Status.FAIL, clause="23.8.1 / C-A.4.2", member=cap.id,
+                             note=f"barras {', '.join(map(str, band.bars))}: {band.count} {band.designation} no caben en la franja de "
+                                  f"{band.width:.0f} mm ni en {cap.stm.reinforcement.max_layers} capas: aumentar max_layers, la altura "
+                                  "o las barras permitidas"))
+    for vertical in proposal.verticals:
+        if vertical.count:
+            continue
+        missing = "los pasadores de la columna" if vertical.source == "column" else "pile.anchorage (las barras del pilote ancladas)"
+        error = incomplete(f"El tirante vertical (barra {vertical.bar}) sobre {vertical.source} {vertical.owner} necesita {missing}",
+                           member=cap.id)
+        out.append(Check(TIE_BAND, Status.INCOMPLETE, (error,), clause="23.8.1 / C-A.4.2", member=cap.id))
+    return out
 
 
 def _relabel(cap: PileCap, check: Check) -> Check:
@@ -271,7 +304,10 @@ def _layout(basis: Basis, cap: PileCap, factored: Sequence[FactoredCap], levels:
         # Cuatro puntos más en cada columna (±c/4): su área recibe el par que cierra el equilibrio.
         quarters = tuple((column.offset_x + sx * column.cx / 4, column.offset_y + sy * column.cy / 4, top)
                          for column in cap.columns for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1)))
-        gs = ground_structure(domain, spacing, (*piles, *columns, *quarters), overlapping=options.joint_fraction > 0)
+        # D-201: la vertical de cada pilote y de cada punto de la columna, para que sus tirantes z (anclaje y pasadores)
+        # tengan barra aunque no caigan sobre la malla.
+        plumb = (*((x, y, top) for x, y, _ in piles), *((x, y, bottom) for x, y, _ in (*columns, *quarters)))
+        gs = ground_structure(domain, spacing, (*piles, *columns, *quarters, *plumb), overlapping=options.joint_fraction > 0)
     except ValueError as error:
         return _stop(cap, Status.INCOMPLETE, incomplete(f"No se armo el dominio del STM: {error}", member=cap.id))
     tol = TOLERANCE_FACTOR * max(cap.lx, cap.ly, spacing)
@@ -279,15 +315,16 @@ def _layout(basis: Basis, cap: PileCap, factored: Sequence[FactoredCap], levels:
     # Cada pilote en su nudo central y cada columna en sus cinco puntos (centro y ±c/4): cargas concentradas, como E5.
     pile_nodes = [[extra] for extra in gs.extra_nodes[:len(piles)]]
     count = len(cap.columns)
-    centres, quarter = gs.extra_nodes[len(piles):len(piles) + count], gs.extra_nodes[len(piles) + count:]
+    centres, quarter = gs.extra_nodes[len(piles):len(piles) + count], gs.extra_nodes[len(piles) + count:len(piles) + 5 * count]
     column_nodes = [[centre, *quarter[4 * i:4 * i + 4]] for i, centre in enumerate(centres)]
     loads = tuple(_loads(cap, item, (pile_nodes, column_nodes), gs) for item in factored)
     restraints = _stability(gs, list(gs.extra_nodes[:len(piles) + len(columns)]), tol)
-    # Solo las barras alineadas con x, y (la malla) o z (pasadores o anclaje) llevan acero, a menos de chain_angle (D-200,
-    # ajuste del usuario; ACI 23.8.1 / NSR C-A.4.2). Las demás trabajan solo como bielas.
+    # D-201 (decisión del usuario, reemplaza la restricción x/y de F7c): los tirantes horizontales en cualquier dirección,
+    # con un desempate hacia x e y; los verticales, solo bajo la columna o sobre un pilote (pasadores o anclaje).
     layout_options = LayoutOptions(stresses.sigma_t, stresses.sigma_c, initial_length=_INITIAL * spacing,
-                                   joint_fraction=options.joint_fraction, tie_axes=_MESH_AXES,
-                                   tie_angle=math.radians(options.chain_angle))
+                                   joint_fraction=options.joint_fraction, vertical_steel_zones=_vertical_zones(cap),
+                                   vertical_angle=math.radians(options.chain_angle), preferred_axes=_PLAN_AXES,
+                                   preference=_PREFERENCE)
     try:
         solved = _solve(cap, (gs, restraints, loads), layout_options, domain)
         if isinstance(solved, str):  # el conjunto inicial del member adding no ancla los tirantes: el LP completo
@@ -307,6 +344,13 @@ def _layout(basis: Basis, cap: PileCap, factored: Sequence[FactoredCap], levels:
         if final[frozenset(nodes)]:
             plates.append((f"columna {column.id}", AreaPlate(final[frozenset(nodes)], (column.cx, column.cy))))
     return layout, tuple(tuple(load) for load in loads), tuple(plates), warnings
+
+
+def _vertical_zones(cap: PileCap) -> tuple[tuple[float, float, float, float], ...]:
+    """Las zonas en planta donde una barra vertical puede llevar acero (D-201): cada columna (sus pasadores) y cada pilote
+    (su anclaje; el círculo, por el cuadrado circunscrito)."""
+    columns = tuple((c.offset_x, c.offset_y, c.cx / 2, c.cy / 2) for c in cap.columns)
+    return (*columns, *((p.x, p.y, cap.pile.size / 2, cap.pile.size / 2) for p in cap.piles))
 
 
 Solved = tuple[LayoutResult, tuple[tuple[float, ...], ...], tuple[int | None, ...], list[str]]
@@ -434,51 +478,3 @@ def _residual(layout: LayoutResult, loads: Sequence[Sequence[float]], factored: 
             out.append(f"Los apoyos de estabilidad toman {taken / 1e3:.1f} kN en {factored[k].case.case}: las cargas no cierran el "
                        "equilibrio del cabezal")
     return out
-
-
-# --- Tirantes ---
-
-
-def _ties(basis: Basis, cap: PileCap, layout: LayoutResult, levels: tuple[float, float],
-          row: str) -> tuple[list[CapTie], dict[int, TieBars], list[Check]]:
-    """La franja de cada tirante en la malla de su dirección y cara (D-200)."""
-    bottom, top = levels
-    materials = basis.materials
-    stresses = lp_stresses(basis.profile, materials.fc, materials.fy, category=row or None, concrete=materials.concrete)
-    demands = tie_requirements(layout, stresses).ties
-    members = {member.bar: member for member in layout.members}
-    tolerance = math.tan(math.radians(cap.stm.chain_angle))
-    mats = {"inferior": (cap.bottom, mat_rows(cap, cap.bottom, basis.bars)),
-            "superior": (cap.top, mat_rows(cap, cap.top, basis.bars) if cap.top is not None else {})}
-    ties, bars, checks = [], {}, []
-    for demand in demands:
-        a, b = (layout.nodes[n] for n in members[demand.bar].nodes)
-        dx, dy, dz = (b[i] - a[i] for i in range(_DIM))
-        horizontal = math.hypot(dx, dy)
-        if horizontal <= tolerance * abs(dz):
-            direction = "z"
-        elif abs(dz) <= tolerance * horizontal:
-            direction = "x" if abs(dy) <= tolerance * abs(dx) else "y" if abs(dx) <= tolerance * abs(dy) else ""
-        else:
-            direction = ""
-        face = "inferior" if abs((a[2] + b[2]) / 2 - bottom) <= abs((a[2] + b[2]) / 2 - top) else "superior"
-        mat, rows = mats[face]
-        found = rows.get(direction) if direction in _AXES else None
-        if mat is None or found is None:
-            reason = {"": "no es paralelo a x, y ni z",
-                      "z": "es vertical (pasadores de la columna o anclaje del pilote; su armado queda para F7d)"}.get(
-                direction, f"no tiene malla {face}")
-            checks.append(Check(TIE_BAND, Status.FAIL, clause="23.8.1 / C-A.4.2", member=cap.id,
-                                note=f"barra {demand.bar}: el tirante {reason}; la malla del cabezal no le da refuerzo"))
-            ties.append(CapTie(demand.bar, "", "", 0.0, cap.pile.size, (), "", 0))
-            # sin barras: «Tirante: area» da FAIL (As = 0), no INCOMPLETE
-            bars[demand.bar] = TieBars(cap.bottom.x.designation, 0, cap.h - mats["inferior"][1]["x"].depth, cover=cap.cover)
-            continue
-        line = (a[1] + b[1]) / 2 if direction == "x" else (a[0] + b[0]) / 2
-        positions = tie_band(found, line, cap.pile.size)
-        bar_set = getattr(mat, direction)
-        depth = cap.h - found.depth  # d se mide desde la cara opuesta: el centroide queda a h − d de su cara
-        ties.append(CapTie(demand.bar, direction, face, line, cap.pile.size, positions, found.designation, len(positions)))
-        bars[demand.bar] = TieBars(found.designation, len(positions), depth, end=bar_set.end, cover=cap.cover,
-                                   clear_spacing=max(bar_set.spacing - found.diameter, 0.0))
-    return ties, bars, checks

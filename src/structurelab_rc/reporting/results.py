@@ -185,7 +185,9 @@ def _optional_kn(value: float | None) -> float | None:
 def pile_cap_data(cap: PileCap, soil: PileCapSoil, checks: list[Check], analysis: CapAnalysis) -> dict[str, Any]:
     """Cabezal (D-138, D-143): geometría con sus columnas, pilote y pilotes, pesos, armado, cargas (de cada columna o de
     cada pilote, y las de las columnas que las declaran con las de los pilotes), la reacción de cada pilote en cada caso y
-    las verificaciones con su caso."""
+    las verificaciones con su caso. Con el STM, el armado es el que propone (D-201)."""
+    if analysis.stm is not None and analysis.stm.cap is not None:
+        cap = analysis.stm.cap
     cap_weight, pedestal, fill = cap.weights(soil)
     dead, live = cap.surcharges()
     pile = cap.pile
@@ -218,12 +220,12 @@ def pile_cap_data(cap: PileCap, soil: PileCapSoil, checks: list[Check], analysis
 
 
 def cap_stm_data(model: CapStm) -> dict[str, Any]:
-    """El STM del cabezal (D-200): la fila de las bielas interiores, los niveles de los nudos, si el perfil lo permite, los
-    casos, el modelo (nudos, barras con sus fuerzas por caso, placas), las franjas de los tirantes, ACI 23.4.4 por cara y
-    los avisos."""
+    """El STM del cabezal (D-200, D-201): la fila de las bielas interiores, los niveles de los nudos, si el perfil lo
+    permite, los casos, el modelo (nudos, barras con sus fuerzas por caso, placas), el armado que propone (franjas,
+    verticales y malla de fondo), ACI 23.4.4 por cara y los avisos."""
     data: dict[str, Any] = {"status": model.status.value, "permitted": model.permitted, "row": model.row,
                             "levels [mm]": [significant(value) for value in model.levels], "cases": list(model.cases),
-                            "nodes": [], "members": [], "plates": [], "ties": [],
+                            "nodes": [], "members": [], "plates": [], "reinforcement": _proposal_data(model),
                             "diagonal_tension": [{"case": item.case, "direction": "xy"[item.axis], "face": item.face,
                                                   "Vu [kN]": significant(kN(item.vu)), "phi Vlim [kN]": significant(kN(item.capacity)),
                                                   "tan theta": significant(item.tan_theta), "lambda s": significant(item.lam_s),
@@ -239,10 +241,24 @@ def cap_stm_data(model: CapStm) -> dict[str, Any]:
                         "forces [kN]": [significant(kN(force)) for force in member.forces]} for member in layout.members]
     data["plates"] = [{"label": label, "nodes": list(plate.nodes), "size [mm]": list(plate.size), "shape": plate.shape}
                       for label, plate in model.plates]
-    data["ties"] = [{"bar": tie.bar, "direction": tie.direction, "mesh": tie.mat, "line [mm]": significant(tie.line),
-                     "width [mm]": tie.width, "designation": tie.designation, "count": tie.count,
-                     "positions [mm]": [significant(value) for value in tie.positions]} for tie in model.ties]
     return data
+
+
+def _proposal_data(model: CapStm) -> dict[str, Any]:
+    """El armado que propone el STM (D-201): cada franja (sus tirantes, eje, ancho, ángulo, cara, nivel, barras, capas,
+    Ats,req, As, si cabe y la distancia de su cara a su centroide), los tirantes verticales y la malla de fondo de cada
+    cara."""
+    proposal = model.reinforcement
+    bands = [{"bars": list(band.bars), "start [mm]": [significant(v) for v in band.start], "end [mm]": [significant(v) for v in band.end],
+              "width [mm]": significant(band.width), "angle [deg]": significant(math.degrees(band.angle)), "face": band.face,
+              "level": band.level, "designation": band.designation, "count": band.count, "layers": band.layers,
+              "Ats,req [mm2]": significant(band.required), "As [mm2]": significant(band.area), "fits": band.fits,
+              "override": band.override, "centroid [mm]": significant(band.depth)} for band in proposal.bands]
+    verticals = [{"bar": item.bar, "source": item.source, "owner": item.owner, "designation": item.designation, "count": item.count}
+                 for item in proposal.verticals]
+    meshes = {face: None if mat is None else {"x": mat.x.model_dump(mode="json"), "y": mat.y.model_dump(mode="json")}
+              for face, mat in (("bottom", proposal.bottom), ("top", proposal.top))}
+    return {"bands": bands, "verticals": verticals, "mesh": meshes}
 
 
 def combined_footing_data(footing: CombinedFooting, soil: Soil, checks: list[Check],

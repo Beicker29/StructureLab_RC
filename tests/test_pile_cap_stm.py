@@ -14,9 +14,9 @@ from frozen_examples import frozen
 
 from structurelab_rc.codes.registry import PROFILES
 from structurelab_rc.domain.basis import Basis
-from structurelab_rc.domain.footing.mesh import mat_rows
 from structurelab_rc.domain.pile_cap.checks import cap_analysis, pile_cap_checks
-from structurelab_rc.domain.pile_cap.stm import CAP_STM, DIAGONAL_TENSION, cap_stm, tie_band
+from structurelab_rc.domain.pile_cap.shear import CapStrength, cap_strength
+from structurelab_rc.domain.pile_cap.stm import CAP_STM, DIAGONAL_TENSION, _cap_model, cap_stm
 from structurelab_rc.domain.status import Status
 from structurelab_rc.engine import report_file
 from structurelab_rc.model.loader import validate_input
@@ -37,6 +37,10 @@ def _data(profile: str = "aci-318-25", method: str = "stm", **cap_changes: Any) 
     data["seismic"]["level"] = LEVEL[profile]
     cap = data["pile_caps"][0]
     cap["method"] = method
+    if method == "stm":  # D-201: con el STM la malla no se declara; #7 primero, así la d de los niveles es la del oráculo
+        cap.pop("bottom")
+        cap.pop("top")
+        cap["stm"] = {"reinforcement": {"bars": ["#7", "#8", "#9", "#10"]}}
     cap.update(copy.deepcopy(cap_changes))
     return data
 
@@ -64,7 +68,7 @@ def nsr() -> tuple[Basis, Any, Any, Any]:
 
 
 def test_method_is_sections_by_default_and_stm_has_its_options() -> None:
-    data = _data()
+    data = _data(method="sections")
     del data["pile_caps"][0]["method"]
     cap = validate_input(data, Project).pile_caps[0]
     assert cap.method == "sections"
@@ -90,19 +94,23 @@ def test_the_profiles_rules_match_the_oracle() -> None:
 # --- Geometría del modelo ---
 
 
-def test_the_tie_band_counts_only_the_bars_over_the_pile(aci: tuple[Basis, Any, Any, Any]) -> None:
-    """Franja angosta (D-200): las barras de la malla de la dirección del tirante dentro del ancho del pilote."""
-    basis, cap, _, _ = aci
-    row = mat_rows(cap, cap.bottom, basis.bars)["x"]
-    assert list(row.positions) == pytest.approx(ORACLE["band"]["all"])
-    band = ORACLE["band"]
-    assert list(tie_band(row, band["line"], band["width"])) == pytest.approx(band["bars"])
+def _first_pass(basis: Basis, cap: Any, analysis: Any) -> Any:
+    """La primera pasada del STM (D-201): los nudos en la d de la malla provisional."""
+    strength = cap_strength(basis, cap)
+    assert isinstance(strength, CapStrength)
+    return _cap_model(basis, cap, analysis, strength)
 
 
 def test_the_lever_arm_is_two_d_minus_h_as_a_module_hypothesis(aci: tuple[Basis, Any, Any, Any]) -> None:
+    """D-201 (decisión 7): el STM arranca con los nudos en la d de la malla provisional (el oráculo) y termina con los
+    inferiores en el centroide ponderado de las franjas inferiores (a 5 mm) y los superiores a la misma distancia de la
+    cara superior."""
     basis, cap, _, analysis = aci
+    first = _first_pass(basis, cap, analysis)
+    assert first.levels == pytest.approx((ORACLE["cap"]["bottom"], ORACLE["cap"]["top"]))
     model = cap_stm(basis, cap, analysis)
-    assert model.levels == pytest.approx((ORACLE["cap"]["bottom"], ORACLE["cap"]["top"]))
+    bottom, top = model.levels
+    assert bottom == pytest.approx(model.reinforcement.depth, abs=5.0) and top == pytest.approx(cap.h - bottom)
     head = next(check for check in model.checks if check.name == CAP_STM)
     assert "2d − h" in head.note and "hipotesis del modulo" in head.note.lower() and "E5" in head.note
 
@@ -119,19 +127,19 @@ def test_the_model_closes_equilibrium_with_the_rigid_cap_reactions(aci: tuple[Ba
         assert reaction <= 1e-3 * total
 
 
-def test_only_bars_along_the_mesh_or_vertical_carry_steel(aci: tuple[Basis, Any, Any, Any]) -> None:
-    """Cierre de F7c (ajuste del usuario): a_t = 0 en las barras que no siguen x, y (la malla) o z (pasadores o anclaje),
-    a menos de chain_angle; esas barras solo trabajan como bielas (ACI 23.8.1 / NSR C-A.4.2)."""
+def test_only_horizontal_or_vertical_bars_carry_steel(aci: tuple[Basis, Any, Any, Any]) -> None:
+    """D-201 (reemplaza la restricción x/y del cierre de F7c): los tirantes son horizontales, en cualquier dirección en
+    planta, o verticales; las barras oblicuas en 3D solo trabajan como bielas."""
     basis, cap, _, analysis = aci
     model = cap_stm(basis, cap, analysis)
     assert model.layout is not None
-    limit = math.cos(math.radians(cap.stm.chain_angle)) - 1e-9
+    angle = math.radians(cap.stm.chain_angle)
     for member in model.layout.members:
-        if (member.steel_area or 0.0) <= 0 and member.kind == "strut":
+        if member.kind == "strut":
             continue
         a, b = (model.layout.nodes[n] for n in member.nodes)
-        length = math.dist(a, b)
-        assert max(abs(b[i] - a[i]) / length for i in range(3)) >= limit, member
+        rise = abs(b[2] - a[2]) / math.dist(a, b)
+        assert rise <= math.sin(angle) + 1e-9 or rise >= math.cos(angle) - 1e-9, member
 
 
 def test_the_stm_loads_include_the_mislocation_of_the_piles(aci: tuple[Basis, Any, Any, Any]) -> None:
@@ -149,9 +157,10 @@ def test_the_stm_loads_include_the_mislocation_of_the_piles(aci: tuple[Basis, An
 
 def test_diagonal_tension_per_direction_matches_the_oracle(aci: tuple[Basis, Any, Any, Any]) -> None:
     """23.4.4 en x y en y con tanθ, bw, d y φ·límite del oráculo; Vu es el cortante del cuerpo libre con 13.4.6.7 (con la
-    mala ubicación y el peso, por eso CP1 no cumple: Vu ≈ 1769 kN > 1607 kN)."""
+    mala ubicación y el peso, por eso CP1 no cumple: Vu ≈ 1769 kN > 1607 kN). D-201: en la primera pasada, con los nudos
+    en la d de la malla provisional, la del oráculo."""
     basis, cap, _, analysis = aci
-    model = cap_stm(basis, cap, analysis)
+    model = _first_pass(basis, cap, analysis)
     checks = [check for check in model.checks if check.name == DIAGONAL_TENSION]
     assert {dict(check.values)["direccion"] for check in checks} == {0.0, 1.0}
     shear = ORACLE["diagonal_tension"]
@@ -228,7 +237,10 @@ def test_the_engine_reports_the_stm_of_the_cap(tmp_path: Path) -> None:
     results = json.loads((output / "resultado.json").read_text(encoding="utf-8"))
     stm = results["pile_caps"][0]["stm"]
     assert stm["row"] == "other"  # CP1 no cumple 23.4.4 (Vu ≈ 1769 kN > 1607 kN): fila (f)
-    assert stm["levels [mm]"] == pytest.approx([ORACLE["cap"]["bottom"], ORACLE["cap"]["top"]], abs=0.01)
-    assert stm["members"] and stm["ties"] and stm["diagonal_tension"]
+    assert stm["members"] and stm["reinforcement"]["bands"] and stm["diagonal_tension"]
+    bands = [band for band in stm["reinforcement"]["bands"] if band["face"] == "inferior"]
+    centroid = sum(band["As [mm2]"] * band["centroid [mm]"] for band in bands) / sum(band["As [mm2]"] for band in bands)
+    bottom, top = stm["levels [mm]"]
+    assert bottom == pytest.approx(centroid, abs=5.0) and top == pytest.approx(900.0 - bottom, abs=0.01)  # D-201
     memoir = (output / "memoria.txt").read_text(encoding="utf-8")
     assert "bielas y tirantes" in memoir.lower() and "2d − h" in memoir

@@ -68,10 +68,11 @@ class LayoutOptions:
     máximo, HGS19), backend del LP, tope de iteraciones, formulación (two_areas, la de diseño, o single_area, solo para
     validar, D-187) y joint_fraction, la longitud de nudo s como fracción de la mayor dimensión de la caja de los nudos
     (0: sin costo por nudo, D-188); time_limit: tope en segundos para todos los LP del member adding (lo pasa la GO con lo
-    que queda de su plazo, D-191; con tope, el estado puede ser time_limit). tie_axes y tie_angle (D-200): si se dan, solo
-    las barras alineadas con alguno de esos ejes unitarios (a menos de tie_angle, en rad) pueden llevar acero; las demás
-    tienen a_t = 0 y solo trabajan como bielas (el tirante necesita refuerzo a lo largo de su eje, ACI 23.8.1 / NSR
-    C-A.4.2; en los cabezales, la malla en x y en y)."""
+    que queda de su plazo, D-191; con tope, el estado puede ser time_limit). Del cabezal (D-201): vertical_steel_zones
+    (rectángulos en planta: centro x, y y semilados), si se da, deja llevar acero a una barra casi vertical (a menos de
+    vertical_angle de z, en rad) solo si sus dos extremos caen en planta dentro de una misma zona (las demás, a_t = 0);
+    preferred_axes y preference: el costo del acero de las barras no alineadas con esos ejes (a menos de vertical_angle)
+    se multiplica por (1 + preference), un desempate entre soluciones de igual volumen, no una restricción."""
 
     sigma_t: float
     sigma_c: float
@@ -83,8 +84,10 @@ class LayoutOptions:
     formulation: str = TWO_AREAS
     joint_fraction: float = 0.0
     time_limit: float = math.inf
-    tie_axes: tuple[tuple[float, ...], ...] = ()
-    tie_angle: float = 0.0
+    vertical_steel_zones: tuple[tuple[float, float, float, float], ...] | None = None
+    vertical_angle: float = 0.0
+    preferred_axes: tuple[tuple[float, ...], ...] = ()
+    preference: float = 0.0
 
     @property
     def blocks(self) -> int:
@@ -163,7 +166,8 @@ class _Problem:
     force_scale: float = 1.0
     length_scale: float = 1.0
     joint_length: float = 0.0  # s, en las unidades de la entrada
-    no_steel: Any = None  # barras sin acero posible (tie_axes, D-200); None: todas pueden llevarlo
+    no_steel: Any = None  # barras sin acero posible (vertical_steel_zones, D-201); None: todas pueden llevarlo
+    steel_factor: Any = None  # factor del costo del acero por barra (preferred_axes, D-201); None: 1
 
 
 def _problem(gs: GroundStructure, restraints: Mapping[int, tuple[bool, ...]]) -> _Problem:
@@ -229,7 +233,8 @@ def _solve(problem: _Problem, active: Any, loads: Any, options: LayoutOptions, c
     combinations = loads.shape[0]
     costs = problem.costs[active]
     matrix = _lp_matrix(problem, active, combinations, options)
-    areas = [options.w_steel * costs, costs] if options.formulation == TWO_AREAS else [costs]
+    steel = costs if problem.steel_factor is None else costs * problem.steel_factor[active]  # desempate (D-201)
+    areas = [options.w_steel * steel, costs] if options.formulation == TWO_AREAS else [costs]
     cost = np.concatenate([*areas, np.zeros(combinations * s)])
     rhs = loads[:, problem.free_dofs].ravel()  # f se anula en los grados restringidos (D-186): solo entran los libres
     inequalities = 2 * combinations * s
@@ -239,7 +244,7 @@ def _solve(problem: _Problem, active: Any, loads: Any, options: LayoutOptions, c
     col_upper = np.full(blocks * s + combinations * s, math.inf)
     if area_upper is not None:  # cotas de las áreas (blocks × s): el LP con las binarias del MILP fijadas (F4c, D-190)
         col_upper[: blocks * s] = np.asarray(area_upper, dtype=np.float64).ravel()
-    if problem.no_steel is not None and options.formulation == TWO_AREAS:  # a_t = 0 fuera de los ejes de los tirantes (D-200)
+    if problem.no_steel is not None and options.formulation == TWO_AREAS:  # a_t = 0 en las verticales fuera de sus zonas (D-201)
         col_upper[:s][problem.no_steel[active]] = 0.0
     return solver.solve_lp(cost.tolist(), matrix, (lower.tolist(), upper.tolist()), (col_lower.tolist(), col_upper.tolist()),
                            backend=options.backend, crossover=crossover, time_limit=time_limit)
@@ -262,7 +267,7 @@ def _violations(problem: _Problem, displacements: Any, options: LayoutOptions) -
     if options.formulation == SINGLE_AREA:
         return np.maximum(options.sigma_t * elongation, -options.sigma_c * elongation).sum(axis=0) / costs
     tension = np.clip(elongation, 0.0, None).sum(axis=0)
-    if problem.no_steel is not None:  # sin acero posible, la barra no se agrega por tracción (D-200)
+    if problem.no_steel is not None:  # sin acero posible, la barra no se agrega por tracción (D-201)
         tension = np.where(problem.no_steel, 0.0, tension)
     compression = np.clip(-elongation, 0.0, None).sum(axis=0)
     return np.maximum(options.sigma_t * tension / (options.w_steel * costs), options.sigma_c * compression / costs)
@@ -292,20 +297,40 @@ def _scaled(gs: GroundStructure, restraints: Mapping[int, tuple[bool, ...]], loa
     length_scale = float(problem.lengths.max()) if problem.lengths.size else 1.0
     problem = replace(problem, lengths=problem.lengths / length_scale, costs=(problem.lengths + joint) / length_scale,
                       force_scale=force_scale, length_scale=length_scale, joint_length=joint,
-                      no_steel=steel_forbidden(problem.cosines, options))
+                      no_steel=steel_forbidden(gs, problem.cosines, options), steel_factor=_steel_factor(problem.cosines, options))
     return problem, forces, forces / force_scale
 
 
-def steel_forbidden(cosines: Any, options: LayoutOptions) -> Any:
-    """Las barras que no pueden llevar acero (D-200): con tie_axes, las que no se alinean con ninguno de esos ejes a menos
-    de tie_angle (|c·eje| < cos(tie_angle)); None sin tie_axes."""
-    if not options.tie_axes:
+def steel_forbidden(gs: GroundStructure, cosines: Any, options: LayoutOptions) -> Any:
+    """Las barras que no pueden llevar acero (D-201): con vertical_steel_zones, las casi verticales (|c_z| ≥
+    cos(vertical_angle)) cuyos extremos no caen en planta en una misma zona y las oblicuas en 3D (ni horizontales, |c_z|
+    ≤ sin(vertical_angle), ni verticales: su refuerzo no tiene cómo armarse); None sin zonas declaradas."""
+    if options.vertical_steel_zones is None or gs.dim < 3:  # noqa: PLR2004 - solo en 3D
         return None
     import numpy as np
 
-    axes = np.asarray(options.tie_axes, dtype=np.float64)
-    aligned = np.abs(np.asarray(cosines, dtype=np.float64) @ axes.T).max(axis=1)
-    return aligned < math.cos(options.tie_angle) - TOLERANCE_FACTOR
+    rise = np.abs(np.asarray(cosines, dtype=np.float64)[:, 2])
+    vertical = rise >= math.cos(options.vertical_angle) - TOLERANCE_FACTOR
+    oblique = ~vertical & (rise > math.sin(options.vertical_angle) + TOLERANCE_FACTOR)
+    points = np.asarray(gs.nodes, dtype=np.float64)[:, :2]
+    bars = np.asarray(gs.bars, dtype=np.int64).reshape(len(gs.bars), 2)
+    inside = np.zeros(len(gs.bars), dtype=bool)
+    for cx, cy, hx, hy in options.vertical_steel_zones:
+        within = (np.abs(points[:, 0] - cx) <= hx + TOLERANCE_FACTOR) & (np.abs(points[:, 1] - cy) <= hy + TOLERANCE_FACTOR)
+        inside |= within[bars[:, 0]] & within[bars[:, 1]]
+    return (vertical & ~inside) | oblique
+
+
+def _steel_factor(cosines: Any, options: LayoutOptions) -> Any:
+    """(1 + preference) en el costo del acero de las barras no alineadas con preferred_axes (D-201); None sin ellos."""
+    if not options.preferred_axes or options.preference <= 0:
+        return None
+    import numpy as np
+
+    axes = np.asarray(options.preferred_axes, dtype=np.float64)
+    used = np.asarray(cosines, dtype=np.float64)[:, : axes.shape[1]]
+    aligned = np.abs(used @ axes.T).max(axis=1) >= math.cos(options.vertical_angle) - TOLERANCE_FACTOR
+    return np.where(aligned, 1.0, 1.0 + options.preference)
 
 
 def optimize_layout(gs: GroundStructure, restraints: Mapping[int, tuple[bool, ...]], loads: Sequence[Sequence[float]],

@@ -71,6 +71,8 @@ def pile_cap_checks(basis: Basis, cap: PileCap, soil: PileCapSoil, analysis: Cap
     """Todas las verificaciones del cabezal; analysis, si ya se calculó (el motor lo reutiliza en el resultado y el
     despiece)."""
     analysis = analysis or cap_analysis(basis, cap, soil)
+    if analysis.stm is not None and analysis.stm.cap is not None:  # con el STM, el armado que propone (D-201)
+        cap = analysis.stm.cap
     checks = [*_geometry_checks(basis, cap), *service_checks(basis, cap, analysis.cases, soil)]
     if not analysis.factored:
         error = incomplete("El cabezal no tiene casos mayorados", member=cap.id)
