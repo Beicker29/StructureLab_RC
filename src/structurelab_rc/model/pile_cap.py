@@ -142,7 +142,7 @@ class CapStmReinforcement(_Input):
     min_count: PositiveInt = 2
     max_layers: PositiveInt = 3
     clear_spacing: PositiveFloat = 50.0
-    end: BarEnd = "hook90"
+    end: BarEnd | None = None  # D-203: sin declarar, automático por franja; declarado, fijo
     overrides: tuple[CapBandOverride, ...] = ()
 
 

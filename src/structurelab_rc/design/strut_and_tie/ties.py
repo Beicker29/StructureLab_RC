@@ -19,6 +19,9 @@ la consulta y el plan de F6a).
 - Las barras mixed (tracción en alguna combinación) se tratan como tirantes con su mayor tracción.
 - Escenarios (D-202): con un modelo por escenario, las cadenas de todos se funden en los tirantes envolventes (el mismo
   tirante en la misma posición se pone una vez, con el mayor Ats,req) y cada uno se elige como una cadena.
+- Anclaje (D-203, decisión del usuario): por cadena o tirante envolvente, recto → gancho de 90° → gancho de 180° →
+  diámetro menor con más barras, el primero que ancla con el largo que mide la verificación (design/strut_and_tie/
+  anchorage.py); con `end` declarado, fijo.
 - Por cadena (D-196, decisión del usuario): los tramos colineales (desvío ≤ reinforcement.chain_angle) son una barra
   continua y se eligen juntos, con el mayor Ats,req de sus tramos y el largo de la cadena; una anulación vale para toda
   la cadena de su tramo.
@@ -28,14 +31,18 @@ import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
+from structurelab_rc.design.strut_and_tie.anchorage import ENDS, Option, anchor
 from structurelab_rc.domain.basis import Basis
 from structurelab_rc.domain.strut_and_tie.chains import tie_chains
+from structurelab_rc.domain.strut_and_tie.checks import TIE_ANCHOR, tie_development
 from structurelab_rc.domain.strut_and_tie.details import TieBars, TieChain
-from structurelab_rc.domain.strut_and_tie.region import RegionAnalysis
+from structurelab_rc.domain.strut_and_tie.region import RegionAnalysis, ScenarioTies, region_checks
 from structurelab_rc.domain.strut_and_tie.scenarios import EnvelopeTie, Run, envelope, scenario_runs
 from structurelab_rc.domain.strut_and_tie.strengths import TieDemand
+from structurelab_rc.errors import StructuredError
 from structurelab_rc.mechanics.stm.layout import LayoutResult
 from structurelab_rc.model.catalog import RebarSpec
+from structurelab_rc.model.reinforcement import BarEnd
 from structurelab_rc.model.strut_and_tie import StmRegion, StmReinforcement
 
 _SLACK = 1e-9  # mm: holgura de la cabida en una capa
@@ -43,6 +50,7 @@ _PARTIAL = 1e-12  # fracción de barra que no obliga a una barra más
 WAY_OUT = "aumentar el espesor, usar un diámetro mayor, aumentar el cover o max_layers"
 
 Choice = tuple[str, int, int, bool]  # designación, número total de barras, capas y si caben
+Picked = tuple[Choice, bool, BarEnd]  # la elección, si es una anulación y el extremo (D-203)
 
 
 @dataclass(frozen=True)
@@ -61,6 +69,7 @@ class TieChoice:
     override: bool
     chain: int = 0  # índice de su cadena en TieSelection.chains (D-196)
     layers: int = 1  # capas iguales y alineadas (D-197)
+    end: BarEnd = "hook90"  # D-203: el extremo elegido (o el declarado)
 
 
 @dataclass(frozen=True)
@@ -90,6 +99,7 @@ class EnvelopeChoice:
     area: float
     fits: bool
     override: bool
+    end: BarEnd = "hook90"  # D-203
 
 
 def _count(required: float, area: float, minimum: int) -> int:
@@ -228,7 +238,7 @@ def _overrides(region: StmRegion, geometry: Mapping[int, tuple[tuple[float, ...]
 
 
 def _chosen(region: StmRegion, basis: Basis, required: Sequence[float], lengths: Sequence[float],
-            overridden: Mapping[int, tuple[str, int, int | None]]) -> tuple[str | None, dict[int, tuple[Choice, bool]]]:
+            overridden: Mapping[int, tuple[str, int, int | None]]) -> tuple[str | None, dict[int, Picked]]:
     """Las barras de cada grupo (cadena o tirante envolvente): las anuladas por el usuario y, para los demás, choose_bars
     con el catálogo y la separación entre capas del perfil (D-194, D-197); la designación común."""
     reinforcement, thickness, catalog = region.reinforcement, region.thickness, basis.bars
@@ -237,11 +247,12 @@ def _chosen(region: StmRegion, basis: Basis, required: Sequence[float], lengths:
     automatic = [index for index in range(len(required)) if index not in overridden]
     common, picked = choose_bars([required[index] for index in automatic], [lengths[index] for index in automatic], thickness,
                                  reinforcement, catalog, cover=region.cover, layer_spacing=layer_spacing)
-    chosen: dict[int, tuple[Choice, bool]] = {index: (choice, False) for index, choice in zip(automatic, picked, strict=True)}
+    end = reinforcement.end or ENDS[0]  # el provisional, para medir el largo disponible (no depende del extremo)
+    chosen: dict[int, Picked] = {index: (choice, False, end) for index, choice in zip(automatic, picked, strict=True)}
     room = _Room(thickness, region.cover, layer_spacing)
     for index, (name, count, declared_layers) in overridden.items():
         layers, fits = _declared(specs.get(name), count, declared_layers, room, reinforcement)
-        chosen[index] = ((name, count, layers, fits), True)
+        chosen[index] = ((name, count, layers, fits), True, end)
     return common, chosen
 
 
@@ -253,7 +264,7 @@ class _Assigned:
 
 
 def _assign(region: StmRegion, basis: Basis, layout: LayoutResult, ties: Sequence[TieDemand],  # noqa: PLR0913, PLR0917
-            group_of: Mapping[int, int], chain_of: Mapping[int, int], chosen: Mapping[int, tuple[Choice, bool]]) -> _Assigned:
+            group_of: Mapping[int, int], chain_of: Mapping[int, int], chosen: Mapping[int, Picked]) -> _Assigned:
     """El refuerzo de cada tirante del layout: el de su grupo (group_of, barra → grupo), con su cadena (chain_of)."""
     reinforcement, thickness = region.reinforcement, region.thickness
     specs = {spec.designation: spec for spec in basis.bars}
@@ -261,12 +272,12 @@ def _assign(region: StmRegion, basis: Basis, layout: LayoutResult, ties: Sequenc
     members = {member.bar: member for member in layout.members}
     out = _Assigned([], {}, {})
     for tie in ties:
-        (name, count, layers, fits), declared = chosen[group_of[tie.bar]]
+        (name, count, layers, fits), declared, end = chosen[group_of[tie.bar]]
         nodes = members[tie.bar].nodes
         area = count * specs[name].area_mm2 if name in specs else 0.0
         length = math.dist(layout.nodes[nodes[0]][:2], layout.nodes[nodes[1]][:2])
-        out.choices.append(TieChoice(tie.bar, nodes, tie.area, length, name, count, area, fits, declared, chain_of[tie.bar], layers))
-        out.tie_bars[tie.bar] = TieBars(name, count, region.cover, end=reinforcement.end, cover=reinforcement.side_cover,
+        out.choices.append(TieChoice(tie.bar, nodes, tie.area, length, name, count, area, fits, declared, chain_of[tie.bar], layers, end))
+        out.tie_bars[tie.bar] = TieBars(name, count, region.cover, end=end, cover=reinforcement.side_cover,
                                         clear_spacing=reinforcement.clear_spacing, layers=layers, layer_spacing=layer_spacing)
         if not fits:
             out.unfit[tie.bar] = (f"No caben {count} barras {name} en {layers} capa(s) con el espesor de {thickness:g} mm y el "
@@ -291,8 +302,14 @@ def select_ties(analysis: RegionAnalysis, basis: Basis) -> TieSelection:
     chain_of = {bar: index for index, chain in enumerate(chains) for bar in chain.bars}
     demand = {tie.bar: tie.area for tie in analysis.ties}
     overridden, warnings = _overrides(region, geometry, chain_of)
-    common, chosen = _chosen(region, basis, [max(demand[bar] for bar in chain.bars) for chain in chains],
-                             [sum(lengths[bar] for bar in chain.bars) for chain in chains], overridden)
+    required = [max(demand[bar] for bar in chain.bars) for chain in chains]
+    chain_lengths = [sum(lengths[bar] for bar in chain.bars) for chain in chains]
+    common, chosen = _chosen(region, basis, required, chain_lengths, overridden)
+    probe = _assign(region, basis, layout, analysis.ties, chain_of, chain_of, chosen)
+    reach = _available(basis, analysis, [(probe.tie_bars, {}, chains)])
+    groups = {index: min((reach[("", bar)] for bar in chain.bars if ("", bar) in reach), default=math.inf)
+              for index, chain in enumerate(chains)}
+    chosen = _anchored(region, basis, chosen, (required, chain_lengths), groups)
     assigned = _assign(region, basis, layout, analysis.ties, chain_of, chain_of, chosen)
     return TieSelection(tuple(assigned.choices), common, tuple(warnings), assigned.tie_bars, assigned.unfit, chains)
 
@@ -317,21 +334,92 @@ def select_envelope(analysis: RegionAnalysis, basis: Basis) -> TieSelection:
     ties = envelope(runs, reinforcement.chain_angle)
     overridden, warnings = _overrides(region, {index: (tie.start, tie.end) for index, tie in enumerate(ties)},
                                       {index: index for index in range(len(ties))})
-    common, chosen = _chosen(region, basis, [tie.required for tie in ties], [tie.length for tie in ties], overridden)
+    required, tie_lengths = [tie.required for tie in ties], [tie.length for tie in ties]
+    common, chosen = _chosen(region, basis, required, tie_lengths, overridden)
+    owner = {(run.scenario, run.index): index for index, tie in enumerate(ties) for run in tie.runs_data}
+    probes = [_scenario_assign(region, basis, part, chains_of[index], owner, index, chosen)
+              for index, part in enumerate(analysis.scenarios)]
+    reach = _available(basis, analysis, [(own.tie_bars, own.unfit, own.chains) for own in probes])
+    groups: dict[int, float] = {}
+    for index, probe in enumerate(probes):
+        for chain_index, chain in enumerate(probe.chains):
+            values = [reach[(f"E{index + 1}", bar)] for bar in chain.bars if (f"E{index + 1}", bar) in reach]
+            key = owner[(index, chain_index)]
+            groups[key] = min([groups.get(key, math.inf), *values])
+    chosen = _anchored(region, basis, chosen, (required, tie_lengths), groups)
     specs = {spec.designation: spec for spec in basis.bars}
     items = []
     for index, tie in enumerate(ties):
-        (name, count, layers, fits), declared = chosen[index]
+        (name, count, layers, fits), declared, end = chosen[index]
         area = count * specs[name].area_mm2 if name in specs else 0.0
-        items.append(EnvelopeChoice(tie, name, count, layers, area, fits, declared))
-    owner = {(run.scenario, run.index): index for index, tie in enumerate(ties) for run in tie.runs_data}
+        items.append(EnvelopeChoice(tie, name, count, layers, area, fits, declared, end))
     own = []
     for index, part in enumerate(analysis.scenarios):
-        if part.layout is None or not part.ties:
-            own.append(TieSelection())
-            continue
-        chain_of = {bar: c for c, chain in enumerate(chains_of[index]) for bar in chain.bars}
-        group_of = {bar: owner[(index, c)] for bar, c in chain_of.items()}
-        assigned = _assign(region, basis, part.layout, part.ties, group_of, chain_of, chosen)
-        own.append(TieSelection(tuple(assigned.choices), common, (), assigned.tie_bars, assigned.unfit, chains_of[index]))
+        own.append(_scenario_assign(region, basis, part, chains_of[index], owner, index, chosen, common))
     return TieSelection(common=common, warnings=tuple(warnings), envelope=tuple(items), scenarios=tuple(own))
+
+
+def _scenario_assign(region: StmRegion, basis: Basis, part: RegionAnalysis, chains: tuple[TieChain, ...],  # noqa: PLR0913, PLR0917
+                     owner: Mapping[tuple[int, int], int], index: int, chosen: Mapping[int, Picked],
+                     common: str | None = None) -> TieSelection:
+    """El refuerzo de los tirantes de un escenario: el de su tirante envolvente."""
+    if part.layout is None or not part.ties:
+        return TieSelection()
+    chain_of = {bar: c for c, chain in enumerate(chains) for bar in chain.bars}
+    group_of = {bar: owner[(index, c)] for bar, c in chain_of.items()}
+    assigned = _assign(region, basis, part.layout, part.ties, group_of, chain_of, chosen)
+    return TieSelection(tuple(assigned.choices), common, (), assigned.tie_bars, assigned.unfit, chains)
+
+
+def _available(basis: Basis, analysis: RegionAnalysis, scenarios: Sequence[ScenarioTies]) -> dict[tuple[str, int], float]:
+    """El largo disponible para anclar en cada extremo de tirante, el mismo que mide la verificación (D-203): se corren las
+    verificaciones con el refuerzo provisional y se lee la capacidad de cada «Tirante: anclaje» (no depende del extremo).
+    Clave: (escenario, barra) → el menor de sus extremos; el escenario es "" con un solo modelo."""
+    if analysis.scenarios:
+        checks = region_checks(basis, analysis, {}, {}, (), (), scenarios=scenarios)
+    else:
+        ties, unfit, chains = scenarios[0]
+        checks = region_checks(basis, analysis, ties, unfit, (), chains)
+    out: dict[tuple[str, int], float] = {}
+    for check in checks:
+        if check.name != TIE_ANCHOR or check.capacity is None:
+            continue
+        parts = check.member.split("/")[1:]
+        label = parts[0] if len(parts) > 1 else ""
+        bar = int(parts[-1].split()[1])
+        out[(label, bar)] = min(out.get((label, bar), math.inf), check.capacity)
+    return out
+
+
+def _anchored(region: StmRegion, basis: Basis, chosen: Mapping[int, Picked], given: tuple[Sequence[float], Sequence[float]],
+              available: Mapping[int, float]) -> dict[int, Picked]:
+    """El extremo y, si hace falta, el diámetro de cada grupo (cadena o tirante envolvente) con la regla de
+    design/strut_and_tie/anchorage.py: las opciones son la elegida y las designaciones permitidas de menor diámetro (con su
+    número y sus capas por choose_bars); con una anulación, solo la anulada; con `end` declarado, solo ese extremo."""
+    reinforcement = region.reinforcement
+    specs = {spec.designation: spec for spec in basis.bars}
+    layer_spacing = basis.profile.development.min_layer_spacing()
+    required, lengths = given
+
+    def need(name: str, end: BarEnd) -> float | None:
+        spec = specs.get(name)
+        if spec is None:
+            return None
+        bars = TieBars(name, 1, region.cover, end=end, cover=reinforcement.side_cover, clear_spacing=reinforcement.clear_spacing)
+        length = tie_development(basis, bars, spec)
+        return None if isinstance(length, StructuredError) else length.length
+
+    out: dict[int, Picked] = {}
+    for index, (choice, declared, _) in chosen.items():
+        options: list[Option] = [choice]
+        if not declared and choice[0] in specs:
+            smaller = sorted((specs[name] for name in reinforcement.bars
+                              if name in specs and specs[name].diameter_mm < specs[choice[0]].diameter_mm),
+                             key=lambda spec: -spec.diameter_mm)
+            for spec in smaller:
+                _, picked = choose_bars([required[index]], [lengths[index]], region.thickness, reinforcement, [spec],
+                                        cover=region.cover, layer_spacing=layer_spacing)
+                options += picked
+        found = anchor(options, need, available.get(index, math.inf), reinforcement.end)
+        out[index] = ((found.designation, found.count, found.layers, found.fits), declared, found.end)
+    return out

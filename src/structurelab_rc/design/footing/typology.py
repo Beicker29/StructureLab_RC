@@ -198,17 +198,18 @@ def _demands(ctx: Context, columns: Sequence[DesignColumn], typology: Typology, 
     return demands
 
 
-def dowel_choices(basis: Basis, footing: FootingBody, support: Support, column_loads: Sequence[float],
-                  given: tuple[Sequence[str], str]) -> list[dict[str, Any]]:
+def dowel_choices(basis: Basis, footing: FootingBody, support: Support, column_loads: Sequence[float],  # noqa: PLR0913
+                  given: tuple[Sequence[str], str], *, minimum: float = 0.0) -> list[dict[str, Any]]:
     """Pasadores candidatos de una columna (support) de una zapata o un cabezal, de menor a mayor área: cubren 0.005Ag y
-    la compresión mayorada de la columna (column_loads, en N) que excede φBn (D-065), en número par, al menos 4; given es
-    (designaciones, extremo). El anclaje lo decide la verificación."""
+    la compresión mayorada de la columna (column_loads, en N) que excede φBn (D-065), y el área mínima (minimum, mm²; en el
+    STM de un cabezal, la que piden sus tirantes verticales, D-203), en número par, al menos 4; given es (designaciones,
+    extremo). El anclaje lo decide la verificación."""
     a1, a2 = bearing_area(footing, support)
     bearing = basis.profile.bearing
     phi = bearing.strength_reduction()
     capacity = phi * bearing.nominal_bearing(basis.materials.fc, a1, a2)
     excess = max((load - capacity for load in column_loads), default=0.0)
-    required = max(basis.profile.footing.dowel_min_ratio() * a1, max(excess, 0.0) / (phi * basis.materials.fy))
+    required = max(basis.profile.footing.dowel_min_ratio() * a1, max(excess, 0.0) / (phi * basis.materials.fy), minimum)
     designations, end = given
     options = []
     for designation in designations:

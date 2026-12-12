@@ -265,16 +265,19 @@ def _proposal_data(model: CapStm) -> dict[str, Any]:
               "width [mm]": significant(band.width), "angle [deg]": significant(math.degrees(band.angle)), "face": band.face,
               "level": band.level, "designation": band.designation, "count": band.count, "layers": band.layers,
               "Ats,req [mm2]": significant(band.required), "As [mm2]": significant(band.area), "fits": band.fits,
-              "override": band.override, "centroid [mm]": significant(band.depth),
+              "override": band.override, "centroid [mm]": significant(band.depth), "end": band.bar_end,
               **({"scenarios": [{"scenario": f"E{scenario + 1}", "bars": list(bars), "Ats,req [mm2]": significant(required)}
                                 for scenario, bars, required in band.covers]} if model.scenarios else {})}
              for band in proposal.bands]
     verticals = [{"bar": item.bar, **({"scenario": f"E{item.scenario + 1}"} if model.scenarios else {}), "source": item.source,
-                  "owner": item.owner, "designation": item.designation, "count": item.count}
+                  "owner": item.owner, "designation": item.designation, "count": item.count,
+                  "Ats,req [mm2]": significant(item.required)}
                  for item in proposal.verticals]
     meshes = {face: None if mat is None else {"x": mat.x.model_dump(mode="json"), "y": mat.y.model_dump(mode="json")}
               for face, mat in (("bottom", proposal.bottom), ("top", proposal.top))}
-    return {"bands": bands, "verticals": verticals, "mesh": meshes}
+    dowels = [{"column": column, **dowel.model_dump(mode="json")} for column, dowel in proposal.dowels]
+    pile = None if proposal.pile_anchorage is None else proposal.pile_anchorage.model_dump(mode="json")
+    return {"bands": bands, "verticals": verticals, "mesh": meshes, "dowels": dowels, "pile_anchorage": pile}
 
 
 def combined_footing_data(footing: CombinedFooting, soil: Soil, checks: list[Check],
@@ -483,7 +486,7 @@ def _stm_model_data(analysis: RegionAnalysis, selection: TieSelection) -> dict[s
                      "designation": choice.designation, "count": choice.count, "layers": choice.layers,
                      "As [mm2]": significant(choice.area),
                      "length [mm]": significant(choice.length), "fits": choice.fits, "override": choice.override,
-                     "chain": choice.chain + 1}
+                     "chain": choice.chain + 1, "end": choice.end}
                     for choice in selection.choices]
     data["chains"] = [{"chain": index + 1, "bars": list(chain.bars), "nodes": list(chain.nodes),
                        "deviation [deg]": round(chain.deviation, 3)} for index, chain in enumerate(selection.chains)]
@@ -535,7 +538,7 @@ def stm_region_data(checks: list[Check], analysis: RegionAnalysis, selection: Ti
                          "scenarios": sorted({f"E{run.scenario + 1}" for run in item.tie.runs_data}),
                          "designation": item.designation, "count": item.count, "layers": item.layers,
                          "As [mm2]": significant(item.area), "length [mm]": significant(item.tie.length), "fits": item.fits,
-                         "override": item.override} for index, item in enumerate(selection.envelope)]
+                         "override": item.override, "end": item.end} for index, item in enumerate(selection.envelope)]
     return data
 
 

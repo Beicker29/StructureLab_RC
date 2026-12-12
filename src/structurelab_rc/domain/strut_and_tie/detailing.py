@@ -160,6 +160,7 @@ class _Pick:
     ratio: float
     layers: int = 1
     pitch: float = 0.0
+    end: str = "hook90"  # D-203: el extremo de la cadena o del tirante envolvente
 
 
 def _layer_counts(count: int, layers: int) -> list[int]:
@@ -207,7 +208,7 @@ def _tie_lines(region: StmRegion, axes: list[tuple[_Axis, _Pick]]) -> list[_Line
             raw = (start, *points, end)
             path = tuple(point for i, point in enumerate(raw) if i == 0 or math.dist(point, raw[i - 1]) > _SAME_POINT)
             name = item.name + (f" capa {layer + 1}" if pick.layers > 1 else "")
-            out.append(_Line(f"{name} ({bars})", pick.designation, count, path, region.reinforcement.end,
+            out.append(_Line(f"{name} ({bars})", pick.designation, count, path, pick.end,
                              region.reinforcement.clear_spacing, pick.ratio, note))
     return out
 
@@ -249,12 +250,12 @@ def region_bars(basis: Basis, analysis: RegionAnalysis, selection: TieSelection)
     for choice in selection.choices:
         required = max(other.required for other in selection.choices if other.chain == choice.chain)
         picks[choice.chain] = _Pick(choice.designation, choice.count, choice.area / required if required > 0 else math.inf,
-                                    choice.layers, diameters.get(choice.designation, 0.0) + spacing)
+                                    choice.layers, diameters.get(choice.designation, 0.0) + spacing, choice.end)
     if selection.envelope:  # D-202: una barra por tirante envolvente
         axes = []
         for index, item in enumerate(selection.envelope):
             pick = _Pick(item.designation, item.count, item.area / item.tie.required if item.tie.required > 0 else math.inf,
-                         item.layers, diameters.get(item.designation, 0.0) + spacing)
+                         item.layers, diameters.get(item.designation, 0.0) + spacing, item.end)
             scenarios = ", ".join(sorted({f"E{run.scenario + 1}" for run in item.tie.runs_data}))
             points = ((item.tie.start[0], item.tie.start[1]), (item.tie.end[0], item.tie.end[1]))
             axes.append((_Axis(f"{TIE_GROUP} T{index + 1}", points, f"escenarios {scenarios}"), pick))

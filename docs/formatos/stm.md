@@ -45,7 +45,7 @@ uno interior no se mueve, D-185). Un punto fuera del elemento da INCOMPLETE.
 | --- | --- | --- |
 | `bars` | — | Designaciones permitidas (del catálogo). |
 | `min_count` | 2 | Número mínimo de barras por tirante. |
-| `end` | `hook90` | Extremo: `straight`, `hook90` o `hook180`. |
+| `end` | sin declarar | Extremo: `straight`, `hook90` o `hook180`, fijo para todos los tirantes. Sin declarar (D-203), por cadena o tirante envolvente: recto → gancho de 90° → gancho de 180° → un diámetro permitido menor con más barras (capas, D-197), el primero que ancla con el largo que mide la verificación; si nada alcanza, «Tirante: anclaje» FAIL con las salidas. Con `end` declarado, solo se busca un diámetro menor con ese extremo. |
 | `side_cover` | 50 mm | Recubrimiento libre lateral y del extremo. |
 | `clear_spacing` | 50 mm | Separación libre entre barras. |
 | `overrides` | `[]` | Anulaciones: `{"point" [x, y], "designation", "count", "layers"}` para el tirante cuyo eje pasa a menos de media separación de malla del punto (vale para toda su cadena, D-196); `count` es el total y `layers` es opcional (sin él, el menor número de capas en que caben, D-197); si no hay ninguno, aviso. |
@@ -116,13 +116,13 @@ Con `detailing` (y `drawing`) en el proyecto, como los demás elementos:
 | `members` | Cada barra que trabaja: `bar`, `nodes`, `kind` (`strut`, `tie` o `mixed`), `forces [kN]` por combinación (tracción positiva), áreas de acero y de concreto del LP (mm²). Con las cargas y las reacciones, cierran el equilibrio de cada nudo (D-194). |
 | `plates` | `label`, `nodes`, `length [mm]`, `depth [mm]` y `direction` (vector unitario a lo largo de la placa, D-195). |
 | `reactions` | Por apoyo y combinación, `R [kN]` = [Rx, Ry]. |
-| `ties`, `common_designation` | La selección: `bar`, `nodes`, `Ats,req [mm2]`, `designation`, `count`, `As [mm2]`, `length [mm]`, `fits`, `override`, `chain` (su cadena, desde 1); y la designación común (o `null`). |
+| `ties`, `common_designation` | La selección: `bar`, `nodes`, `Ats,req [mm2]`, `designation`, `count`, `As [mm2]`, `length [mm]`, `fits`, `override`, `chain` (su cadena, desde 1) y `end` (el extremo, D-203); y la designación común (o `null`). |
 | `chains` | Las cadenas de tirantes (D-196): `chain`, `bars` y `nodes` en orden y `deviation [deg]` (el mayor desvío entre tramos). |
 | `warnings` | Avisos del flujo, de la selección y del despiece. |
 | `detailing` | La cartilla de la región, si el proyecto pide despiece (D-196). |
 | `checks` | Las verificaciones de F5b (D-192, D-193), con `member` (barra o nudo) y `case` (la combinación). Con `scenarios`, `member` lleva el escenario («E1/barra 3»). |
 | `scenarios` | Solo con `scenarios` (D-202): por escenario, `id` («VGA1 E1»), `scenario` («E1»), `status`, sus `combinations`, `flow`, `nodes`, `members`, `plates`, `reactions`, `ties` (cada tirante de su modelo con las barras de su tirante envolvente), `chains`, `warnings` y sus `checks`. Los campos del modelo de la región quedan vacíos. |
-| `envelope` | Solo con `scenarios`: los tirantes envolventes, el refuerzo que se construye: `tie`, `start [mm]`, `end [mm]`, `Ats,req [mm2]` (el mayor), `governing` (el escenario que manda), `scenarios` (los que cubre), `designation`, `count`, `layers`, `As [mm2]`, `length [mm]`, `fits` y `override`. |
+| `envelope` | Solo con `scenarios`: los tirantes envolventes, el refuerzo que se construye: `tie`, `start [mm]`, `end [mm]`, `Ats,req [mm2]` (el mayor), `governing` (el escenario que manda), `scenarios` (los que cubre), `designation`, `count`, `layers`, `As [mm2]`, `length [mm]`, `fits`, `override` y `end` (D-203). |
 
 ## Figuras del modelo (D-195)
 

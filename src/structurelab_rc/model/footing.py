@@ -141,6 +141,15 @@ class Dowels(_Input):
     end: BarEnd
 
 
+class ColumnBars(_Input):
+    """Las barras longitudinales de la columna (D-203, opcionales): designación y número. Con ellas se revisa que los
+    pasadores que propone el STM del cabezal sean compatibles (área y diámetro); el diseño de la columna está fuera del
+    alcance."""
+
+    designation: str = Field(min_length=1)
+    count: int = Field(ge=1)
+
+
 class Location(_Input):
     """Dónde está el eje de una columna en el proyecto (D-130), para la planta de localización: x e y globales en mm, el
     nivel (story) y el nudo de ETABS (joint). Lo llena el importador desde la tabla de coordenadas de ETABS o se declara;
@@ -155,7 +164,8 @@ class Location(_Input):
 class Column(_Input):
     """Columna rectangular cx × cy (cx a lo largo de X); offset_x y offset_y ubican su eje respecto al centroide de la base.
 
-    dowels son los pasadores; si faltan, sus verificaciones quedan INCOMPLETE (no se suponen).
+    dowels son los pasadores; si faltan, sus verificaciones quedan INCOMPLETE (no se suponen). bars son sus barras
+    longitudinales (opcionales, D-203).
     """
 
     cx: PositiveFloat
@@ -163,6 +173,16 @@ class Column(_Input):
     offset_x: float
     offset_y: float
     dowels: Dowels | None = None
+    bars: ColumnBars | None = None
+
+    @model_serializer(mode="wrap")
+    def _without_empty_bars(self, handler: SerializerFunctionWrapHandler) -> dict[str, object]:
+        """Sin barras declaradas, el campo no se escribe (D-203): el proyecto diseñado y el resultado de las zapatas y los
+        cabezales quedan como antes del campo."""
+        data: dict[str, object] = handler(self)
+        if self.bars is None:
+            data.pop("bars", None)
+        return data
 
 
 class BarSet(_Input):

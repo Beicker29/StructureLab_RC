@@ -28,7 +28,7 @@ Tiene los campos de la zapata aislada ([zapatas](zapatas.md)): `id`, `quantity` 
 | --- | --- | --- |
 | `cover` | mm | Recubrimiento libre de las caras laterales y la superior. |
 | `clipped_corners` | mm | Opcional (D-141): esquinas recortadas, cada una `{corner, along_x, along_y}` con `corner` = `+x+y`, `-x+y`, `-x-y` o `+x-y` y lo que el recorte quita de cada borde. El contorno es el rectángulo menos esos triángulos; la columna y los pilotes deben quedar dentro. |
-| `columns[]` | | Una o varias columnas: `id`, `cx`, `cy`, `offset_x`, `offset_y` (mm, respecto al centroide del cabezal), `dowels` y `loads`. Dentro del contorno y sin traslaparse. `pedestal_height` vale para todas. |
+| `columns[]` | | Una o varias columnas: `id`, `cx`, `cy`, `offset_x`, `offset_y` (mm, respecto al centroide del cabezal), `dowels`, `loads` y `bars` (opcional, D-203: `{designation, count}`, las barras longitudinales de la columna; con `method: stm` se revisa con ellas que los pasadores propuestos sean compatibles en área y diámetro). Dentro del contorno y sin traslaparse. `pedestal_height` vale para todas. |
 | `loads_from` | | Obligatorio: de dónde llegan las cargas, `column` (las de cada columna, `columns[].loads`) o `piles` (las de cada pilote, `piles[].loads`; desde ETABS, el Unique Name de cada pilote y `etabs_station`). Lo demás debe ser coherente con él. |
 | `bottom_cover` | mm | Recubrimiento libre de la cara inferior a la malla inferior, mayor que el empotramiento: la malla va sobre la cabeza de los pilotes. |
 | `pile.shape` | | `circular` o `square`. |
@@ -38,7 +38,7 @@ Tiene los campos de la zapata aislada ([zapatas](zapatas.md)): `id`, `quantity` 
 | `mislocation_mm` | mm | Tolerancia de mala ubicación de los pilotes, obligatoria. Con ACI 318-25, menor que 75 mm no cumple (13.4.1.4). |
 | `method` | | `sections` (por omisión, la guía CRSI) o `stm`, el modelo de bielas y tirantes 3D, que propone el refuerzo y reemplaza el cortante en una y dos direcciones (D-200, D-201; abajo). Con `stm`, `bottom` y `top` no se declaran: error si vienen. |
 | `stm` | | Opciones del STM: `grid_spacing` (300 mm), `joint_fraction` (0.06), `geometry` (`true`), `time_limit` (600 s), `chain_angle` (5°: la tolerancia de colinealidad de las cadenas y de lo horizontal o vertical de un tirante), `reinforcement` (abajo) y `combinations` (`joint` o `scenarios`, D-202: obligatorio si los casos mayorados forman más de un escenario; ver [stm](stm.md) y abajo). |
-| `stm.reinforcement` | | Las barras de las franjas (D-201): `bars` (`#5` a `#10`; la primera da también la malla provisional con la que arranca el modelo), `min_count` (2), `max_layers` (3), `clear_spacing` (50 mm), `end` (`hook90`) y `overrides`, cada una `{point: [x, y], designation, count, layers?}`: la franja cuyo eje pasa a menos de `grid_spacing`/2 del punto (mm, respecto al centroide) toma esas barras. |
+| `stm.reinforcement` | | Las barras de las franjas (D-201): `bars` (`#5` a `#10`; la primera da también la malla provisional con la que arranca el modelo), `min_count` (2), `max_layers` (3), `clear_spacing` (50 mm), `end` (sin declarar: automático por franja, D-203; declarado: fijo) y `overrides`, cada una `{point: [x, y], designation, count, layers?}`: la franja cuyo eje pasa a menos de `grid_spacing`/2 del punto (mm, respecto al centroide) toma esas barras. |
 | `pile.anchorage` | | Opcional (D-201): las barras del pilote ancladas en el cabezal, `{designation, count}`; son el tirante vertical sobre el pilote. Si el STM pide uno y falta, INCOMPLETO. |
 | `columns[].loads` | | Con `loads_from: column`, las cargas de la columna, como en la zapata aislada; todas las columnas con los mismos casos y factores. Con `loads_from: piles`, opcionales y solo mayoradas (casos de los pilotes): dan la carga de la columna para el aplastamiento, los pasadores y las secciones que la necesitan; si faltan, esas revisiones quedan INCOMPLETO (con una sola columna, su carga sale del equilibrio, D-138). |
 | `reactions_include_weight` | | Obligatorio con cargas de los pilotes: si sus reacciones ya incluyen el peso del cabezal, el relleno y las sobrecargas. Si no, se suman repartidos por igual. |
@@ -164,6 +164,19 @@ se mantienen sobre el cabezal con el armado propuesto.
   `stm.scenarios` (por escenario: `scenario`, `cases`, `nodes`, `members`, `plates`), en cada franja `scenarios` (las
   barras y el Ats,req que cubre en cada uno) y en cada vertical su `scenario`; las figuras van por escenario,
   `stm_<cabezal>_<escenario>_planta.svg` y `_alzado.svg`. Guía para elegir: ver [stm](stm.md).
+- **Lo que propone el armado (D-203):**
+  - **Pasadores:** si un tirante vertical cae bajo la columna, los pasadores cubren 2 × su mayor Ats,req (el tirante toma la
+    mitad, D-201) además del mínimo de siempre (0.005·Ag y la compresión sobre φBn); los declarados se conservan si
+    alcanzan, y si no se proponen los de menor área entre `stm.reinforcement.bars`. El cabezal los lleva y se verifican
+    como los declarados (área, anclaje a compresión, aplastamiento). Con `columns[].bars`, aviso «es diseño de la
+    columna» si piden más área o un diámetro mayor que las barras de la columna; sin ellas, aviso de que la compatibilidad
+    no se revisó.
+  - **Anclaje del pilote:** con un tirante vertical sobre un pilote, `pile.anchorage` se conserva si alcanza; si no, se
+    propone (n = máx(`min_count`, ⌈Ats,req/Ab⌉), la designación de menor área) con el aviso «es diseño del pilote».
+  - **Extremo de las franjas:** sin `end` declarado, por franja: recto → gancho de 90° → gancho de 180° → diámetro menor con
+    más barras, el primero que ancla con el largo que mide la verificación; si nada alcanza, FAIL con las salidas.
+  - En la salida, `reinforcement.dowels` (columna y pasadores propuestos), `reinforcement.pile_anchorage`, el `end` de cada
+    franja y el `Ats,req [mm2]` de cada tirante vertical.
 
 ## Dibujo (D-138, D-166)
 

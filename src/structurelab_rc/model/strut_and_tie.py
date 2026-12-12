@@ -94,14 +94,15 @@ class TieOverride(_Input):
 
 
 class StmReinforcement(_Input):
-    """Barras permitidas para los tirantes (designaciones del catálogo), número mínimo por tirante, extremo, recubrimiento
+    """Barras permitidas para los tirantes (designaciones del catálogo), número mínimo por tirante, extremo (D-203: sin
+    declarar, recto → gancho de 90° → gancho de 180° → diámetro menor, el primero que ancla; declarado, fijo), recubrimiento
     lateral y separación libre (mm), las anulaciones por posición (D-194) y el desvío máximo (grados) entre tramos de
     tirante que forman una sola barra continua, una cadena (D-196; 5° por omisión, ajuste del usuario: la GO deja cordones
     con desvíos de 1–2°); y el número máximo de capas de un tirante (D-197; 2 por omisión: una capa salvo que no quepa)."""
 
     bars: tuple[str, ...] = Field(min_length=1)
     min_count: PositiveInt = 2
-    end: Literal["straight", "hook90", "hook180"] = "hook90"
+    end: Literal["straight", "hook90", "hook180"] | None = None  # D-203: sin declarar, automático por cadena; declarado, fijo
     side_cover: PositiveFloat = 50.0
     clear_spacing: PositiveFloat = 50.0
     overrides: tuple[TieOverride, ...] = ()

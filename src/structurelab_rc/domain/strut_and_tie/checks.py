@@ -25,7 +25,7 @@ from dataclasses import dataclass, field, replace
 from structurelab_rc.codes.registry import StrutAndTie
 from structurelab_rc.domain.basis import Basis
 from structurelab_rc.domain.check import Check
-from structurelab_rc.domain.development import BarAnchorage, developed_end, development_check, required_length
+from structurelab_rc.domain.development import BarAnchorage, DevelopmentLength, developed_end, development_check, required_length
 from structurelab_rc.domain.shear_strength import concrete_lambda
 from structurelab_rc.domain.status import Status
 from structurelab_rc.domain.strut_and_tie.classification import INTERIOR, node_kinds, strut_roles
@@ -775,16 +775,28 @@ def _anchorage(ctx: _Context, member: Member, node: int, bars: TieBars, spec: Re
     return anchorage_check(ctx.basis, bars, spec, available, label, clause, k)
 
 
-def anchorage_check(basis: Basis, bars: TieBars, spec: RebarSpec, available: float, label: str, clause: str,  # noqa: PLR0913, PLR0917
-                    k: int) -> Check:
-    """La longitud disponible frente a la de desarrollo del refuerzo del tirante (domain/development.py, con el perfil).
-    Compartida con las verificaciones 3D (F7b)."""
+def tie_development(basis: Basis, bars: TieBars, spec: RebarSpec) -> DevelopmentLength | StructuredError:
+    """La longitud de desarrollo del refuerzo del tirante con su extremo (domain/development.py, con el perfil). La usan la
+    verificación del anclaje y la elección del extremo y del diámetro (D-203)."""
     shape, hook_angle = developed_end(bars.end)
     db = spec.diameter_mm
     anchorage = BarAnchorage(db, shape, hook_angle, cb=bars.cover + db / 2, clear_cover=bars.cover,
                              clear_spacing=bars.clear_spacing, side_cover=bars.cover, extension_cover=bars.cover)
-    required = required_length(basis.profile, basis.materials, anchorage, basis.seismic_level)
-    check = development_check(TIE_ANCHOR, required, available)
+    return required_length(basis.profile, basis.materials, anchorage, basis.seismic_level)
+
+
+ANCHOR_EXITS = ("aumentar el largo del elemento más allá del nudo, aumentar la altura o permitir barras de menor diámetro "
+                "(el extremo y el diámetro se eligen solos: recto, gancho de 90°, gancho de 180° y luego diámetros menores, "
+                "D-203)")
+
+
+def anchorage_check(basis: Basis, bars: TieBars, spec: RebarSpec, available: float, label: str, clause: str,  # noqa: PLR0913, PLR0917
+                    k: int) -> Check:
+    """La longitud disponible frente a la de desarrollo del refuerzo del tirante. Compartida con las verificaciones 3D
+    (F7b); si falla, la nota lleva las salidas (D-203)."""
+    check = development_check(TIE_ANCHOR, tie_development(basis, bars, spec), available)
+    if check.status is Status.FAIL:
+        check = replace(check, note="; ".join(filter(None, (check.note, f"No alcanza: {ANCHOR_EXITS}"))))
     return replace(check, member=label, case=str(k), clause=f"{clause}; {check.clause}" if check.clause else clause)
 
 

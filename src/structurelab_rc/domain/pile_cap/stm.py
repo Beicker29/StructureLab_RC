@@ -44,6 +44,7 @@ from structurelab_rc.domain.pile_cap.loads import CapAnalysis, FactoredCap, colu
 from structurelab_rc.domain.pile_cap.outline import chord
 from structurelab_rc.domain.pile_cap.shear import CapStrength, cap_strength
 from structurelab_rc.domain.status import Status
+from structurelab_rc.domain.strut_and_tie.checks import TIE_ANCHOR
 from structurelab_rc.domain.strut_and_tie.details import AreaPlate, SolidDetails
 from structurelab_rc.domain.strut_and_tie.region import reported_layout
 from structurelab_rc.domain.strut_and_tie.solid_checks import DIAGONAL_TENSION_CATEGORY, solid_checks
@@ -203,9 +204,13 @@ def _cap_model(basis: Basis, cap: PileCap, analysis: CapAnalysis, strength: CapS
         models.append((label, items, built))
     stresses = lp_stresses(basis.profile, basis.materials.fc, basis.materials.fy, category=row or None,
                            concrete=basis.materials.concrete)
-    proposal = propose(basis, cap, [built[0] for _, _, built in models], stresses, (bottom, top))  # D-201, D-202
-    designed = cap.model_copy(update={"bottom": proposal.bottom or cap.bottom, "top": proposal.top})
+    layouts = [built[0] for _, _, built in models]
     real = prism(cap.outline, (), cap.pile.embedment, cap.h)
+    provisional = propose(basis, cap, layouts, stresses, (bottom, top))  # D-201, D-202
+    # D-203: el extremo y el diámetro de cada franja con el largo que mide la verificación del anclaje
+    reach = _reach(basis, cap, models, provisional, (real, row == DIAGONAL_TENSION_CATEGORY))
+    proposal = propose(basis, cap, layouts, stresses, (bottom, top), available=reach)
+    designed = _designed(cap, proposal)
     found: list[Check] = []
     warnings: list[str] = []
     scenarios: list[CapScenario] = []
@@ -229,6 +234,32 @@ def _cap_model(basis: Basis, cap: PileCap, analysis: CapAnalysis, strength: CapS
     layout, loads, plates, _ = models[0][2]
     return CapStm(status, checks, (bottom, top), row, layout, loads, tuple(item.case.case for item in analysis.factored), plates,
                   tuple(diagonal), tuple(warnings), reinforcement=proposal, cap=designed)
+
+
+def _reach(basis: Basis, cap: PileCap, models: Sequence[tuple[str, tuple[FactoredCap, ...], Built]], proposal: CapReinforcement,
+           given: tuple[PrismDomain, bool]) -> dict[tuple[int, int], float]:
+    """El largo disponible para anclar cada tirante (escenario, barra), el que mide la verificación (D-203): se corren las
+    verificaciones con el armado provisional y se lee la capacidad de cada «Tirante: anclaje» (el menor de sus extremos;
+    no depende del extremo de la barra)."""
+    real, diagonal = given
+    out: dict[tuple[int, int], float] = {}
+    for index, (_, _, (layout, loads, plates, _)) in enumerate(models):
+        details = SolidDetails(cover=cap.cover, plates=tuple(plate for _, plate in plates), ties=proposal.scenario_ties[index],
+                               chains=proposal.scenario_chains[index], diagonal_tension=diagonal)
+        for check in solid_checks(basis, layout, real, loads, details):
+            if check.name == TIE_ANCHOR and check.capacity is not None and check.member.startswith("barra "):
+                bar = int(check.member.split()[1])
+                out[(index, bar)] = min(out.get((index, bar), math.inf), check.capacity)
+    return out
+
+
+def _designed(cap: PileCap, proposal: CapReinforcement) -> PileCap:
+    """El cabezal con el armado propuesto (D-201, D-203): la malla de fondo con sus franjas, los pasadores propuestos de
+    cada columna y el anclaje propuesto del pilote."""
+    dowels = dict(proposal.dowels)
+    columns = tuple(column.model_copy(update={"dowels": dowels[column.id]}) if column.id in dowels else column for column in cap.columns)
+    pile = cap.pile.model_copy(update={"anchorage": proposal.pile_anchorage}) if proposal.pile_anchorage is not None else cap.pile
+    return cap.model_copy(update={"bottom": proposal.bottom or cap.bottom, "top": proposal.top, "columns": columns, "pile": pile})
 
 
 def _scenario_parts(cap: PileCap, factored: Sequence[FactoredCap]) -> list[tuple[str, tuple[FactoredCap, ...]]]:

@@ -6530,6 +6530,129 @@
   - se agregan las de los dos `cabezal_stm_escenarios`;
   - los ejemplos y sus copias de `pruebas/` declaran `combinations: joint`.
 
+### D-203: STM, fase F8a-2: pasadores, anclaje del pilote y extremos que propone la envolvente
+
+- **Fecha:** 2026-12-12
+- **Problema:** en la medición de D-202, los cabezales STM fallaban también por refuerzo que el STM pedía y no proponía:
+  - «Tirante: area» de los tirantes verticales bajo la columna (la mitad de los pasadores declarados no alcanzaba);
+  - «Tirante: anclaje» de las franjas, con todas las barras con el extremo declarado.
+- **Decisiones del usuario (plan de F8a-2, 2026-12-12):**
+  1. **Tirante vertical:**
+     - bajo la columna, el STM propone más pasadores o pasadores más gruesos y vuelve a verificar pasadores y
+       aplastamiento;
+     - deben ser compatibles con las barras de la columna: si exigen más de lo que tiene, aviso, porque es diseño de la
+       columna;
+     - sobre un pilote a tensión, propone el anclaje del pilote;
+     - las horquillas fuera de esas zonas siguen prohibidas (D-201).
+  2. **Anclaje por franja** (o cadena en 2D): recto → gancho de 90° → gancho de 180° → diámetro menor con más barras
+     (capas, D-197, si hace falta). Si nada alcanza, FAIL con las salidas (más largo, más altura).
+  3. **Barras con cabeza** (ACI 25.4.4): fuera por ahora.
+  4. **Ángulos menores de 25°:** medir primero su origen (GO, tirantes z, geometría) y consultar antes de proponer una
+     solución.
+  5. **Consultas del plan:**
+     - **A:** `columns[].bars` opcional. Con las barras declaradas se verifica la compatibilidad de los pasadores, en área
+       y diámetro; sin ellas, aviso general.
+     - **B:** `end` es automático cuando no se declara y fijo cuando se declara.
+     - **C:** el mismo anclaje automático en las regiones 2D, para tener una sola regla; los cambios en los ejemplos 2D y
+       sus huellas, registrados aquí.
+- **Implementación:**
+  - `design/strut_and_tie/anchorage.py` (nuevo): la regla `anchor` (opciones en orden, extremos en orden, se saltan las
+    que no caben), compartida por 2D y el cabezal.
+  - **El largo disponible es el que mide la verificación.** Se corren las verificaciones con el refuerzo provisional y se
+    lee la capacidad de cada «Tirante: anclaje», que no depende del extremo. Por grupo manda el menor de los extremos de
+    todos los escenarios que cubre (D-202).
+    - En 2D: `_available` y `_anchored` en `ties.py`.
+    - En el cabezal: `_reach` en `domain/pile_cap/stm.py` y `propose(..., available=...)`.
+  - **El largo requerido** es `tie_development` (`checks.py`), el mismo de la verificación, que ahora da en su nota las
+    salidas cuando falla.
+  - **Pasadores:**
+    - `propose_dowels` usa `dowel_choices` (`design/footing/typology.py`), con el área mínima nueva igual a 2 × el mayor
+      Ats,req de los tirantes verticales bajo la columna;
+    - los declarados se conservan si alcanzan;
+    - el cabezal propuesto (`CapStm.cap`) los lleva, así que corren las verificaciones de siempre: área mínima, anclaje a
+      compresión, compresión sobre el aplastamiento y aplastamiento.
+  - **Anclaje del pilote:** `propose_pile_anchorage`, con n = máx(`min_count`, ⌈Ats,req/Ab⌉) y la designación de menor
+    área.
+  - **Modelo:**
+    - `ColumnBars` y `Column.bars` en `model/footing.py`. Sin barras declaradas, el campo no se escribe (como `bands`, D-201), así
+      que el resultado y el proyecto diseñado de las zapatas y los cabezales por secciones no cambian. La primera corrida
+      de la suite lo mostró: 34 huellas cambiaban solo por `"bars": null`;
+    - `StmReinforcement.end` y `CapStmReinforcement.end` pasan a `None` por omisión (automático);
+    - la malla de fondo del cabezal conserva `hook90` cuando no se declara `end`.
+  - **Resultado y memoria:**
+    - el `end` de cada tirante, de cada tirante envolvente y de cada franja, con la columna «Extremo»;
+    - el Ats,req de cada tirante vertical;
+    - `reinforcement.dowels` y `reinforcement.pile_anchorage`, con su párrafo en la memoria;
+    - los avisos de compatibilidad.
+- **Oráculo** (`tests/oracles/derive_stm_anchorage.py` → `tests/oracles/mechanics/stm_anchorage.json`, sin el paquete):
+  - 9 casos de la regla de anclaje con largos sintéticos: recto, 90°, 180°, diámetro menor, dos diámetros menos, no
+    alcanza, extremo declarado y una opción que no cabe;
+  - 5 casos de pasadores sobre una columna de 500 × 500: el mínimo manda, el tirante manda (con una designación y con la
+    de menor área), y los declarados alcanzan o no;
+  - 3 casos del anclaje del pilote.
+- **Pruebas** (`tests/test_stm_anchorage.py`, 23; fallaban antes de implementar):
+  - el oráculo;
+  - los pasadores del cabezal cubren 2 × el tirante vertical y sus verticales ya no fallan por área;
+  - el aviso general sin `columns[].bars` y «es diseño de la columna» con barras menores;
+  - el extremo de cada franja;
+  - en 2D, el automático y el declarado fijo.
+- **Medición** (ACI, ejemplos congelados, con su método declarado):
+
+  | Ejemplo | «Tirante: area» FAIL | «Tirante: anclaje» FAIL | Pasadores (declarados → propuestos) | Extremos de las franjas | Acero (kg), antes → después |
+  | --- | --- | --- | --- | --- | --- |
+  | `cabezal_stm` (joint) | sí → 0 | 4 | 8 #6 → 10 #7 | 9 rectos, 3 de 90° | 747.9 → 661.1 (−12 %) |
+  | `cabezal_stm_tres_pilotes` (joint) | sí → 0 | 3 | 8 #6 → 6 #10 | 14 rectos | 531.6 → 534.2 (+0.5 %) |
+  | `cabezal_stm_escenarios` (scenarios) | sí → 0 | 1 | 8 #6 → 24 #5 | 6 rectos, 4 de 90° | 706.3 → 610.7 (−14 %) |
+
+  - **Anclajes que siguen fallando:** el disponible es de 110 a 230 mm, en tirantes que terminan en nudos interiores del
+    modelo. Ningún extremo ni diámetro permitido alcanza, así que dan FAIL con las salidas.
+  - **Ningún anclaje del pilote** hizo falta en estos ejemplos.
+  - **Siguen fallando** bielas, nudos y cabida (dimensiones, F8b) y los ángulos (abajo).
+- **Ángulos menores de 25°:** medición sin cambio de cálculo y decisiones del usuario. La clasificación del origen cuenta
+  la malla, las placas y los nudos fijos del modelo: los pilotes, la columna, sus ±c/4 y las verticales de D-201.
+
+  | Ejemplo | Nudo | Ángulo | Origen |
+  | --- | --- | --- | --- |
+  | `cabezal_stm` | ninguno | | |
+  | `cabezal_stm_tres_pilotes` | 6 y 5, placa de la columna | 0.0° (y 12.0°) y 17.0° | la biela y el tirante **salen del nudo hacia el mismo lado**; en el 6, por la misma recta (barras superpuestas) |
+  | | 9, fijo bajo un punto ±c/4 de la columna (D-201) | 18.6° | un tirante vertical con una biela empinada (geometría) |
+  | `cabezal_stm_escenarios` | los cuatro pilotes en E1 y los del lado comprimido en E2 a E5 (12) | 20.7° y 23.4° | geometría: arctan(brazo/distancia en planta) = arctan(322/849) = 20.8°, con el brazo 2d − h = 900 − 2·289 = 322 mm (los nudos inferiores subidos a 289 mm por dos capas de #10) |
+
+  - **Ninguno viene de la GO.** La primera medición contó como «movido por la GO» el nudo 9, que es un nudo fijo bajo la
+    columna; se corrigió la clasificación.
+  - **1. Nudos de los pilotes, por geometría:** quedan en FAIL; se resuelven con la altura en F8b (decisión del usuario).
+  - **2. La medida del ángulo se mantiene: el agudo entre los ejes** (decisión del usuario).
+    - ACI 23.2.7: «The angle between the axes of any strut and any tie entering a single node shall be at least 25
+      degrees». Habla del ángulo entre ejes, es decir, entre rectas.
+    - R23.2.7: el ángulo debe ser grande «to mitigate cracking and to avoid incompatibilities due to shortening of the
+      strut and lengthening of the tie occurring in approximately the same direction». También aplica a una biela y un
+      tirante colineales en sentidos opuestos: se acortan y se alargan en la misma recta.
+    - NSR-10 C-A.2.5 dice lo mismo.
+    - Con la medida entre direcciones que salen del nudo (0° a 180°), los casos de la placa de la columna seguirían en
+      FAIL, porque salen hacia el mismo lado. La propuesta de contar 180° como cumplimiento se descartó.
+  - **3. Rechazo de paso de la GO por el ángulo** (decisión del usuario: **descartado**, salvo que aparezca un caso real
+    causado por la GO).
+    - Se implementó y se probó como el control de dominio de F4b: con un nudo que el paso dejaba bajo 25°, el radio a la
+      mitad, luego el nudo fijo y luego el paso rechazado.
+    - No corrigió ningún caso medido. Cambió el camino de la GO en `cabezal_stm`, en los dos perfiles:
+
+      | `cabezal_stm` | Sin el rechazo | Con el rechazo |
+      | --- | --- | --- |
+      | Cabida, FAIL | 13 | 3 |
+      | Bielas / nudos, FAIL | 15 / 7 | 14 / 5 |
+      | Ángulos, FAIL | 0 | 3, en las placas de los pilotes, en el límite (24.8° a 25.0°) |
+      | Anclajes, FAIL | 4 | 5 |
+      | Nivel de los nudos | converge | no converge |
+      | Acero | 661.1 kg | 758.9 kg (+15 %) |
+
+    - Se quitó: `mechanics/stm/geometry.py` y `domain/strut_and_tie/region.py` quedan como en D-202.
+- **Huellas (cambio registrado):**
+  - **Los 6 cabezales STM** (los dos perfiles) cambian `resultado.json`, la memoria y el dibujo: los extremos de las
+    franjas, los pasadores propuestos y la malla de fondo.
+  - **Las 4 regiones 2D** cambian solo en `resultado.json` (el `end` de cada tirante) y en la memoria (la columna
+    «Extremo» y el texto de la regla). El despiece y el dibujo no cambian, porque los cuatro ejemplos declaran
+    `end: hook90`, que queda fijo.
+
 ## Consultas abiertas
 
 ### C-017: presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163)

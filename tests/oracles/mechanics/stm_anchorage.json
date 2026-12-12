@@ -1,0 +1,614 @@
+{
+  "description": "Lo que propone la envolvente del STM (D-203): extremo y diámetro de anclaje, pasadores y anclaje del pilote.",
+  "areas": {
+    "#5": 199.0,
+    "#6": 284.0,
+    "#7": 387.0,
+    "#8": 510.0
+  },
+  "anchorage": [
+    {
+      "name": "recto",
+      "options": [
+        [
+          "#8",
+          4,
+          1,
+          true
+        ],
+        [
+          "#7",
+          6,
+          1,
+          true
+        ],
+        [
+          "#6",
+          8,
+          2,
+          true
+        ]
+      ],
+      "required": {
+        "#8": {
+          "straight": 1400.0,
+          "hook90": 480.0,
+          "hook180": 470.0
+        },
+        "#7": {
+          "straight": 1100.0,
+          "hook90": 420.0,
+          "hook180": 410.0
+        },
+        "#6": {
+          "straight": 950.0,
+          "hook90": 360.0,
+          "hook180": 350.0
+        }
+      },
+      "available": 1500.0,
+      "fixed": null,
+      "expected": {
+        "designation": "#8",
+        "count": 4,
+        "layers": 1,
+        "end": "straight",
+        "anchored": true
+      }
+    },
+    {
+      "name": "gancho de 90°",
+      "options": [
+        [
+          "#8",
+          4,
+          1,
+          true
+        ],
+        [
+          "#7",
+          6,
+          1,
+          true
+        ],
+        [
+          "#6",
+          8,
+          2,
+          true
+        ]
+      ],
+      "required": {
+        "#8": {
+          "straight": 1400.0,
+          "hook90": 480.0,
+          "hook180": 470.0
+        },
+        "#7": {
+          "straight": 1100.0,
+          "hook90": 420.0,
+          "hook180": 410.0
+        },
+        "#6": {
+          "straight": 950.0,
+          "hook90": 360.0,
+          "hook180": 350.0
+        }
+      },
+      "available": 500.0,
+      "fixed": null,
+      "expected": {
+        "designation": "#8",
+        "count": 4,
+        "layers": 1,
+        "end": "hook90",
+        "anchored": true
+      }
+    },
+    {
+      "name": "gancho de 180°",
+      "options": [
+        [
+          "#8",
+          4,
+          1,
+          true
+        ],
+        [
+          "#7",
+          6,
+          1,
+          true
+        ],
+        [
+          "#6",
+          8,
+          2,
+          true
+        ]
+      ],
+      "required": {
+        "#8": {
+          "straight": 1400.0,
+          "hook90": 480.0,
+          "hook180": 470.0
+        },
+        "#7": {
+          "straight": 1100.0,
+          "hook90": 420.0,
+          "hook180": 410.0
+        },
+        "#6": {
+          "straight": 950.0,
+          "hook90": 360.0,
+          "hook180": 350.0
+        }
+      },
+      "available": 475.0,
+      "fixed": null,
+      "expected": {
+        "designation": "#8",
+        "count": 4,
+        "layers": 1,
+        "end": "hook180",
+        "anchored": true
+      }
+    },
+    {
+      "name": "diámetro menor con gancho",
+      "options": [
+        [
+          "#8",
+          4,
+          1,
+          true
+        ],
+        [
+          "#7",
+          6,
+          1,
+          true
+        ],
+        [
+          "#6",
+          8,
+          2,
+          true
+        ]
+      ],
+      "required": {
+        "#8": {
+          "straight": 1400.0,
+          "hook90": 480.0,
+          "hook180": 470.0
+        },
+        "#7": {
+          "straight": 1100.0,
+          "hook90": 420.0,
+          "hook180": 410.0
+        },
+        "#6": {
+          "straight": 950.0,
+          "hook90": 360.0,
+          "hook180": 350.0
+        }
+      },
+      "available": 430.0,
+      "fixed": null,
+      "expected": {
+        "designation": "#7",
+        "count": 6,
+        "layers": 1,
+        "end": "hook90",
+        "anchored": true
+      }
+    },
+    {
+      "name": "dos diámetros menos",
+      "options": [
+        [
+          "#8",
+          4,
+          1,
+          true
+        ],
+        [
+          "#7",
+          6,
+          1,
+          true
+        ],
+        [
+          "#6",
+          8,
+          2,
+          true
+        ]
+      ],
+      "required": {
+        "#8": {
+          "straight": 1400.0,
+          "hook90": 480.0,
+          "hook180": 470.0
+        },
+        "#7": {
+          "straight": 1100.0,
+          "hook90": 420.0,
+          "hook180": 410.0
+        },
+        "#6": {
+          "straight": 950.0,
+          "hook90": 360.0,
+          "hook180": 350.0
+        }
+      },
+      "available": 355.0,
+      "fixed": null,
+      "expected": {
+        "designation": "#6",
+        "count": 8,
+        "layers": 2,
+        "end": "hook180",
+        "anchored": true
+      }
+    },
+    {
+      "name": "no alcanza",
+      "options": [
+        [
+          "#8",
+          4,
+          1,
+          true
+        ],
+        [
+          "#7",
+          6,
+          1,
+          true
+        ],
+        [
+          "#6",
+          8,
+          2,
+          true
+        ]
+      ],
+      "required": {
+        "#8": {
+          "straight": 1400.0,
+          "hook90": 480.0,
+          "hook180": 470.0
+        },
+        "#7": {
+          "straight": 1100.0,
+          "hook90": 420.0,
+          "hook180": 410.0
+        },
+        "#6": {
+          "straight": 950.0,
+          "hook90": 360.0,
+          "hook180": 350.0
+        }
+      },
+      "available": 300.0,
+      "fixed": null,
+      "expected": {
+        "designation": "#8",
+        "count": 4,
+        "layers": 1,
+        "end": "hook180",
+        "anchored": false
+      }
+    },
+    {
+      "name": "extremo declarado: 90° con diámetro menor",
+      "options": [
+        [
+          "#8",
+          4,
+          1,
+          true
+        ],
+        [
+          "#7",
+          6,
+          1,
+          true
+        ],
+        [
+          "#6",
+          8,
+          2,
+          true
+        ]
+      ],
+      "required": {
+        "#8": {
+          "straight": 1400.0,
+          "hook90": 480.0,
+          "hook180": 470.0
+        },
+        "#7": {
+          "straight": 1100.0,
+          "hook90": 420.0,
+          "hook180": 410.0
+        },
+        "#6": {
+          "straight": 950.0,
+          "hook90": 360.0,
+          "hook180": 350.0
+        }
+      },
+      "available": 430.0,
+      "fixed": "hook90",
+      "expected": {
+        "designation": "#7",
+        "count": 6,
+        "layers": 1,
+        "end": "hook90",
+        "anchored": true
+      }
+    },
+    {
+      "name": "extremo declarado recto que alcanza",
+      "options": [
+        [
+          "#8",
+          4,
+          1,
+          true
+        ],
+        [
+          "#7",
+          6,
+          1,
+          true
+        ],
+        [
+          "#6",
+          8,
+          2,
+          true
+        ]
+      ],
+      "required": {
+        "#8": {
+          "straight": 1400.0,
+          "hook90": 480.0,
+          "hook180": 470.0
+        },
+        "#7": {
+          "straight": 1100.0,
+          "hook90": 420.0,
+          "hook180": 410.0
+        },
+        "#6": {
+          "straight": 950.0,
+          "hook90": 360.0,
+          "hook180": 350.0
+        }
+      },
+      "available": 1500.0,
+      "fixed": "straight",
+      "expected": {
+        "designation": "#8",
+        "count": 4,
+        "layers": 1,
+        "end": "straight",
+        "anchored": true
+      }
+    },
+    {
+      "name": "salta la opción que no cabe",
+      "options": [
+        [
+          "#8",
+          4,
+          1,
+          true
+        ],
+        [
+          "#7",
+          6,
+          1,
+          false
+        ],
+        [
+          "#6",
+          8,
+          2,
+          true
+        ]
+      ],
+      "required": {
+        "#8": {
+          "straight": 1400.0,
+          "hook90": 480.0,
+          "hook180": 470.0
+        },
+        "#7": {
+          "straight": 1100.0,
+          "hook90": 420.0,
+          "hook180": 410.0
+        },
+        "#6": {
+          "straight": 950.0,
+          "hook90": 360.0,
+          "hook180": 350.0
+        }
+      },
+      "available": 430.0,
+      "fixed": null,
+      "expected": {
+        "designation": "#6",
+        "count": 8,
+        "layers": 2,
+        "end": "hook90",
+        "anchored": true
+      }
+    }
+  ],
+  "dowels": [
+    {
+      "name": "el mínimo manda",
+      "cx": 500.0,
+      "cy": 500.0,
+      "tie": 400.0,
+      "declared": null,
+      "bars": [
+        "#6"
+      ],
+      "expected": {
+        "designation": "#6",
+        "count": 6,
+        "changed": true,
+        "required": 1250.0,
+        "area": 1704.0
+      }
+    },
+    {
+      "name": "el tirante manda, una barra",
+      "cx": 500.0,
+      "cy": 500.0,
+      "tie": 1892.0,
+      "declared": null,
+      "bars": [
+        "#6"
+      ],
+      "expected": {
+        "designation": "#6",
+        "count": 14,
+        "changed": true,
+        "required": 3784.0,
+        "area": 3976.0
+      }
+    },
+    {
+      "name": "el tirante manda, la de menor área",
+      "cx": 500.0,
+      "cy": 500.0,
+      "tie": 1892.0,
+      "declared": null,
+      "bars": [
+        "#5",
+        "#6",
+        "#7",
+        "#8"
+      ],
+      "expected": {
+        "designation": "#7",
+        "count": 10,
+        "changed": true,
+        "required": 3784.0,
+        "area": 3870.0
+      }
+    },
+    {
+      "name": "los declarados alcanzan",
+      "cx": 500.0,
+      "cy": 500.0,
+      "tie": 1000.0,
+      "declared": [
+        "#6",
+        8
+      ],
+      "bars": [
+        "#5",
+        "#6",
+        "#7",
+        "#8"
+      ],
+      "expected": {
+        "designation": "#6",
+        "count": 8,
+        "changed": false,
+        "required": 2000.0
+      }
+    },
+    {
+      "name": "los declarados no alcanzan",
+      "cx": 500.0,
+      "cy": 500.0,
+      "tie": 1892.0,
+      "declared": [
+        "#6",
+        8
+      ],
+      "bars": [
+        "#5",
+        "#6",
+        "#7",
+        "#8"
+      ],
+      "expected": {
+        "designation": "#7",
+        "count": 10,
+        "changed": true,
+        "required": 3784.0,
+        "area": 3870.0
+      }
+    }
+  ],
+  "piles": [
+    {
+      "name": "propuesto",
+      "tie": 1500.0,
+      "declared": null,
+      "bars": [
+        "#5",
+        "#6",
+        "#7",
+        "#8"
+      ],
+      "min_count": 2,
+      "expected": {
+        "designation": "#8",
+        "count": 3,
+        "changed": true,
+        "area": 1530.0
+      }
+    },
+    {
+      "name": "el declarado alcanza",
+      "tie": 1500.0,
+      "declared": [
+        "#6",
+        6
+      ],
+      "bars": [
+        "#5",
+        "#6",
+        "#7",
+        "#8"
+      ],
+      "min_count": 2,
+      "expected": {
+        "designation": "#6",
+        "count": 6,
+        "changed": false
+      }
+    },
+    {
+      "name": "el declarado no alcanza",
+      "tie": 2000.0,
+      "declared": [
+        "#6",
+        6
+      ],
+      "bars": [
+        "#5",
+        "#6",
+        "#7",
+        "#8"
+      ],
+      "min_count": 2,
+      "expected": {
+        "designation": "#8",
+        "count": 4,
+        "changed": true,
+        "area": 2040.0
+      }
+    }
+  ]
+}

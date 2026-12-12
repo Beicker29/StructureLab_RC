@@ -1528,16 +1528,26 @@ def _cap_stm_reinforcement(proposal: dict[str, Any]) -> list[Block]:
                                                  "franjas inferiores (hipótesis del módulo)."}]
     bands = [[_band_bars(b), f"{b['angle [deg]']:.0f}", b["face"], str(b["level"]), number(b["width [mm]"], "mm"),
               f"{b['count']} {b['designation']}" + (f" en {b['layers']} capas" if b["layers"] > 1 else ""),
+              _END_NAMES.get(b.get("end", ""), "–"),
               number(b["centroid [mm]"], "mm"), number(b["Ats,req [mm2]"], "mm2"), number(b["As [mm2]"], "mm2"),
               "sí" if b["fits"] else "no"] for b in proposal["bands"]]
     if bands:
-        blocks.append({"kind": "table", "headers": ["Tirantes", "Ángulo (°)", "Cara", "Nivel", "Ancho (mm)", "Barras", "Centroide (mm)",
-                                                    "Ats,req (mm²)", "As (mm²)", "Cabe"], "rows": bands})
+        blocks.append({"kind": "table", "headers": ["Tirantes", "Ángulo (°)", "Cara", "Nivel", "Ancho (mm)", "Barras", "Extremo",
+                                                    "Centroide (mm)", "Ats,req (mm²)", "As (mm²)", "Cabe"], "rows": bands})
     verticals = [[f"{v['scenario']}: {v['bar']}" if "scenario" in v else str(v["bar"]), "columna" if v["source"] == "column" else "pilote",
                   v["owner"],
-                  f"{v['count']} {v['designation']}" if v["count"] else "faltan"] for v in proposal["verticals"]]
+                  number(v.get("Ats,req [mm2]", 0.0), "mm2"), f"{v['count']} {v['designation']}" if v["count"] else "faltan"]
+                 for v in proposal["verticals"]]
     if verticals:
-        blocks.append({"kind": "table", "headers": ["Tirante vertical", "Sobre", "Elemento", "Barras"], "rows": verticals})
+        blocks.append({"kind": "table", "headers": ["Tirante vertical", "Sobre", "Elemento", "Ats,req (mm²)", "Barras"], "rows": verticals})
+    for item in proposal.get("dowels", []):
+        blocks.append({"kind": "p", "text": f"Pasadores de la columna {item['column']} propuestos por el STM (D-203): {item['count']} "
+                                            f"{item['designation']}, para que la mitad cubra el tirante vertical que manda; se "
+                                            "verifican como los declarados (área mínima, anclaje y aplastamiento)."})
+    if proposal.get("pile_anchorage"):
+        pile = proposal["pile_anchorage"]
+        blocks.append({"kind": "p", "text": f"Anclaje del pilote propuesto por el STM (D-203): {pile['count']} {pile['designation']} "
+                                            "(el refuerzo del pilote es diseño del pilote)."})
     mesh = proposal["mesh"]["bottom"]
     if mesh is not None:
         blocks.append({"kind": "p", "text": f"Malla de fondo inferior: {mesh['x']['designation']} a {mesh['x']['spacing']:.0f} mm en "
@@ -1890,23 +1900,27 @@ def _stm_ties(region: dict[str, Any]) -> list[Block]:
         return [{"kind": "p", "text": "El modelo no tiene tirantes."}]
     common = region["common_designation"]
     text = ("Selección automática (D-194, D-197): la menor área ≥ Ats,req con las barras permitidas, en una capa a lo ancho "
-            "del espesor; si no cabe, en capas iguales y alineadas con el centroide a `cover` de la cara. "
+            "del espesor; si no cabe, en capas iguales y alineadas con el centroide a `cover` de la cara. El extremo, por "
+            "cadena (D-203): el declarado o, sin declarar, recto, gancho de 90° o de 180° y luego un diámetro menor, el "
+            "primero que ancla con el largo disponible. "
             + (f"Designación común a los tirantes: {common}." if common
                else "Sin designación común a todos los tirantes: cada uno toma su menor área."))
     rows = [[str(tie["bar"]), f"{tie['nodes'][0]}–{tie['nodes'][1]}", f"C{tie['chain']}", number(tie["Ats,req [mm2]"], "mm2"),
-             f"{tie['count']} {tie['designation']}", str(tie.get("layers", 1)), number(tie["As [mm2]"], "mm2"),
-             number(tie["length [mm]"], "mm"), "sí" if tie["fits"] else "no", "sí" if tie["override"] else "no"]
+             f"{tie['count']} {tie['designation']}", str(tie.get("layers", 1)), _END_NAMES.get(tie.get("end", ""), "–"),
+             number(tie["As [mm2]"], "mm2"), number(tie["length [mm]"], "mm"), "sí" if tie["fits"] else "no",
+             "sí" if tie["override"] else "no"]
             for tie in region["ties"]]
     chains = [[f"C{chain['chain']}", ", ".join(str(bar) for bar in chain["bars"]), "–".join(str(node) for node in chain["nodes"]),
                f"{chain['deviation [deg]']:.1f}"] for chain in region["chains"]]
     return [{"kind": "p", "text": text},
-            {"kind": "table", "headers": ["Barra", "Nudos", "Cadena", "Ats,req (mm²)", "Barras", "Capas", "As (mm²)",
+            {"kind": "table", "headers": ["Barra", "Nudos", "Cadena", "Ats,req (mm²)", "Barras", "Capas", "Extremo", "As (mm²)",
                                           "Largo (mm)", "Cabe", "Anulación"], "rows": rows},
             {"kind": "p", "text": "Cadenas de tirantes (D-196): cada una es una barra continua, elegida con el mayor Ats,req de sus "
                                   "tramos; desvío máximo entre tramos en grados."},
             {"kind": "table", "headers": ["Cadena", "Barras", "Nudos", "Desvío máx. (°)"], "rows": chains}]
 
 
+_END_NAMES = {"straight": "recto", "hook90": "gancho 90°", "hook180": "gancho 180°"}  # D-203: el extremo de las barras de un tirante
 _STM_JOINT = ("Método de las combinaciones: un solo modelo que resiste todas las combinaciones, con las fuerzas de cada una "
               "en las mismas barras (joint, D-187).")
 _STM_SCENARIOS = ("Método de las combinaciones: diseño por límite inferior por escenario (scenarios, D-202). Cada combinación "
@@ -1939,11 +1953,11 @@ def _stm_envelope(region: dict[str, Any]) -> list[Block]:
             "tramos, elegida con el mayor Ats,req (D-194, D-197).")
     rows = [[f"T{tie['tie']}", _pair(tie["start [mm]"]), _pair(tie["end [mm]"]), ", ".join(tie["scenarios"]), tie["governing"],
              number(tie["Ats,req [mm2]"], "mm2"), f"{tie['count']} {tie['designation']}", str(tie["layers"]),
-             number(tie["As [mm2]"], "mm2"), number(tie["length [mm]"], "mm"), "sí" if tie["fits"] else "no",
-             "sí" if tie["override"] else "no"] for tie in region["envelope"]]
+             _END_NAMES.get(tie.get("end", ""), "–"), number(tie["As [mm2]"], "mm2"), number(tie["length [mm]"], "mm"),
+             "sí" if tie["fits"] else "no", "sí" if tie["override"] else "no"] for tie in region["envelope"]]
     return [{"kind": "p", "text": text},
             {"kind": "table", "headers": ["Tirante", "Inicio (mm)", "Fin (mm)", "Escenarios", "Manda", "Ats,req (mm²)", "Barras",
-                                          "Capas", "As (mm²)", "Largo (mm)", "Cabe", "Anulación"], "rows": rows}]
+                                          "Capas", "Extremo", "As (mm²)", "Largo (mm)", "Cabe", "Anulación"], "rows": rows}]
 
 
 def stm_document(results: dict[str, Any], region: dict[str, Any], full: bool, figures: list[Path] | None = None,  # noqa: PLR0913

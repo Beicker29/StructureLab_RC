@@ -72,8 +72,10 @@ NSR-10, Apéndice C-A, leídas de los PDF de `references/` en la fase F5.
     D-187) o `scenarios` (un modelo por escenario, enfoque ② de Xia 2022); con `scenarios`, el refuerzo es la envolvente
     (el mismo tirante en la misma posición se pone una vez, con el mayor Ats,req) y cada escenario se verifica con su
     modelo contra ese refuerzo; en las regiones 2D y en los cabezales (2026-12-12).
-  - [ ] F8a-2: lo que la envolvente debe proponer: pasadores u horquillas de los tirantes verticales del cabezal y el
-    extremo de anclaje (recto, gancho o prolongación); después, medir los ángulos menores de 25° y consultar.
+  - [x] F8a-2: lo que propone la envolvente (D-203): pasadores bajo la columna (compatibles con `columns[].bars`) y anclaje
+    del pilote a tensión para los tirantes verticales; extremo por franja o cadena (recto → 90° → 180° → diámetro menor),
+    automático sin `end` y fijo con él, en el cabezal y en 2D (2026-12-12). Ángulos menores de 25°: medidos, ninguno de la
+    GO; quedan en FAIL (geometría, F8b), con el agudo entre ejes de 23.2.7 (decisiones del usuario, D-203).
   - [ ] F8b: búsqueda de costo sobre las dimensiones con el STM (arreglos, h y f′c del diseño de cabezales, D-141), con
     tope de tiempo.
   - [ ] F8c: franjas concentradas declarables, choque entre la malla y los tirantes, cabida de la pata del gancho y el
