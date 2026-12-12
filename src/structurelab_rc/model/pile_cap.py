@@ -19,6 +19,7 @@ from pydantic import Field, NonNegativeFloat, PositiveFloat, PositiveInt, field_
 
 from structurelab_rc.model.footing import N_MM3_PER_KN_M3, N_PER_KN, Column, FootingBody, FootingLoad, _Input
 from structurelab_rc.model.reinforcement import BarEnd
+from structurelab_rc.model.scenarios import proportional_groups, required_method
 
 MAX_PILES = 16  # alcance: cabezales de hasta 16 pilotes (decisión del usuario, D-152)
 _PROVISIONAL_SPACING = 300.0  # mm: la malla provisional del cabezal con method = stm, que el STM reemplaza (D-201)
@@ -148,7 +149,9 @@ class CapStmReinforcement(_Input):
 class CapStmOptions(_Input):
     """El STM del cabezal (D-200, D-201): separación máxima de la malla de nudos (300 mm por omisión, por las mediciones de
     D-198), fracción de longitud de nudo (D-188), optimización geométrica (D-189), tope de la GO (s), desvío máximo (°)
-    de una cadena de tirantes (D-196) y de un tirante vertical, y el refuerzo que propone (D-201)."""
+    de una cadena de tirantes (D-196) y de un tirante vertical, el refuerzo que propone (D-201) y el método de las
+    combinaciones (D-202): joint (un solo modelo) o scenarios (un modelo por escenario y las franjas envolventes),
+    obligatorio con más de un escenario."""
 
     grid_spacing: PositiveFloat = 300.0
     joint_fraction: NonNegativeFloat = 0.06
@@ -156,6 +159,7 @@ class CapStmOptions(_Input):
     time_limit: PositiveFloat = 600.0
     chain_angle: float = Field(default=5.0, ge=0.0, lt=45.0)
     reinforcement: CapStmReinforcement = CapStmReinforcement()
+    combinations: Literal["joint", "scenarios"] | None = None
 
 
 def _case_key(load: FootingLoad) -> tuple[float, float, bool]:
@@ -220,7 +224,28 @@ class PileCap(FootingBody):
         self._check_loads()
         if self.method != "stm" and (self.bottom.bands or (self.top is not None and self.top.bands)):
             raise ValueError(f"el cabezal '{self.id}' declara franjas (bands): solo las propone el STM (method = stm, D-201)")
+        count = len(self.scenarios())
+        if self.method == "stm" and count > 1 and self.stm.combinations is None:
+            raise ValueError(required_method(f"el cabezal '{self.id}'", count))
         return self
+
+    def scenarios(self) -> tuple[tuple[int, ...], ...]:
+        """Los escenarios de los casos mayorados, en su orden (D-202): grupos de los proporcionales. El vector de un caso
+        son las fuerzas de cada columna (o de cada pilote) y sus factores del peso y de la sobrecarga viva, que también
+        cargan el modelo (D-200)."""
+        rows = []
+        for load, piles, columns in self.case_loads():
+            if load.kind != "factored":
+                continue
+            owners = piles if self.from_piles else tuple(item for item in columns if item is not None)
+            rows.append([value for item in owners for value in (item.p, item.vx, item.vy, item.mx, item.my)]
+                        + [load.dead_factor, load.live_factor])
+        return proportional_groups(rows)
+
+    def scenario_cases(self) -> tuple[tuple[str, ...], ...]:
+        """Los nombres de los casos mayorados de cada escenario (D-202)."""
+        names = [load.case for load, _, _ in self.case_loads() if load.kind == "factored"]
+        return tuple(tuple(names[index] for index in group) for group in self.scenarios())
 
     def _check_columns(self) -> None:
         """Ids únicos, cada columna dentro del contorno y sin traslaparse con otra."""

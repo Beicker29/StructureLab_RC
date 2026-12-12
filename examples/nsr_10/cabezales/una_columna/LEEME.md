@@ -11,6 +11,7 @@ Cabezales de una columna sobre pilotes: verificación (D-138, D-141) y diseño (
 | `cabezal_tres_pilotes.json` | Tres pilotes de 400 mm en triángulo (lado 1200 mm) con las dos esquinas superiores recortadas (`clipped_corners`, D-141) y la columna en el centroide del grupo; fuerzas de la columna. Datos ilustrativos. |
 | `cabezal_stm.json` | El cabezal de `cabezal_columna` diseñado con bielas y tirantes 3D (`method: stm`, D-200, D-201), sin malla declarada y con nivel DMI: C.15.5.3 lo permite (pilotes a ≤ 2·(h − empotramiento) de la columna) y los puntales van con C-A.3.2.2(b); el STM propone una franja por cadena de tirantes, los tirantes verticales (pasadores y `pile.anchorage`) y la malla mínima de fondo, y la flexión se verifica por secciones. Con las tres combinaciones (el sismo se invierte) el modelo es difuso y no cumple (riesgo 12, D-200). Datos ilustrativos. |
 | `cabezal_stm_tres_pilotes.json` | El cabezal de `cabezal_tres_pilotes` diseñado con el STM (D-201), con nivel DMI: franjas oblicuas por los lados del triángulo, apiladas donde se cruzan. Datos ilustrativos. |
+| `cabezal_stm_escenarios.json` | El cabezal de `cabezal_stm` con el sismo en x en los dos sentidos (±EX) y un modelo de bielas y tirantes por escenario (`stm.combinations: scenarios`, D-202): cada combinación tiene su modelo y las franjas son la envolvente (un tirante en la misma posición se coloca una vez, con el mayor Ats,req). Los demás ejemplos STM declaran `joint` (un solo modelo, D-187). Datos ilustrativos. |
 | `diseno_cabezal_columna.json` | Diseño (D-141) con las fuerzas de la columna: CP1 con las cargas de `cabezal_columna` y CP2 con las de `cabezal_tres_pilotes`; el diseño elige pilotes (L = 1200 mm, E = 500 mm), espesor, mallas, pasadores y f'c de menor costo. Precios ilustrativos. |
 | `diseno_cabezal_columna_etabs.json` | Diseño (D-141) desde `etabs/cabezales/columna/`: las reacciones del nudo 1600 como fuerzas de la columna; el diseño elige pilotes de 500 mm (L = 1500 mm, E = 750 mm) y el cabezal, ubicado con `Joint Location.xlsx`. **Pilote, suelo y precios supuestos.** |
 | `diseno_cabezal_pilotes.json` | Diseño (D-141) con la acción de cada pilote de `cabezal_pilotes`: arreglo declarado; se diseña solo el cabezal. Precios ilustrativos. |
@@ -34,6 +35,7 @@ structurelab-rc run examples/nsr_10/cabezales/una_columna/cabezal_pilotes_etabs.
 structurelab-rc run examples/nsr_10/cabezales/una_columna/cabezal_tres_pilotes.json
 structurelab-rc run examples/nsr_10/cabezales/una_columna/cabezal_stm.json
 structurelab-rc run examples/nsr_10/cabezales/una_columna/cabezal_stm_tres_pilotes.json
+structurelab-rc run examples/nsr_10/cabezales/una_columna/cabezal_stm_escenarios.json
 structurelab-rc run examples/nsr_10/cabezales/una_columna/diseno_cabezal_columna.json
 structurelab-rc run examples/nsr_10/cabezales/una_columna/diseno_cabezal_columna_etabs.json
 structurelab-rc run examples/nsr_10/cabezales/una_columna/diseno_cabezal_pilotes.json

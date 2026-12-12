@@ -31,8 +31,9 @@ def deep_beam(profile: str = "aci-318-25", **changes: Any) -> dict[str, Any]:
         "mesh": {"layers": [{"designation": "#4", "spacing": 200.0, "angle": 0.0},
                             {"designation": "#4", "spacing": 200.0, "angle": 90.0}],
                  "planes": 2, "plane_spacing": 150.0},
-        # longitud de nudo (D-188): sin ella, la GO deja nudos interiores cercanos que no caben (medición de F6a, D-194)
-        "options": {"joint_fraction": 0.06},
+        # longitud de nudo (D-188): sin ella, la GO deja nudos interiores cercanos que no caben (medición de F6a, D-194);
+        # un solo modelo para todas las combinaciones (D-187): con varias no proporcionales es obligatorio declararlo (D-202)
+        "options": {"joint_fraction": 0.06, "combinations": "joint"},
     }
     changes = copy.deepcopy(changes)
     region["options"] = {**region["options"], **changes.pop("options", {})}  # las opciones se mezclan, no se reemplazan

@@ -20,13 +20,18 @@
     "cabezal_pilotes_etabs_drawing.json": "35f00fd749afb9b86d4e6c82c454b1e261c129c07353061376a1568a07bd41e0"
   },
   "examples/aci_318_25/cabezales/una_columna/pruebas/cabezal_stm.json": {
-    "resultado.json": "9a1358b9d4dd0b649e20782156e8a3afbd44217b7ed96b3b2aebe886d8563277",
-    "memoria.txt": "e919a57297f05d880ab8077aae28557276d2cd3dce80c422edb69c81276fcc1c",
+    "resultado.json": "e4e522d24e94871102faec596bbea10fbc36f64cb378fa0d66e8e7590a08f790",
+    "memoria.txt": "12cdaa3afbf1b2963fbc6b92e21070010a11b84f1c8db0f95abd1e0729a39c4e",
     "cabezal_stm_drawing.json": "63894beeeab68ba761da9063dcf14ed9fac48fc20aa9d44bca669d68a4bb3f63"
   },
+  "examples/aci_318_25/cabezales/una_columna/pruebas/cabezal_stm_escenarios.json": {
+    "resultado.json": "b54ee8f846b51713be6eefd80328b22e92e1d832814059bd102acf6ce23313a1",
+    "memoria.txt": "5901ceb8c916015291a0fb1298bc8e80776a011f536b0020d90af692035a6fdf",
+    "cabezal_stm_escenarios_drawing.json": "39bcbb8254f2a0b551bbfecd4c17f5ed28e65ee8671190dd522eb4de2935f9df"
+  },
   "examples/aci_318_25/cabezales/una_columna/pruebas/cabezal_stm_tres_pilotes.json": {
-    "resultado.json": "d158aabcedb699b5eaa8e80a4559d3b7cee190919f5672e6a141edb4308192b8",
-    "memoria.txt": "40290969a7220776cba79225d937f90eaf04fd6875ca12d285ade45bd08e6d39",
+    "resultado.json": "170d5ca2595bf75b6c784c030272d59c7970fde334dd5bac082a64329df42e7d",
+    "memoria.txt": "80515cdc526e008cd719090720f6e443240e5a4121d6f2bdd2e18e8b76ca5bad",
     "cabezal_stm_tres_pilotes_drawing.json": "eaddacfaf1ce650cd30ac978f8f052c68bddd67672d64949b99f52c14e2a50eb"
   },
   "examples/aci_318_25/cabezales/una_columna/pruebas/cabezal_tres_pilotes.json": {
@@ -114,13 +119,13 @@
     "muro_voladizo_drawing.json": "97e4150950ee19686fea6e5239d9e2db95c1c52236b78c242f7a631eb4401aa6"
   },
   "examples/aci_318_25/stm/pruebas/viga_combinaciones.json": {
-    "resultado.json": "8b2b0aaa6c505a82b9e2554dd5bd216420b8aedb2bff87e4a4bae333035915e7",
-    "memoria.txt": "b293b7b4c812a8c696351c11c8f2aeda6cd3a1bc501d090b63aa4445d68a3680",
+    "resultado.json": "ffaa41ab0fd3055f7617edac84d14864ced1500ba62d7a4e991ea5cb57dacb79",
+    "memoria.txt": "9fd6b0ff7aa58505646c37edecf6c4b0a728ea80ec710b76f9a4f78520faf8ee",
     "viga_combinaciones_drawing.json": "2a8ac5eeac90f260cbc5e2ec304d978d2f4c841e71edddbad30dcccae386231b"
   },
   "examples/aci_318_25/stm/pruebas/viga_gran_altura.json": {
-    "resultado.json": "61703ed691e2a19db75b531fd8b59ee476a4f52000a885825945c47c8a3f8c0b",
-    "memoria.txt": "9755c45a2450bb77fd32ae2c90c2323d62199c7f080ecb2728d435f1ba1412a3",
+    "resultado.json": "fc313b5a54d63db763cef08cbdbbea49427aa0e86ac4987989fabf82d37319b4",
+    "memoria.txt": "4e4938d239f41f960c6e2c93fe8389093bfa64156e308d7f0929dc7595abbe1f",
     "viga_gran_altura_drawing.json": "4320934087377004023c97adadd0a100241590a35f8f1ca381e616d4594f9b6e"
   },
   "examples/aci_318_25/vigas/pruebas/viga_alta.json": {
@@ -262,13 +267,18 @@
     "cabezal_pilotes_etabs_drawing.json": "35f00fd749afb9b86d4e6c82c454b1e261c129c07353061376a1568a07bd41e0"
   },
   "examples/nsr_10/cabezales/una_columna/pruebas/cabezal_stm.json": {
-    "resultado.json": "0688c9e20564a3bb9efcd654eb353a842d9ea30bf61d8ba76cbca3df82c31c02",
-    "memoria.txt": "466224ccf0b050f3bb78893ca0378fa3a8a3faf1626a9618609b36849c3bb3c7",
+    "resultado.json": "e3e2008b9cd1b8356d9f9975e4b17bd1647b8ce0836a71673032b89f4106ca0c",
+    "memoria.txt": "7d3fc4558cfc9596d5f4c2c5a68d75a0c6107ab3ecb96f043be672d53f766c29",
     "cabezal_stm_drawing.json": "451f949554e3b2523f4797c40520ca440dd0a36cd26d21f6bcd8552137dec8c7"
   },
+  "examples/nsr_10/cabezales/una_columna/pruebas/cabezal_stm_escenarios.json": {
+    "resultado.json": "f7f6ca4af6bc70da6e6866d25c5987ecee8da49db7e6af590975bec8587dd57b",
+    "memoria.txt": "31126aa6faf46556bb06dc431b411345abacf2f612acf8500873fa52ffc07b83",
+    "cabezal_stm_escenarios_drawing.json": "39bcbb8254f2a0b551bbfecd4c17f5ed28e65ee8671190dd522eb4de2935f9df"
+  },
   "examples/nsr_10/cabezales/una_columna/pruebas/cabezal_stm_tres_pilotes.json": {
-    "resultado.json": "2562eb20d06475c8ed5428237f0da9a137d150b114e06574e71859982947e698",
-    "memoria.txt": "ac3c7b3fbb68ea73474c0f0f43548b78ac3c97ffbc4703701142bc51caf9cb04",
+    "resultado.json": "10cc3efb29d60fc89dddbead54135ee95dc6bcae866e0ddc064e8f31a23ace2e",
+    "memoria.txt": "0ef6415ac22def5aabcd1f32931dabb197f7789b3a2551357079a46820b199dd",
     "cabezal_stm_tres_pilotes_drawing.json": "e66d40fcc6bdd3c84e8feb3d8ab7a537d545a7964a7d629be082b7ca7fb74503"
   },
   "examples/nsr_10/cabezales/una_columna/pruebas/cabezal_tres_pilotes.json": {
@@ -356,13 +366,13 @@
     "muro_voladizo_drawing.json": "97e4150950ee19686fea6e5239d9e2db95c1c52236b78c242f7a631eb4401aa6"
   },
   "examples/nsr_10/stm/pruebas/viga_combinaciones.json": {
-    "resultado.json": "d12482f0b9a597229200439465a32d483a25c69e823dc5a462f3e884bdbef87c",
-    "memoria.txt": "afc591a69695b0c19fb4992a563d5c639de9b9d2c797bd4fa968966e35a259a6",
+    "resultado.json": "4e61cbd4930ff1d02d35982bb8e57f2f3221fb70e8905e6ff0741defdaa455dc",
+    "memoria.txt": "84bed9a8aa7f85d9e0471ec3b57e38aaf56f3bd6744d7d1ab272ad376b858dc0",
     "viga_combinaciones_drawing.json": "2a8ac5eeac90f260cbc5e2ec304d978d2f4c841e71edddbad30dcccae386231b"
   },
   "examples/nsr_10/stm/pruebas/viga_gran_altura.json": {
-    "resultado.json": "c01281b7d0d9847d790bd33148a6ac83ca13d1b0f765269d1234d9820abe902e",
-    "memoria.txt": "843f163cb73e3452078e9f26824fd761970965ae484b498650a1196bb5ae0e93",
+    "resultado.json": "810f09079afdf016794af9431ad13dfbe92d2845515e6e5b495ea7e4898ad54e",
+    "memoria.txt": "8ed91c3613c82579525d8a109bf8d3a04da50d4e6371d086cd88ca3e02b6d917",
     "viga_gran_altura_drawing.json": "4320934087377004023c97adadd0a100241590a35f8f1ca381e616d4594f9b6e"
   },
   "examples/nsr_10/vigas/pruebas/viga_alta.json": {

@@ -6425,6 +6425,111 @@
   `"anchorage": null` en `pile`, el campo nuevo). Los cabezales y zapatas verificados no cambian: la malla sin franjas
   se escribe sin la clave `bands`.
 
+### D-202: STM, fase F8a-1: las combinaciones como escenarios y el refuerzo envolvente
+
+- **Fecha:** 2026-12-12
+- **Problema:** con el LP conjunto de F3 (D-187), un solo modelo resiste todas las combinaciones. Con combinaciones que se
+  invierten (el sismo en los dos sentidos), ese modelo es denso y falla por cabida entre bielas que nunca trabajan a la
+  vez (riesgo 12, D-200 y D-201). Medición de F8 (2026-12-12): ni subiendo h hasta 1800 mm el `cabezal_stm` cumple.
+- **Decisión del usuario (consulta de F8, 2026-12-12):**
+  - Cada combinación es un **escenario** y no ocurren dos a la vez. Cada escenario tiene su propio modelo.
+  - El refuerzo que se construye es la **envolvente**: un tirante que aparece en varios escenarios en la misma posición
+    se pone **una sola vez**, con el **mayor** Ats,req, nunca la suma.
+  - Cada escenario se verifica con su modelo contra ese armado único.
+  - F8 se parte en F8a-1 (esta), F8a-2, F8b y F8c (SPEC).
+- **Ajustes del usuario al aprobar el plan:**
+  1. **El método lo elige el analista.** `combinations = "joint" | "scenarios"` es obligatorio cuando la región
+     (`options.combinations`) o el cabezal (`stm.combinations`) tiene más de un escenario, tras agrupar las combinaciones
+     proporcionales. Si falta, error de validación con un mensaje que explica las dos opciones. Con un solo escenario no
+     hace falta, porque los dos dan lo mismo.
+  2. **Cita** de Xia, Langelaar y Hendriks (2022, *Engineering Structures* 266), enfoque ②: un modelo por combinación con
+     los aceros superpuestos. **Riesgo de `scenarios`:** en sus ejemplos dio de +39 % a +70 % de acero frente a MOST y una
+     combinación con capacidad 0.93 en el análisis no lineal (ductilidad limitada del concreto).
+     - Con lo transcrito en NOTES: el +70 % es la Tabla 10 (nudo en T, 57.97 frente a 34.17 × 10⁵ mm³) y el 0.93, el η de
+       C2 en la Tabla 3.
+     - La Tabla 3 (viga de gran altura) da 15.32 frente a 11.31 × 10⁵ mm³, es decir +35 %. El +39 % es la cifra que dio
+       el usuario; señalado al usuario.
+  3. **La memoria dice el método.**
+     - Con `scenarios`: diseño por límite inferior por escenario, con la cita de Xia 2022 y el riesgo. En el PDF se
+       escribe «enfoque 2», porque la fuente no tiene el glifo ②.
+     - Con `joint`: un solo modelo que resiste todas las combinaciones (D-187).
+  4. **Medición** (abajo) antes del cierre, publicada aquí y en `docs/formatos/stm.md` como guía para el analista.
+  5. **Huellas:** los ejemplos existentes declaran `joint` y conservan sus resultados; el ejemplo nuevo
+     `cabezal_stm_escenarios` (los dos perfiles) usa `scenarios`.
+- **Decisiones del plan:**
+  1. **Agrupación** (`model/scenarios.py`): dos combinaciones son el mismo escenario si sus vectores son positivamente
+     proporcionales (coseno ≥ 1 − 10⁻⁹). Así dan el mismo modelo escalado y se resuelven juntas en un LP, que es exacto.
+     - En la región, el vector son los factores por carga base (las filas de Ψ).
+     - En el cabezal, las fuerzas de cada columna (o pilote), más los factores del peso y de la sobrecarga viva, que
+       también cargan el modelo (D-200).
+  2. **Cada escenario corre el flujo completo** (LP, GO y modelo reportado) sobre una copia de la región o del cabezal
+     con solo sus combinaciones. El tope de la GO se reparte entre los escenarios.
+  3. **Mismo tirante** (`domain/strut_and_tie/scenarios.py`, neutro para 2D y 3D). Dos cadenas de tirantes (D-196) de
+     escenarios distintos son el mismo tirante si cumplen todo esto:
+     - tienen la misma etiqueta (en el cabezal, la cara);
+     - son paralelas dentro de `chain_angle`;
+     - sus tramos se solapan o se tocan (1 mm) a lo largo del eje;
+     - en el solape, sus ejes están a no más de la mitad del menor ancho de franja: wt = 2·cover en 2D; en el cabezal,
+       el ancho de D-201.
+
+     La relación se cierra por transitividad. El tirante envolvente va por el eje del que manda (el de mayor Ats,req),
+     cubre la unión de los tramos y lleva el mayor Ats,req. Un tramo solo conserva sus extremos exactos, así que `joint`
+     da lo de siempre.
+  4. **Barras de la envolvente:** las reglas de D-194 y D-197 (`choose_bars`, capas y anulaciones por posición) sobre los
+     tirantes envolventes. El núcleo de la selección se comparte con `joint` (`_chosen` y `_assign`).
+     - En el cabezal, `propose` recibe los layouts de todos los escenarios. Cada franja sabe qué barras cubre en cada uno
+       (`covers`) y el nivel de los nudos sale de las franjas envolventes, en las pasadas de D-201.
+  5. **Verificación por escenario.**
+     - Región: los miembros llevan el escenario («VGA1/E1/barra 3») y el caso va por el id de la combinación.
+     - Cabezal: la nota empieza por el escenario («E1: …») y el caso va por su nombre.
+     - Desaparece la cabida entre escenarios.
+  6. **Resultado.**
+     - `method`; con escenarios, `scenarios` (cada uno con la forma de una región o del modelo del cabezal) y `envelope`
+       (los tirantes envolventes).
+     - En el cabezal, `scenarios` en cada franja y en cada vertical.
+     - Figuras por escenario.
+  7. **Despiece 2D desde la envolvente:** una barra por tirante envolvente («tirante T1 (escenarios E1, E2)»).
+- **Oráculo** (`tests/oracles/derive_stm_scenarios.py` → `tests/oracles/mechanics/stm_scenarios.json`, sin el paquete):
+  - la agrupación de 4 conjuntos de filas de Ψ;
+  - la viga con dos escenarios en forma cerrada, T = P·x·(L − x)/(L·z): 222.2 y 333.3 kN; la envolvente es un tirante con
+    333.3 kN;
+  - el escenario que se invierte: AC1 = 433.9 kN y C1B = 323.9 kN, lo que da tres tirantes;
+  - 7 casos sintéticos de la regla de coincidencia.
+- **Diferencia con el plan:** el oráculo del cabezal de 4 pilotes con el momento que se invierte en forma cerrada no se
+  hizo. El cabezal se prueba por propiedades (`tests/test_pile_cap_stm_scenarios.py`): un modelo por escenario, franjas
+  con el mayor Ats,req de lo que cubren, verificaciones rotuladas y el nivel de los nudos.
+- **Pruebas** (fallaban antes de implementar): `tests/test_stm_scenarios.py` (17) y `tests/test_pile_cap_stm_scenarios.py`
+  (5).
+  - Las pruebas que arman regiones o cabezales con varias combinaciones no proporcionales (`tests/stm_cases.py` y
+    `_data` de `tests/test_pile_cap_stm.py`) declaran ahora `joint`. Cambió su entrada, no lo que verifican.
+- **Medición** (ACI, ejemplos congelados; el acero, de la cartilla). El número de FAIL no se compara: con `scenarios`,
+  cada escenario tiene sus verificaciones.
+
+  | Ejemplo | Método | Tiempo | Acero (kg) | Modelos / miembros | Franjas o tirantes | Lo que falla |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | `cabezal_stm` (3 casos) | joint | 45 s | 747.9 | 1 / 54 | 12 | bielas, **cabida**, 23.4.4, nudos, anclaje y área |
+  | | scenarios | 12 s | 719.9 | 3 / 83 | 8 | ángulos, bielas, 23.4.4, nudos, anclaje y área (sin cabida) |
+  | `cabezal_stm_tres_pilotes` (3) | joint | 32 s | 531.6 | 1 / 39 | 14 | ángulos, **cabida**, nivel de los nudos, nudos, anclaje y área |
+  | | scenarios | 6 s | 525.4 | 3 / 79 | 11 | ángulos, bielas, nudos, anclaje y área (sin cabida; el nivel converge) |
+  | `viga_combinaciones` (2) | joint | 1 s | 123.1 | 1 / 5 | 1 | nada (PASS) |
+  | | scenarios | 1 s | 123.1 | 2 / 10 | 1 | nada (PASS) |
+  | `cabezal_stm_escenarios` (5, ±EX) | joint | 55 s | 634.0 | 1 / 84 | 23 | bielas, cabida, 23.4.4, nudos, anclaje y área |
+  | | scenarios | 24 s | 706.3 | 5 / 170 | 10 | ángulos, bielas, cabida, nivel, 23.4.4, flexión de la malla superior en x, nudos, anclaje y área |
+
+  - `scenarios` quita la cabida entre combinaciones que se invierten. Con tres casos usa menos franjas, algo menos de
+    acero (−4 % y −1 %) y es de 3 a 5 veces más rápido.
+  - Con cinco escenarios dio +11 % de acero frente a `joint` y la cabida reapareció dentro de un escenario.
+  - Ningún cabezal cumple todavía con ninguno de los dos métodos. Lo que falla de fondo es:
+    - las bielas (βs de la fila (f) sin 23.4.4, o 0.6);
+    - los nudos;
+    - el anclaje y los tirantes verticales («Tirante: area» con la mitad de los pasadores). Estos dos son F8a-2;
+    - los ángulos menores de 25°, que se miden en F8a-2.
+- **Huellas (cambio registrado):**
+  - cambian el resultado y la memoria de los 8 ejemplos STM existentes (4 regiones y 4 cabezales), sin cambio de
+    cálculo: la clave `method`, el orden de las claves del modelo de la región y el párrafo del método en la memoria;
+  - se agregan las de los dos `cabezal_stm_escenarios`;
+  - los ejemplos y sus copias de `pruebas/` declaran `combinations: joint`.
+
 ## Consultas abiertas
 
 ### C-017: presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163)

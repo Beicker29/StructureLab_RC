@@ -7,6 +7,8 @@ estación, casos de carga de cada zapata y las verificaciones; la memoria no cal
 import csv
 import io
 import math
+from collections.abc import Sequence
+from dataclasses import replace
 from typing import Any
 
 from structurelab_rc.codes.registry import PROFILES
@@ -23,7 +25,9 @@ from structurelab_rc.domain.retaining_wall.pressures import CasePressures
 from structurelab_rc.domain.retaining_wall.section import wall_section
 from structurelab_rc.domain.retaining_wall.thrust import Thrust
 from structurelab_rc.domain.status import Status, aggregate
+from structurelab_rc.domain.strut_and_tie.details import AreaPlate
 from structurelab_rc.domain.strut_and_tie.region import RegionAnalysis
+from structurelab_rc.mechanics.stm.layout import LayoutResult
 from structurelab_rc.model.combined import COLUMNS, CombinedColumn, CombinedFooting, beam_to_global
 from structurelab_rc.model.footing import MPA_PER_KPA, N_MM3_PER_KN_M3, Footing, FootingBody, FootingLoad, RectangularBase, Soil
 from structurelab_rc.model.pile_cap import PileCap, PileCapSoil
@@ -223,7 +227,8 @@ def cap_stm_data(model: CapStm) -> dict[str, Any]:
     """El STM del cabezal (D-200, D-201): la fila de las bielas interiores, los niveles de los nudos, si el perfil lo
     permite, los casos, el modelo (nudos, barras con sus fuerzas por caso, placas), el armado que propone (franjas,
     verticales y malla de fondo), ACI 23.4.4 por cara y los avisos."""
-    data: dict[str, Any] = {"status": model.status.value, "permitted": model.permitted, "row": model.row,
+    method = (model.cap.stm.combinations if model.cap is not None else None) or "joint"
+    data: dict[str, Any] = {"status": model.status.value, "permitted": model.permitted, "row": model.row, "method": method,
                             "levels [mm]": [significant(value) for value in model.levels], "cases": list(model.cases),
                             "nodes": [], "members": [], "plates": [], "reinforcement": _proposal_data(model),
                             "diagonal_tension": [{"case": item.case, "direction": "xy"[item.axis], "face": item.face,
@@ -232,16 +237,23 @@ def cap_stm_data(model: CapStm) -> dict[str, Any]:
                                                   "bw [mm]": significant(item.bw), "d [mm]": significant(item.d)}
                                                  for item in model.diagonal],
                             "warnings": list(model.warnings)}
-    layout = model.layout
-    if layout is None:
+    if model.scenarios:  # D-202: el modelo de cada escenario
+        data["scenarios"] = [{"scenario": item.label, "cases": list(item.cases), **_cap_model_data(item.layout, item.plates)}
+                             for item in model.scenarios]
         return data
+    if model.layout is None:
+        return data
+    return data | _cap_model_data(model.layout, model.plates)
+
+
+def _cap_model_data(layout: LayoutResult, plates: Sequence[tuple[str, AreaPlate]]) -> dict[str, Any]:
+    """El modelo 3D de un cabezal (o de un escenario): nudos, barras con sus fuerzas por caso (kN) y placas."""
     used = sorted({node for member in layout.members for node in member.nodes})
-    data["nodes"] = [{"node": node, "xyz [mm]": [significant(value) for value in layout.nodes[node][:3]]} for node in used]
-    data["members"] = [{"bar": member.bar, "nodes": list(member.nodes), "kind": member.kind,
-                        "forces [kN]": [significant(kN(force)) for force in member.forces]} for member in layout.members]
-    data["plates"] = [{"label": label, "nodes": list(plate.nodes), "size [mm]": list(plate.size), "shape": plate.shape}
-                      for label, plate in model.plates]
-    return data
+    return {"nodes": [{"node": node, "xyz [mm]": [significant(value) for value in layout.nodes[node][:3]]} for node in used],
+            "members": [{"bar": member.bar, "nodes": list(member.nodes), "kind": member.kind,
+                         "forces [kN]": [significant(kN(force)) for force in member.forces]} for member in layout.members],
+            "plates": [{"label": label, "nodes": list(plate.nodes), "size [mm]": list(plate.size), "shape": plate.shape}
+                       for label, plate in plates]}
 
 
 def _proposal_data(model: CapStm) -> dict[str, Any]:
@@ -253,8 +265,12 @@ def _proposal_data(model: CapStm) -> dict[str, Any]:
               "width [mm]": significant(band.width), "angle [deg]": significant(math.degrees(band.angle)), "face": band.face,
               "level": band.level, "designation": band.designation, "count": band.count, "layers": band.layers,
               "Ats,req [mm2]": significant(band.required), "As [mm2]": significant(band.area), "fits": band.fits,
-              "override": band.override, "centroid [mm]": significant(band.depth)} for band in proposal.bands]
-    verticals = [{"bar": item.bar, "source": item.source, "owner": item.owner, "designation": item.designation, "count": item.count}
+              "override": band.override, "centroid [mm]": significant(band.depth),
+              **({"scenarios": [{"scenario": f"E{scenario + 1}", "bars": list(bars), "Ats,req [mm2]": significant(required)}
+                                for scenario, bars, required in band.covers]} if model.scenarios else {})}
+             for band in proposal.bands]
+    verticals = [{"bar": item.bar, **({"scenario": f"E{item.scenario + 1}"} if model.scenarios else {}), "source": item.source,
+                  "owner": item.owner, "designation": item.designation, "count": item.count}
                  for item in proposal.verticals]
     meshes = {face: None if mat is None else {"x": mat.x.model_dump(mode="json"), "y": mat.y.model_dump(mode="json")}
               for face, mat in (("bottom", proposal.bottom), ("top", proposal.top))}
@@ -443,24 +459,11 @@ def _stm_check(region: StmRegion, check: Check) -> dict[str, Any]:
     return {"member": check.member.removeprefix(f"{region.id}/").removeprefix(region.id), "case": combination, **check_data(check)}
 
 
-def stm_region_data(checks: list[Check], analysis: RegionAnalysis, selection: TieSelection) -> dict[str, Any]:
-    """Una región de bielas y tirantes (D-194): geometría, puntos proyectados (D-185), combinaciones, flujo, nudos, miembros
-    con sus fuerzas por combinación (kN, tracción positiva), placas, reacciones de los apoyos, barras de los tirantes con la
-    selección y su cadena, las cadenas de tirantes con su desvío máximo (D-196), avisos y verificaciones."""
+def _stm_model_data(analysis: RegionAnalysis, selection: TieSelection) -> dict[str, Any]:
+    """El modelo de un análisis (la región o un escenario): nudos, miembros con sus fuerzas por combinación (kN, tracción
+    positiva), placas, reacciones de los apoyos, barras de los tirantes con la selección y su cadena y las cadenas."""
     region, layout = analysis.region, analysis.layout
-    data: dict[str, Any] = {
-        "id": region.id, "status": _status(checks),
-        "geometry": {"thickness [mm]": region.thickness, "cover [mm]": region.cover, "grid_spacing [mm]": region.grid_spacing,
-                     "outline [mm]": [list(point) for point in region.outline],
-                     "openings [mm]": [[list(point) for point in opening] for opening in region.openings]},
-        "points": [{"label": point.label, "original [mm]": _point(point.original), "projected [mm]": _point(point.projected),
-                    "offset [mm]": _point(point.offset)} for point in analysis.points],
-        "combinations": [{"id": combination.id, "factors": dict(combination.factors)} for combination in region.combinations],
-        "flow": _stm_flow(analysis),
-        "nodes": [], "members": [], "plates": [], "reactions": [], "ties": [], "common_designation": selection.common,
-        "warnings": [*analysis.warnings, *selection.warnings],
-        "checks": [_stm_check(region, check) for check in checks],
-    }
+    data: dict[str, Any] = {"nodes": [], "members": [], "plates": [], "reactions": [], "ties": [], "chains": []}
     if layout is None:
         return data
     used = sorted({node for member in layout.members for node in member.nodes})
@@ -484,6 +487,55 @@ def stm_region_data(checks: list[Check], analysis: RegionAnalysis, selection: Ti
                     for choice in selection.choices]
     data["chains"] = [{"chain": index + 1, "bars": list(chain.bars), "nodes": list(chain.nodes),
                        "deviation [deg]": round(chain.deviation, 3)} for index, chain in enumerate(selection.chains)]
+    return data
+
+
+def stm_method(region: StmRegion) -> str:
+    """El método de las combinaciones (D-202): el declarado o, sin declarar (un solo escenario), joint."""
+    return region.options.combinations or "joint"
+
+
+def stm_region_data(checks: list[Check], analysis: RegionAnalysis, selection: TieSelection) -> dict[str, Any]:
+    """Una región de bielas y tirantes (D-194): geometría, puntos proyectados (D-185), combinaciones, método de las
+    combinaciones (D-202), flujo, el modelo (_stm_model_data) o, con escenarios, el de cada escenario (con sus
+    verificaciones, sin el id de la región ni el del escenario en el miembro) y los tirantes envolventes, la designación
+    común, avisos y verificaciones."""
+    region = analysis.region
+    geometry = {"thickness [mm]": region.thickness, "cover [mm]": region.cover, "grid_spacing [mm]": region.grid_spacing,
+                "outline [mm]": [list(point) for point in region.outline],
+                "openings [mm]": [[list(point) for point in opening] for opening in region.openings]}
+    data: dict[str, Any] = {
+        "id": region.id, "status": _status(checks), "geometry": geometry,
+        "points": [{"label": point.label, "original [mm]": _point(point.original), "projected [mm]": _point(point.projected),
+                    "offset [mm]": _point(point.offset)} for point in analysis.points],
+        "combinations": [{"id": combination.id, "factors": dict(combination.factors)} for combination in region.combinations],
+        "method": stm_method(region),
+        "flow": _stm_flow(analysis),
+        **_stm_model_data(analysis, selection), "common_designation": selection.common,
+        "warnings": [*analysis.warnings, *selection.warnings],
+        "checks": [_stm_check(region, check) for check in checks],
+    }
+    if not analysis.scenarios:
+        return data
+    scenarios = []
+    for index, (part, own) in enumerate(zip(analysis.scenarios, selection.scenarios, strict=True)):
+        label = f"E{index + 1}"
+        prefix = f"{region.id}/{label}"
+        mine = [replace(check, member=check.member.removeprefix(prefix).removeprefix("/"))
+                for check in checks if check.member == prefix or check.member.startswith(f"{prefix}/")]
+        scenarios.append({"id": f"{region.id} {label}", "scenario": label, "status": _status(mine), "geometry": geometry,
+                          "combinations": [{"id": c.id, "factors": dict(c.factors)} for c in part.region.combinations],
+                          "flow": _stm_flow(part), **_stm_model_data(part, own), "common_designation": own.common,
+                          "warnings": list(part.warnings),
+                          "checks": [{"member": check.member, "case": check.case, **check_data(check)} for check in mine]})
+    data["scenarios"] = scenarios
+    data["envelope"] = [{"tie": index + 1, "start [mm]": _point(item.tie.start), "end [mm]": _point(item.tie.end),
+                         "Ats,req [mm2]": significant(item.tie.required),
+                         "governing": f"E{item.tie.runs_data[item.tie.runs.index(item.tie.governing)].scenario + 1}",
+                         "scenarios": sorted({f"E{run.scenario + 1}" for run in item.tie.runs_data}),
+                         "designation": item.designation, "count": item.count, "layers": item.layers,
+                         "As [mm2]": significant(item.area), "length [mm]": significant(item.tie.length), "fits": item.fits,
+                         "override": item.override} for index, item in enumerate(selection.envelope)]
     return data
 
 

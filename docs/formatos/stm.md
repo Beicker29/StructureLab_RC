@@ -26,7 +26,7 @@ Unidades de entrada: mm, MPa y kN. Ejemplos en `examples/<perfil>/stm/`.
 | `quantity` | entero | Veces que se construye (D-159); 1 por omisión (D-196). |
 | `typology` | texto | Tipo de la cartilla y del despiece (opcional, D-159). |
 | `restraint` | `"a"`, `"b"` o `"c"` | Restricción lateral de las bielas según ACI 23.5.3, para todo el elemento (opcional). |
-| `options` | objeto | `geometry` (optimización geométrica, `true`), `joint_fraction` (longitud de nudo como fracción de la mayor dimensión, `0.06`, D-188 y D-194) y `time_limit` (tope de la GO en s, `1800`, D-191). |
+| `options` | objeto | `geometry` (optimización geométrica, `true`), `joint_fraction` (longitud de nudo como fracción de la mayor dimensión, `0.06`, D-188 y D-194) y `time_limit` (tope de la GO en s, `1800`, D-191; con `scenarios`, repartido entre los escenarios) y `combinations` (el método de las combinaciones, D-202: `joint` o `scenarios`; obligatorio si las combinaciones forman más de un escenario, ver abajo). |
 
 **Apoyos** (`supports`): `id`, `fixed` ([x, y] restringidos) y el lugar: `point` [x, y], o un tramo `start` y `end`
 (todos sus nudos se restringen; la placa es el tramo). `plate` opcional: `{"length" (mm), "depth" (mm; sin él, el
@@ -61,6 +61,32 @@ no caben ni así, «Tirante: area» da FAIL con la salida en la nota. Por cadena
 cadena llevan las mismas barras y las mismas capas, elegidas con el mayor Ats,req de sus tramos, y el anclaje se revisa
 solo en los extremos de la cadena. En la salida, `ties[].layers` da las capas y el despiece, una barra por capa.
 
+## Combinaciones: un solo modelo o un modelo por escenario (D-202)
+
+Dos combinaciones con los factores positivamente proporcionales son el mismo escenario (dan el mismo modelo escalado). Con
+más de un escenario, el analista declara `options.combinations`; si falta, error de validación:
+
+- `joint` (D-187): un solo modelo que resiste todas las combinaciones, con las fuerzas de cada una en las mismas barras.
+- `scenarios`: cada escenario tiene su propio modelo (diseño por límite inferior por escenario, enfoque 2 de Xia et al.
+  2022). Como no ocurren dos escenarios a la vez, el refuerzo es la envolvente: los tirantes de distintos escenarios en la
+  misma posición (paralelos dentro de `chain_angle`, ejes a no más de wt/2 y tramos que se solapan o se tocan) son una sola
+  barra, de la unión de sus tramos, con el mayor Ats,req (nunca la suma). Cada escenario se verifica con su modelo contra
+  ese refuerzo.
+
+Guía para elegir (mediciones de D-202, ACI, ejemplos congelados):
+
+- Con una combinación, o con varias que no se invierten, los dos dan lo mismo o casi (`viga_combinaciones`: el mismo
+  acero, 123.1 kg, y PASS con los dos).
+- `scenarios` conviene cuando `joint` da FAIL de cabida por combinaciones que se invierten (el sismo en un sentido y en
+  el otro): cada modelo queda limpio y desaparece la superposición entre bielas que nunca trabajan a la vez. En
+  `cabezal_stm` y `cabezal_stm_tres_pilotes`: sin FAIL de cabida, menos franjas (8 frente a 12; 11 frente a 14), algo
+  menos de acero (−4 % y −1 %) y de 3 a 5 veces más rápido.
+- Con muchos escenarios que se invierten (`cabezal_stm_escenarios`, 5), `scenarios` dio 11 % más acero que `joint` y
+  la cabida reapareció dentro de un escenario: comparar los dos.
+- Riesgo de `scenarios` (Xia et al. 2022): en sus ejemplos, de 39 % a 70 % más acero que el modelo compuesto (MOST) y una
+  combinación con capacidad 0.93 en el análisis no lineal, por la ductilidad limitada del concreto.
+- El número de FAIL no se compara entre los dos: con `scenarios` cada escenario tiene sus propias verificaciones.
+
 ## Despiece (D-196)
 
 Con `detailing` (y `drawing`) en el proyecto, como los demás elementos:
@@ -84,6 +110,7 @@ Con `detailing` (y `drawing`) en el proyecto, como los demás elementos:
 | `geometry` | Espesor, cover, separación de la malla, contorno y aberturas. |
 | `points` | Cada punto: `label`, `original [mm]`, `projected [mm]` y `offset [mm]`. |
 | `combinations` | Las combinaciones con sus factores. |
+| `method` | El método de las combinaciones: `joint` o `scenarios` (D-202; `joint` si no se declaró, con un solo escenario). |
 | `flow` | Estado, `geometry_optimization`, `joint_fraction`, σt, σc, φ, βs, βc, fce, fy, la categoría de biela, el motivo de parada de la GO, volumen y volumen de acero (mm³), número de nudos, barras y tirantes, y los cruces de bielas que quedan sin nudo. Sin tiempos. |
 | `nodes` | Los nudos del modelo: `node`, `x [mm]`, `y [mm]`. |
 | `members` | Cada barra que trabaja: `bar`, `nodes`, `kind` (`strut`, `tie` o `mixed`), `forces [kN]` por combinación (tracción positiva), áreas de acero y de concreto del LP (mm²). Con las cargas y las reacciones, cierran el equilibrio de cada nudo (D-194). |
@@ -93,7 +120,9 @@ Con `detailing` (y `drawing`) en el proyecto, como los demás elementos:
 | `chains` | Las cadenas de tirantes (D-196): `chain`, `bars` y `nodes` en orden y `deviation [deg]` (el mayor desvío entre tramos). |
 | `warnings` | Avisos del flujo, de la selección y del despiece. |
 | `detailing` | La cartilla de la región, si el proyecto pide despiece (D-196). |
-| `checks` | Las verificaciones de F5b (D-192, D-193), con `member` (barra o nudo) y `case` (la combinación). |
+| `checks` | Las verificaciones de F5b (D-192, D-193), con `member` (barra o nudo) y `case` (la combinación). Con `scenarios`, `member` lleva el escenario («E1/barra 3»). |
+| `scenarios` | Solo con `scenarios` (D-202): por escenario, `id` («VGA1 E1»), `scenario` («E1»), `status`, sus `combinations`, `flow`, `nodes`, `members`, `plates`, `reactions`, `ties` (cada tirante de su modelo con las barras de su tirante envolvente), `chains`, `warnings` y sus `checks`. Los campos del modelo de la región quedan vacíos. |
+| `envelope` | Solo con `scenarios`: los tirantes envolventes, el refuerzo que se construye: `tie`, `start [mm]`, `end [mm]`, `Ats,req [mm2]` (el mayor), `governing` (el escenario que manda), `scenarios` (los que cubre), `designation`, `count`, `layers`, `As [mm2]`, `length [mm]`, `fits` y `override`. |
 
 ## Figuras del modelo (D-195)
 

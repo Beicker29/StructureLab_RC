@@ -17,6 +17,11 @@ al layout y sus verificaciones.
    miembros de cada verificación llevan el id de la región («VGA1/barra 3»).
 
 Sin datos suficientes o con un punto fuera del elemento, INCOMPLETE con el motivo; sin el extra opt, BLOCKED (D-186).
+
+Escenarios (D-202): con `options.combinations = "scenarios"` y más de un escenario (grupos de combinaciones
+proporcionales, model/scenarios.py), cada escenario corre este flujo completo con sus combinaciones (una copia de la
+región), con el tope de tiempo de la GO repartido entre ellos; el refuerzo es la envolvente (design/strut_and_tie/ties.py)
+y cada escenario se verifica con su modelo contra ese refuerzo (region_checks). Con "joint", un solo modelo (D-187).
 """
 
 import math
@@ -25,7 +30,7 @@ from dataclasses import dataclass, replace
 
 from structurelab_rc.domain.basis import Basis
 from structurelab_rc.domain.check import Check
-from structurelab_rc.domain.status import Status
+from structurelab_rc.domain.status import Status, aggregate
 from structurelab_rc.domain.strut_and_tie.checks import MODEL, TIE_AREA, stm_checks
 from structurelab_rc.domain.strut_and_tie.details import DistributedMesh, MeshLayer, Plate, StmDetails, TieBars, TieChain
 from structurelab_rc.domain.strut_and_tie.strengths import LpStresses, TieDemand, lp_stresses, tie_requirements
@@ -42,6 +47,7 @@ from structurelab_rc.model.strut_and_tie import StmPlaced, StmRegion
 FACE_TOLERANCE = 1e-6  # en separaciones de malla: un punto declarado a menos de esto de una cara está sobre ella
 WORKING = 1e-6  # fracción de la mayor fuerza por encima de la cual una barra trabaja (debajo, ruido del LP)
 KEEP_MARGIN = 0.5  # el umbral queda a la mitad del área relativa de la barra con fuerza más fina
+SCENARIOS = "scenarios"  # D-202: un modelo por escenario
 INITIAL_LENGTH = 1.5  # largo del conjunto inicial del member adding, en separaciones de malla (HGS19: vecinos y diagonales)
 
 
@@ -76,6 +82,7 @@ class RegionAnalysis:
     crossings_remaining: int = 0
     warnings: tuple[str, ...] = ()
     ties: tuple[TieDemand, ...] = ()
+    scenarios: tuple["RegionAnalysis", ...] = ()  # D-202: el análisis de cada escenario (vacío con un solo modelo)
 
     def support_reactions(self, k: int) -> dict[str, tuple[float, float]]:
         """La reacción total (N) de cada apoyo en la combinación k: la suma de las de sus nudos."""
@@ -106,8 +113,27 @@ def _incomplete(region: StmRegion, message: str) -> RegionAnalysis:
     return RegionAnalysis(region, Status.INCOMPLETE, (incomplete(message, member=region.id),))
 
 
+def scenario_label(index: int) -> str:
+    """El rótulo del escenario (D-202): E1, E2…"""
+    return f"E{index + 1}"
+
+
 def region_analysis(basis: Basis, region: StmRegion) -> RegionAnalysis:
-    """El flujo de la región hasta el layout final y sus placas (D-194)."""
+    """El flujo de la región (D-194): un solo modelo o, con scenarios y más de un escenario, uno por escenario (D-202)."""
+    groups = region.scenarios()
+    if region.options.combinations != SCENARIOS or len(groups) <= 1:
+        return _analysis(basis, region)
+    options = region.options.model_copy(update={"time_limit": region.options.time_limit / len(groups)})
+    parts = tuple(_analysis(basis, region.model_copy(update={"combinations": tuple(region.combinations[i] for i in group),
+                                                              "options": options})) for group in groups)
+    status = aggregate(part.status for part in parts)
+    errors = tuple(error for part in parts for error in part.errors)
+    warnings = tuple(f"{scenario_label(index)}: {warning}" for index, part in enumerate(parts) for warning in part.warnings)
+    return RegionAnalysis(region, status, errors, parts[0].points, parts[0].stresses, warnings=warnings, scenarios=parts)
+
+
+def _analysis(basis: Basis, region: StmRegion) -> RegionAnalysis:
+    """El flujo de la región con todas sus combinaciones en un solo modelo, hasta el layout final y sus placas (D-194)."""
     stresses = lp_stresses(basis.profile, basis.materials.fc, basis.materials.fy, concrete=basis.materials.concrete)
     if stresses.status is not Status.PASS:
         return RegionAnalysis(region, stresses.status, stresses.errors, stresses=stresses)
@@ -360,13 +386,19 @@ def _build(region: StmRegion) -> _Built:
     return _Built(points.items, ctx.node_of, gs, restraints, combine(base, psi), plates, supports)
 
 
+ScenarioTies = tuple[Mapping[int, TieBars], Mapping[int, str], Sequence[TieChain]]  # refuerzo, no caben y cadenas (D-202)
+
+
 def region_checks(basis: Basis, analysis: RegionAnalysis, ties: Mapping[int, TieBars], unfit: Mapping[int, str],  # noqa: PLR0913, PLR0917
-                  warnings: Sequence[str] = (), chains: Sequence[TieChain] = ()) -> tuple[Check, ...]:
+                  warnings: Sequence[str] = (), chains: Sequence[TieChain] = (), *,
+                  scenarios: Sequence[ScenarioTies] = ()) -> tuple[Check, ...]:
     """Las verificaciones de F5b de la región con el refuerzo elegido (D-194): el de los tirantes (ties) y la malla y la
     restricción declaradas; con las cadenas de tirantes, el anclaje solo en sus extremos (D-196). Un tirante de unfit
     (sin barras que quepan en una capa) da FAIL en «Tirante: area» con la salida en la nota. Los avisos del flujo y de la
     selección van en la nota de «Bielas y tirantes». Cada verificación lleva el id de la región en su miembro."""
     region = analysis.region
+    if analysis.scenarios:
+        return _scenario_checks(basis, analysis, scenarios, warnings)
     if analysis.status is not Status.PASS or analysis.layout is None or analysis.stresses is None:
         return (Check(MODEL, analysis.status, analysis.errors, member=region.id),)
     mesh = None if region.mesh is None else DistributedMesh(
@@ -386,4 +418,25 @@ def region_checks(basis: Basis, analysis: RegionAnalysis, ties: Mapping[int, Tie
         if check.name == TIE_AREA and bar.isdigit() and int(bar) in unfit:
             check = replace(check, status=Status.FAIL, note="; ".join(filter(None, (check.note, unfit[int(bar)]))))
         out.append(replace(check, member=f"{region.id}/{check.member}" if check.member else region.id))
+    return tuple(out)
+
+
+def _scenario_checks(basis: Basis, analysis: RegionAnalysis, scenarios: Sequence[ScenarioTies],
+                     warnings: Sequence[str]) -> tuple[Check, ...]:
+    """Cada escenario con su modelo contra el refuerzo envolvente (D-202): sus verificaciones llevan el escenario en el
+    miembro («VGA1/E1/barra 3») y su combinación por id (la del escenario, no la de la región)."""
+    region = analysis.region
+    out: list[Check] = []
+    if warnings:
+        out.append(Check(MODEL, Status.PASS, member=region.id, note="Avisos: " + "; ".join(warnings)))
+    for index, part in enumerate(analysis.scenarios):
+        label = scenario_label(index)
+        ties, unfit, chains = scenarios[index] if index < len(scenarios) else ({}, {}, ())
+        names = [combination.id for combination in part.region.combinations]
+        for check in region_checks(basis, part, ties, unfit, (), chains):
+            member = check.member.removeprefix(region.id).removeprefix("/")
+            case = check.case
+            if case is not None and case.isdigit() and int(case) < len(names):
+                case = names[int(case)]
+            out.append(replace(check, member=f"{region.id}/{label}" + (f"/{member}" if member else ""), case=case))
     return tuple(out)

@@ -27,7 +27,7 @@ en el engine, barras de los tirantes, resultado, memoria, ejemplos y huellas (D-
 memoria (D-195); y F6c, despiece, cartilla y planos de los tirantes por cadena y de la malla (D-196). F6 cerrada. F7 se partió en F7a, F7b y F7c (decisión del usuario, 2026-12-11); cerradas F7a, layout 3D (D-198), F7b, verificaciones 3D (D-199), y F7c, el STM como método de los cabezales (D-200). **F5c (combinaciones desde cargas base) queda diferida hasta después de F6** (decisión
 del usuario, 2026-12-09). Cerrada también F7d (D-201): en los cabezales, el STM solo para diseño; con `method = "stm"`
 propone una franja por cadena de tirantes, los tirantes verticales y la malla mínima de fondo, verifica ese armado
-(con la flexión por secciones) y lo despieza. Sigue F8 (optimización de costo, con el STM en el diseño de los cabezales y las franjas concentradas sobre los pilotes)
+(con la flexión por secciones) y lo despieza. F8 se partió en F8a-1, F8a-2, F8b y F8c (decisión del usuario, 2026-12-12); cerrada F8a-1, las combinaciones como escenarios con el refuerzo envolvente (D-202). Siguen F8a-2 (pasadores, horquillas y anclajes propuestos), F8b (costo sobre las dimensiones) y F8c (franjas declarables y el costo de las regiones 2D); F8
 prioriza los cabezales.
 
 Después, el usuario elige entre:

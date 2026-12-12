@@ -37,7 +37,7 @@ Tiene los campos de la zapata aislada ([zapatas](zapatas.md)): `id`, `quantity` 
 | `piles[]` | | `id`, `x`, `y` (mm, respecto al centroide del cabezal) y, con cargas de los pilotes, `loads`. |
 | `mislocation_mm` | mm | Tolerancia de mala ubicación de los pilotes, obligatoria. Con ACI 318-25, menor que 75 mm no cumple (13.4.1.4). |
 | `method` | | `sections` (por omisión, la guía CRSI) o `stm`, el modelo de bielas y tirantes 3D, que propone el refuerzo y reemplaza el cortante en una y dos direcciones (D-200, D-201; abajo). Con `stm`, `bottom` y `top` no se declaran: error si vienen. |
-| `stm` | | Opciones del STM: `grid_spacing` (300 mm), `joint_fraction` (0.06), `geometry` (`true`), `time_limit` (600 s), `chain_angle` (5°: la tolerancia de colinealidad de las cadenas y de lo horizontal o vertical de un tirante) y `reinforcement` (abajo). |
+| `stm` | | Opciones del STM: `grid_spacing` (300 mm), `joint_fraction` (0.06), `geometry` (`true`), `time_limit` (600 s), `chain_angle` (5°: la tolerancia de colinealidad de las cadenas y de lo horizontal o vertical de un tirante), `reinforcement` (abajo) y `combinations` (`joint` o `scenarios`, D-202: obligatorio si los casos mayorados forman más de un escenario; ver [stm](stm.md) y abajo). |
 | `stm.reinforcement` | | Las barras de las franjas (D-201): `bars` (`#5` a `#10`; la primera da también la malla provisional con la que arranca el modelo), `min_count` (2), `max_layers` (3), `clear_spacing` (50 mm), `end` (`hook90`) y `overrides`, cada una `{point: [x, y], designation, count, layers?}`: la franja cuyo eje pasa a menos de `grid_spacing`/2 del punto (mm, respecto al centroide) toma esas barras. |
 | `pile.anchorage` | | Opcional (D-201): las barras del pilote ancladas en el cabezal, `{designation, count}`; son el tirante vertical sobre el pilote. Si el STM pide uno y falta, INCOMPLETO. |
 | `columns[].loads` | | Con `loads_from: column`, las cargas de la columna, como en la zapata aislada; todas las columnas con los mismos casos y factores. Con `loads_from: piles`, opcionales y solo mayoradas (casos de los pilotes): dan la carga de la columna para el aplastamiento, los pasadores y las secciones que la necesitan; si faltan, esas revisiones quedan INCOMPLETO (con una sola columna, su carga sale del equilibrio, D-138). |
@@ -155,6 +155,15 @@ se mantienen sobre el cabezal con el armado propuesto.
   `reinforcement` con las franjas, sus centroides, los tirantes verticales y la malla de fondo), las figuras
   `stm_<cabezal>_planta.svg` y `stm_<cabezal>_alzado.svg` y la vista «Franjas del STM» del plano; la cartilla y el DL-NET
   con las barras de las franjas (también oblicuas).
+- **Escenarios (`stm.combinations`, D-202):** con `joint`, un solo modelo para todos los casos mayorados (D-187); con
+  `scenarios`, un modelo por escenario (los casos proporcionales son uno solo), con el tope de la GO repartido. Las
+  franjas son la envolvente: los tirantes de distintos escenarios en la misma posición y cara (paralelos dentro de
+  `chain_angle`, ejes a no más de la mitad del menor ancho de franja, tramos que se solapan o se tocan) son una sola
+  franja con el mayor Ats,req; el nivel de los nudos sale de esas franjas y cada escenario se verifica con su modelo
+  contra ellas (la nota de cada verificación empieza por su escenario, «E1: …»). En la salida, `stm.method`,
+  `stm.scenarios` (por escenario: `scenario`, `cases`, `nodes`, `members`, `plates`), en cada franja `scenarios` (las
+  barras y el Ats,req que cubre en cada uno) y en cada vertical su `scenario`; las figuras van por escenario,
+  `stm_<cabezal>_<escenario>_planta.svg` y `_alzado.svg`. Guía para elegir: ver [stm](stm.md).
 
 ## Dibujo (D-138, D-166)
 

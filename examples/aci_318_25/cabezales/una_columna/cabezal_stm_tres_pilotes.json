@@ -32,6 +32,7 @@
       "loads_from": "column",
       "method": "stm",
       "stm": {
+        "combinations": "joint",
         "grid_spacing": 300.0,
         "joint_fraction": 0.06
       },

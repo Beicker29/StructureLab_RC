@@ -667,9 +667,11 @@ def stm_aspect(region: dict[str, Any]) -> float:
 
 def stm_figures(results: dict[str, Any], folder: Path) -> dict[str, list[Path]]:
     """Escribe, por región de bielas y tirantes (D-195), stm_<región>_envolvente.svg (con más de una combinación) y
-    stm_<región>_<nn>_<combinación>.svg por combinación, en ese orden, y devuelve sus rutas."""
+    stm_<región>_<nn>_<combinación>.svg por combinación, en ese orden, y devuelve sus rutas. Con escenarios (D-202), lo
+    mismo por escenario (su id, «VGA1 E1»), cada uno con su modelo."""
     figures: dict[str, list[Path]] = {}
-    for region in results.get("stm_regions", []):
+    models = [model for region in results.get("stm_regions", []) for model in (region.get("scenarios") or [region])]
+    for region in models:
         if not region["members"]:
             continue
         folder.mkdir(parents=True, exist_ok=True)
@@ -685,20 +687,21 @@ def stm_figures(results: dict[str, Any], folder: Path) -> dict[str, list[Path]]:
     return figures
 
 
-def _cap_projection(cap: dict[str, Any], view: str) -> dict[str, Any]:
+def _cap_projection(cap: dict[str, Any], view: str, model: dict[str, Any] | None = None) -> dict[str, Any]:
     """El modelo 3D del STM de un cabezal (D-200) proyectado como una región de F6b: en planta (x, y) o en alzado (x, z),
     sin placas, sin marcas de FAIL (las verificaciones del cabezal no se ubican por barra en el plano) y sin rótulos de las
     barras (en la proyección se tapan; las fuerzas van en la tabla de la memoria)."""
-    stm = cap["stm"]
+    stm = model or cap["stm"]
     geometry = cap["geometry [mm]"]
+    suffix = f" {model['scenario']}" if model is not None else ""
     if view == "planta":
-        outline = stm["outline [mm]"]
+        outline = cap["stm"]["outline [mm]"]
         nodes = [{"node": n["node"], "x [mm]": n["xyz [mm]"][0], "y [mm]": n["xyz [mm]"][1]} for n in stm["nodes"]]
     else:
         hx, h = geometry["lx"] / 2, geometry["h"]
         outline = [[-hx, 0.0], [hx, 0.0], [hx, h], [-hx, h]]
         nodes = [{"node": n["node"], "x [mm]": n["xyz [mm]"][0], "y [mm]": n["xyz [mm]"][2]} for n in stm["nodes"]]
-    return {"id": f"{cap['id']} ({view})", "title": "Cabezal", "labels": False,
+    return {"id": f"{cap['id']}{suffix} ({view})", "title": "Cabezal", "labels": False,
             "geometry": {"outline [mm]": outline, "openings [mm]": [], "cover [mm]": 0.0}, "nodes": nodes,
             "members": stm["members"], "plates": [], "checks": [],
             "combinations": [{"id": case} for case in stm["cases"]]}
@@ -709,15 +712,19 @@ def cap_stm_figures(results: dict[str, Any], folder: Path) -> dict[str, list[tup
     planta (x, y) y en alzado (x, z), con su proporción alto/ancho."""
     figures: dict[str, list[tuple[Path, float]]] = {}
     for cap in results.get("pile_caps", []):
-        if not cap.get("stm", {}).get("members"):
+        stm = cap.get("stm", {})
+        models: list[dict[str, Any] | None] = list(stm.get("scenarios", [])) or ([None] if stm.get("members") else [])
+        if not models:
             continue
         folder.mkdir(parents=True, exist_ok=True)
         figures[cap["id"]] = []
-        for view in ("planta", "alzado"):
-            region = _cap_projection(cap, view)
-            path = folder / f"stm_{_file_slug(cap['id'])}_{view}.svg"
-            path.write_text(stm_svg(region, None), encoding="utf-8", newline="\n")
-            figures[cap["id"]].append((path, stm_aspect(region)))
+        for model in models:  # D-202: con escenarios, planta y alzado de cada uno
+            for view in ("planta", "alzado"):
+                region = _cap_projection(cap, view, model)
+                name = f"{_file_slug(cap['id'])}_{_file_slug(model['scenario'])}" if model is not None else _file_slug(cap["id"])
+                path = folder / f"stm_{name}_{view}.svg"
+                path.write_text(stm_svg(region, None), encoding="utf-8", newline="\n")
+                figures[cap["id"]].append((path, stm_aspect(region)))
     return figures
 
 

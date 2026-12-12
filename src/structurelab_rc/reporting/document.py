@@ -1471,7 +1471,9 @@ def _cap_stm_chapters(cap: dict[str, Any], items: list[Located], full: bool,
     stm = cap.get("stm")
     if stm is None:
         return []
-    captions = ("Modelo de bielas y tirantes en planta, envolvente", "Modelo de bielas y tirantes en alzado (x–z), envolvente")
+    labels = [item["scenario"] for item in stm.get("scenarios", [])] or [""]
+    captions = [f"Modelo de bielas y tirantes{f' del escenario {label}' if label else ''} en {view}, envolvente"
+                for label in labels for view in ("planta", "alzado (x–z)")]
     images: list[Block] = [{"kind": "image", "path": str(path), "aspect": aspect, "caption": caption}
                            for (path, aspect), caption in zip(figures or [], captions, strict=False)]
     return [("Modelo de bielas y tirantes", lambda _: [*_cap_stm_model(stm), *images]),
@@ -1488,7 +1490,8 @@ def _cap_stm_model(stm: dict[str, Any]) -> list[Block]:
             f"{number(bottom, 'mm')} mm de la cara inferior (centroide de la malla inferior) y los superiores a la misma "
             "distancia de la cara superior; es conservador frente a MNL-17 E5 (29 in con este criterio, 29.5 in en el libro). "
             f"Bielas interiores: {_ROWS.get(stm['row'], stm['row'] or '–')}.")
-    blocks: list[Block] = [{"kind": "p", "text": text}]
+    blocks: list[Block] = [{"kind": "p", "text": text},
+                           {"kind": "p", "text": _STM_SCENARIOS if stm.get("scenarios") else _STM_JOINT}]
     blocks += [{"kind": "alert", "text": warning} for warning in stm["warnings"]]
     if stm["diagonal_tension"]:
         rows = [[item["case"], item["direction"], item["face"], number(item["Vu [kN]"], "kN"), number(item["phi Vlim [kN]"], "kN"),
@@ -1496,12 +1499,22 @@ def _cap_stm_model(stm: dict[str, Any]) -> list[Block]:
         blocks += [{"kind": "p", "text": "ACI 23.4.4 por dirección (R13.2.6.5): Vu del cuerpo libre en la cara de la columna con "
                                          "la reacción interpolada de 13.4.6.7; θ de la diagonal proyectada en el plano."},
                    {"kind": "table", "headers": ["Caso", "Dirección", "Cara", "Vu (kN)", "φVlím (kN)", "tanθ", "λs"], "rows": rows}]
-    cases = stm["cases"]
-    members = [[str(m["bar"]), f"{m['nodes'][0]}–{m['nodes'][1]}", {"strut": "biela", "tie": "tirante"}.get(m["kind"], "mixta"),
-                *(number(force, "kN") for force in m["forces [kN]"])] for m in stm["members"]]
-    if members:
-        blocks.append({"kind": "table", "headers": ["Barra", "Nudos", "Tipo", *(f"{case} (kN)" for case in cases)], "rows": members})
+    for model in stm.get("scenarios") or [stm]:
+        if "scenario" in model:
+            blocks.append({"kind": "p", "text": f"Escenario {model['scenario']} (casos {', '.join(model['cases'])}):"})
+        members = [[str(m["bar"]), f"{m['nodes'][0]}–{m['nodes'][1]}", {"strut": "biela", "tie": "tirante"}.get(m["kind"], "mixta"),
+                    *(number(force, "kN") for force in m["forces [kN]"])] for m in model["members"]]
+        if members:
+            blocks.append({"kind": "table", "headers": ["Barra", "Nudos", "Tipo", *(f"{case} (kN)" for case in model["cases"])],
+                           "rows": members})
     return [*blocks, *_cap_stm_reinforcement(stm["reinforcement"])]
+
+
+def _band_bars(band: dict[str, Any]) -> str:
+    """Los tirantes que arma una franja: sus barras o, con escenarios (D-202), las de cada escenario que cubre."""
+    if "scenarios" not in band:
+        return ", ".join(map(str, band["bars"]))
+    return "; ".join(f"{item['scenario']}: {', '.join(map(str, item['bars']))}" for item in band["scenarios"])
 
 
 def _cap_stm_reinforcement(proposal: dict[str, Any]) -> list[Block]:
@@ -1513,14 +1526,15 @@ def _cap_stm_reinforcement(proposal: dict[str, Any]) -> list[Block]:
                                                  "Las franjas que se cruzan van en niveles distintos, apilados desde el "
                                                  "recubrimiento; los nudos inferiores del modelo, en el centroide ponderado de las "
                                                  "franjas inferiores (hipótesis del módulo)."}]
-    bands = [[", ".join(map(str, b["bars"])), f"{b['angle [deg]']:.0f}", b["face"], str(b["level"]), number(b["width [mm]"], "mm"),
+    bands = [[_band_bars(b), f"{b['angle [deg]']:.0f}", b["face"], str(b["level"]), number(b["width [mm]"], "mm"),
               f"{b['count']} {b['designation']}" + (f" en {b['layers']} capas" if b["layers"] > 1 else ""),
               number(b["centroid [mm]"], "mm"), number(b["Ats,req [mm2]"], "mm2"), number(b["As [mm2]"], "mm2"),
               "sí" if b["fits"] else "no"] for b in proposal["bands"]]
     if bands:
         blocks.append({"kind": "table", "headers": ["Tirantes", "Ángulo (°)", "Cara", "Nivel", "Ancho (mm)", "Barras", "Centroide (mm)",
                                                     "Ats,req (mm²)", "As (mm²)", "Cabe"], "rows": bands})
-    verticals = [[str(v["bar"]), "columna" if v["source"] == "column" else "pilote", v["owner"],
+    verticals = [[f"{v['scenario']}: {v['bar']}" if "scenario" in v else str(v["bar"]), "columna" if v["source"] == "column" else "pilote",
+                  v["owner"],
                   f"{v['count']} {v['designation']}" if v["count"] else "faltan"] for v in proposal["verticals"]]
     if verticals:
         blocks.append({"kind": "table", "headers": ["Tirante vertical", "Sobre", "Elemento", "Barras"], "rows": verticals})
@@ -1893,8 +1907,47 @@ def _stm_ties(region: dict[str, Any]) -> list[Block]:
             {"kind": "table", "headers": ["Cadena", "Barras", "Nudos", "Desvío máx. (°)"], "rows": chains}]
 
 
-def stm_document(results: dict[str, Any], region: dict[str, Any], full: bool, figures: list[Path] | None = None,
-                 drawings: list[DrawingFigure] | None = None) -> list[Block]:
+_STM_JOINT = ("Método de las combinaciones: un solo modelo que resiste todas las combinaciones, con las fuerzas de cada una "
+              "en las mismas barras (joint, D-187).")
+_STM_SCENARIOS = ("Método de las combinaciones: diseño por límite inferior por escenario (scenarios, D-202). Cada combinación "
+                  "(o grupo de combinaciones proporcionales) es un escenario con su propio modelo en equilibrio con sus cargas; "
+                  "como no ocurren dos escenarios a la vez, el refuerzo es la envolvente: un tirante en la misma posición en "
+                  "varios escenarios se coloca una sola vez, con el mayor Ats,req, y cada escenario se verifica con su modelo "
+                  "contra ese refuerzo. Es el enfoque 2 de Xia, Langelaar y Hendriks (2022, Engineering Structures 266): un "
+                  "modelo por combinación con los aceros superpuestos. Riesgo: en sus ejemplos dio de 39 % a 70 % más acero que "
+                  "el modelo compuesto (MOST) y una combinación con capacidad de 0.93 en el análisis no lineal, por la "
+                  "ductilidad limitada del concreto.")
+
+
+def _stm_scenarios(region: dict[str, Any], figures: dict[str, list[Path]] | None) -> list[Block]:
+    """El modelo de cada escenario (D-202), con sus figuras y las barras de sus tirantes."""
+    blocks: list[Block] = []
+    for scenario in region["scenarios"]:
+        names = ", ".join(item["id"] for item in scenario["combinations"])
+        blocks.append({"kind": "p", "text": f"Escenario {scenario['scenario']} (combinaciones {names}):"})
+        blocks += _stm_model(scenario, (figures or {}).get(scenario["id"]))
+        blocks += _stm_ties(scenario)
+    return blocks
+
+
+def _stm_envelope(region: dict[str, Any]) -> list[Block]:
+    """Los tirantes envolventes (D-202): el refuerzo que se construye."""
+    if not region["envelope"]:
+        return [{"kind": "p", "text": "Ningún escenario tiene tirantes."}]
+    text = ("Tirantes envolventes (D-202): los tirantes de los escenarios en la misma posición (paralelos dentro de "
+            "chain_angle, ejes a no más de wt/2 y tramos que se solapan o se tocan) son una sola barra, de la unión de sus "
+            "tramos, elegida con el mayor Ats,req (D-194, D-197).")
+    rows = [[f"T{tie['tie']}", _pair(tie["start [mm]"]), _pair(tie["end [mm]"]), ", ".join(tie["scenarios"]), tie["governing"],
+             number(tie["Ats,req [mm2]"], "mm2"), f"{tie['count']} {tie['designation']}", str(tie["layers"]),
+             number(tie["As [mm2]"], "mm2"), number(tie["length [mm]"], "mm"), "sí" if tie["fits"] else "no",
+             "sí" if tie["override"] else "no"] for tie in region["envelope"]]
+    return [{"kind": "p", "text": text},
+            {"kind": "table", "headers": ["Tirante", "Inicio (mm)", "Fin (mm)", "Escenarios", "Manda", "Ats,req (mm²)", "Barras",
+                                          "Capas", "As (mm²)", "Largo (mm)", "Cabe", "Anulación"], "rows": rows}]
+
+
+def stm_document(results: dict[str, Any], region: dict[str, Any], full: bool, figures: list[Path] | None = None,  # noqa: PLR0913
+                 drawings: list[DrawingFigure] | None = None, *, scenario_figures: dict[str, list[Path]] | None = None) -> list[Block]:
     """Memoria de una región de bielas y tirantes (D-194): geometría y puntos proyectados, el modelo (nudos, barras con sus
     fuerzas, placas y reacciones; figuras, D-195), las barras de los tirantes con su selección y sus cadenas, las
     verificaciones de F5b y, si el proyecto pidió despiece, la cartilla y las vistas del refuerzo (D-196)."""
@@ -1906,8 +1959,10 @@ def stm_document(results: dict[str, Any], region: dict[str, Any], full: bool, fi
     chapters: list[tuple[str, Callable[[str], list[Block]]]] = [
         ("Propiedades mecánicas de los materiales", lambda _: _materials(results)),
         ("Geometría, apoyos y cargas", lambda _: _stm_geometry(region)),
-        ("Modelo de bielas y tirantes", lambda _: _stm_model(region, figures)),
-        ("Barras de los tirantes", lambda _: _stm_ties(region)),
+        ("Modelo de bielas y tirantes", lambda _: [{"kind": "p", "text": _STM_SCENARIOS if region.get("scenarios") else _STM_JOINT},
+                                                   *(_stm_scenarios(region, scenario_figures) if region.get("scenarios")
+                                                     else _stm_model(region, figures))]),
+        ("Barras de los tirantes", lambda _: _stm_envelope(region) if region.get("scenarios") else _stm_ties(region)),
         (_CHAPTER_TITLES["strut_and_tie"], lambda n: _chapter("strut_and_tie", n, items, full)),
         (_CHAPTER_TITLES["requirements"], lambda n: _requirements(items, n)),
         (_CHAPTER_TITLES["development"], lambda n: _chapter("development", n, items, full)),
@@ -1952,7 +2007,8 @@ def report_documents(results: dict[str, Any], *, full: bool = False, figures: Fi
     documents += [retaining_wall_document(results, wall, full, (own.loads.get(wall["id"]), own.diagrams.get(wall["id"])),
                                           _drawn(drawings, wall))
                   for wall in results.get("retaining_walls", [])]
-    documents += [stm_document(results, region, full, own.stm.get(region["id"]), _drawn(drawings, region))  # D-194 a D-196
+    documents += [stm_document(results, region, full, own.stm.get(region["id"]), _drawn(drawings, region),  # D-194 a D-196
+                               scenario_figures={item["id"]: own.stm.get(item["id"], []) for item in region.get("scenarios", [])})
                   for region in results.get("stm_regions", [])]
     return documents
 

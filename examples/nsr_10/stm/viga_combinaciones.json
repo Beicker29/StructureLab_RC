@@ -169,6 +169,7 @@
         "plane_spacing": 150.0
       },
       "options": {
+        "combinations": "joint",
         "joint_fraction": 0.06
       }
     }

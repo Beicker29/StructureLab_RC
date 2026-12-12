@@ -25,6 +25,7 @@ from structurelab_rc.design.strut_and_tie.ties import choose_bars
 from structurelab_rc.domain.basis import Basis
 from structurelab_rc.domain.strut_and_tie.chains import tie_chains
 from structurelab_rc.domain.strut_and_tie.details import TieBars, TieChain
+from structurelab_rc.domain.strut_and_tie.scenarios import EnvelopeTie, Run, envelope
 from structurelab_rc.domain.strut_and_tie.strengths import LpStresses, tie_requirements
 from structurelab_rc.mechanics.polygon import ray_exit
 from structurelab_rc.mechanics.stm.layout import LayoutResult
@@ -62,6 +63,7 @@ class ProposedBand:
     fits: bool
     override: bool = False
     depth: float = 0.0
+    covers: tuple[tuple[int, tuple[int, ...], float], ...] = ()  # D-202: (escenario, barras de su cadena, su Ats,req)
 
     @property
     def angle(self) -> float:
@@ -78,6 +80,7 @@ class Vertical:
     owner: str
     designation: str
     count: int
+    scenario: int = 0  # D-202: el escenario del layout de la barra
 
 
 @dataclass(frozen=True)
@@ -92,6 +95,8 @@ class CapReinforcement:
     tie_bars: dict[int, TieBars] = field(default_factory=dict)
     chains: tuple[TieChain, ...] = ()
     warnings: tuple[str, ...] = ()
+    scenario_ties: tuple[dict[int, TieBars], ...] = ()  # D-202: el refuerzo de cada escenario (barra de su layout → TieBars)
+    scenario_chains: tuple[tuple[TieChain, ...], ...] = ()  # D-202: las cadenas de cada escenario
 
     @property
     def depth(self) -> float:
@@ -278,13 +283,34 @@ def _verticals(cap: PileCap, layout: LayoutResult, bars: Sequence[int], bottom: 
     return out, ties
 
 
-def propose(basis: Basis, cap: PileCap, layout: LayoutResult, stresses: LpStresses, levels: tuple[float, float]) -> CapReinforcement:
-    """El armado que propone el STM para el layout del cabezal (D-201)."""
+def _envelope_chains(cap: PileCap, layouts: Sequence[LayoutResult], stresses: LpStresses,
+                     levels: tuple[float, float]) -> tuple[list[_Chain], list[EnvelopeTie], list[list[_Chain]]]:
+    """Las cadenas de cada escenario y su envolvente (D-202, domain/strut_and_tie/scenarios.py): el mismo tirante en la misma
+    posición (en la misma cara) es una sola franja, con el mayor Ats,req y la unión de los tramos; con un solo layout, las
+    cadenas de siempre (D-201)."""
+    per: list[list[_Chain]] = []
+    runs: list[Run] = []
+    for index, layout in enumerate(layouts):
+        demands = {demand.bar: demand.area for demand in tie_requirements(layout, stresses).ties}
+        chains = _chains(cap, layout, demands, levels)
+        per.append(chains)
+        runs += [Run(index, c, item.start, item.end, item.required, item.width, item.face) for c, item in enumerate(chains)]
+    ties = list(envelope(runs, cap.stm.chain_angle))
+    merged = []
+    for tie in ties:
+        lead = per[tie.runs_data[tie.runs.index(tie.governing)].scenario][tie.runs_data[tie.runs.index(tie.governing)].index]
+        start, end = (tie.start[0], tie.start[1]), (tie.end[0], tie.end[1])
+        merged.append(replace(lead, start=start, end=end, required=tie.required, length=math.dist(start, end)))
+    return merged, ties, per
+
+
+def propose(basis: Basis, cap: PileCap, layouts: Sequence[LayoutResult], stresses: LpStresses,
+            levels: tuple[float, float]) -> CapReinforcement:
+    """El armado que propone el STM para los layouts del cabezal (D-201): uno con un solo modelo o uno por escenario, con
+    las franjas de su envolvente (D-202)."""
     bottom, _ = levels
-    demands = {demand.bar: demand.area for demand in tie_requirements(layout, stresses).ties}
-    members = {member.bar: member for member in layout.members}
     tolerance = math.tan(math.radians(cap.stm.chain_angle))
-    chains = _chains(cap, layout, demands, levels)
+    chains, ties, per = _envelope_chains(cap, layouts, stresses, levels)
     picks = _choose(basis, cap, chains) if chains else []
     plan_levels = _levels(chains)
     specs = {spec.designation: spec for spec in basis.bars}
@@ -306,21 +332,30 @@ def propose(basis: Basis, cap: PileCap, layout: LayoutResult, stresses: LpStress
             layers = override_layers or layers
         spec = specs.get(name)
         area = count * spec.area_mm2 if spec is not None else 0.0
+        covers = tuple((run.scenario, per[run.scenario][run.index].chain.bars, run.required) for run in ties[index].runs_data)
         proposed.append(ProposedBand(item.chain.bars, item.chain.nodes, item.start, item.end, item.width, item.face, plan_levels[index],
-                                     name, count, layers, item.required, area, fits, declared))
+                                     name, count, layers, item.required, area, fits, declared, covers=covers))
     proposed = _depths(cap, proposed, specs, layer_spacing)
-    ties = {}
+    scenario_ties: list[dict[int, TieBars]] = [{} for _ in layouts]
     for band in proposed:
-        for bar in band.bars:
-            ties[bar] = TieBars(band.designation, band.count, band.depth, end=cap.stm.reinforcement.end, cover=cap.cover,
-                                clear_spacing=cap.stm.reinforcement.clear_spacing, layers=band.layers, layer_spacing=layer_spacing)
-    vertical_bars = [bar for bar in demands if _kind(layout, members[bar].nodes, tolerance) == "v"]
-    verticals, vertical_ties = _verticals(cap, layout, vertical_bars, bottom)
-    ties.update(vertical_ties)
+        for scenario, bars, _ in band.covers:
+            for bar in bars:
+                scenario_ties[scenario][bar] = TieBars(band.designation, band.count, band.depth, end=cap.stm.reinforcement.end,
+                                                       cover=cap.cover, clear_spacing=cap.stm.reinforcement.clear_spacing,
+                                                       layers=band.layers, layer_spacing=layer_spacing)
+    verticals: list[Vertical] = []
+    for scenario, layout in enumerate(layouts):
+        members = {member.bar: member for member in layout.members}
+        demands = [demand.bar for demand in tie_requirements(layout, stresses).ties]
+        found, vertical_ties = _verticals(cap, layout, [bar for bar in demands if _kind(layout, members[bar].nodes, tolerance) == "v"],
+                                          bottom)
+        verticals += [replace(item, scenario=scenario) for item in found]
+        scenario_ties[scenario].update(vertical_ties)
     bands = {face: tuple(Band(start=b.start, end=b.end, width=b.width, designation=b.designation, count=b.count, layers=b.layers,
                               level=b.level, bar_end=cap.stm.reinforcement.end, required=b.required)
                          for b in proposed if b.face == face) for face in ("inferior", "superior")}
     bottom_mesh = _mesh(basis, cap, bands["inferior"])
     top_mesh = _mesh(basis, cap, bands["superior"]) if bands["superior"] else None
-    return CapReinforcement(tuple(proposed), tuple(verticals), bottom_mesh, top_mesh, ties, tuple(item.chain for item in chains),
-                            tuple(warnings))
+    scenario_chains = tuple(tuple(item.chain for item in chains_of) for chains_of in per)
+    return CapReinforcement(tuple(proposed), tuple(verticals), bottom_mesh, top_mesh, scenario_ties[0] if scenario_ties else {},
+                            scenario_chains[0] if scenario_chains else (), tuple(warnings), tuple(scenario_ties), scenario_chains)

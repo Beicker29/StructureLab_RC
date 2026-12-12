@@ -254,7 +254,8 @@ def _run(path: Path) -> tuple[Project | None, tuple[Check, ...], Analyses, StmAn
         analysis = region_analysis(basis, region)
         selection = select_ties(analysis, basis)
         regions[region.id] = (analysis, selection)
-        checks.extend(region_checks(basis, analysis, selection.tie_bars, selection.unfit, selection.warnings, selection.chains))
+        checks.extend(region_checks(basis, analysis, selection.tie_bars, selection.unfit, selection.warnings, selection.chains,
+                                    scenarios=[(own.tie_bars, own.unfit, own.chains) for own in selection.scenarios]))
     return project, tuple(checks), analyses, regions
 
 
@@ -313,7 +314,7 @@ def _region_details(project: Project, entries: dict[str, dict[str, Any]], region
     out: list[tuple[StmRegion, list[BarRun], float, Callable[..., list[View]]]] = []
     for region in project.stm_regions:
         analysis, selection = regions[region.id]
-        if region.id not in entries or analysis.layout is None:
+        if region.id not in entries or (analysis.layout is None and not selection.envelope):
             continue
         detail = region_bars(basis, analysis, selection)
         entries[region.id]["warnings"] = [*entries[region.id]["warnings"], *detail.warnings]

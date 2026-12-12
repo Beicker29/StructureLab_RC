@@ -94,6 +94,19 @@ class DiagonalShear:
 
 
 @dataclass(frozen=True)
+class CapScenario:
+    """El modelo de un escenario (D-202): su rótulo (E1, E2…), sus casos mayorados, su layout, sus cargas por caso, sus
+    placas y sus avisos."""
+
+    label: str
+    cases: tuple[str, ...]
+    layout: LayoutResult
+    loads: tuple[tuple[float, ...], ...]
+    plates: tuple[tuple[str, AreaPlate], ...]
+    warnings: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class CapStm:
     """El STM de un cabezal: estado, verificaciones (con el miembro del cabezal), niveles de los nudos (mm), la fila de la
     Tabla 23.4.3(a) o la categoría de C-A.3.2 de las bielas interiores, layout, cargas por caso mayorado, rótulos de los
@@ -113,6 +126,11 @@ class CapStm:
     permitted: bool = True
     reinforcement: CapReinforcement = CapReinforcement()
     cap: PileCap | None = None
+    scenarios: tuple[CapScenario, ...] = ()  # D-202: un modelo por escenario (vacío con un solo modelo)
+
+    @property
+    def has_model(self) -> bool:
+        return self.layout is not None or bool(self.scenarios)
 
 
 def _stop(cap: PileCap, status: Status, error: StructuredError, clause: str = "") -> CapStm:
@@ -143,7 +161,7 @@ def cap_stm(basis: Basis, cap: PileCap, analysis: CapAnalysis) -> CapStm:
         distance = needed
         built = _cap_model(basis, cap, analysis, replace(strength, depth=cap.h - distance))
         needed = built.reinforcement.depth
-        if built.layout is None or not needed or abs(needed - distance) <= _LEVEL_TOLERANCE:
+        if not built.has_model or not needed or abs(needed - distance) <= _LEVEL_TOLERANCE:
             return built
         if cap.h - 2 * needed <= 0:
             return _unconverged(cap, built, f"con los nudos en el centroide de las franjas ({needed:.0f} mm de la cara inferior) el "
@@ -172,31 +190,70 @@ def _cap_model(basis: Basis, cap: PileCap, analysis: CapAnalysis, strength: CapS
     row = DIAGONAL_TENSION_CATEGORY if passes else (code.strut_category(INTERIOR, False) or "")
     head = Check(CAP_STM, Status.PASS, clause=clauses["strut_and_tie"], member=cap.id,
                  note=_HYPOTHESIS.format(lever=top - bottom, bottom=bottom))
-    built = _layout(basis, cap, analysis.factored, (bottom, top), row)
-    if isinstance(built, CapStm):
-        return replace(built, checks=(head, *_diagonal_checks(cap, diagonal, clauses), *built.checks), levels=(bottom, top), row=row,
-                       diagonal=tuple(diagonal))
-    layout, loads, plates, warnings = built
+    parts = _scenario_parts(cap, analysis.factored)
+    share = cap.stm.model_copy(update={"time_limit": cap.stm.time_limit / len(parts)})  # D-202: el tope de la GO, repartido
+    own = cap if len(parts) == 1 else cap.model_copy(update={"stm": share})
+    models: list[tuple[str, tuple[FactoredCap, ...], Built]] = []
+    for label, items in parts:
+        built = _layout(basis, own, items, (bottom, top), row)
+        if isinstance(built, CapStm):
+            stopped = tuple(replace(check, note=f"{label}: {check.note}" if label else check.note) for check in built.checks)
+            return replace(built, checks=(head, *_diagonal_checks(cap, diagonal, clauses), *stopped), levels=(bottom, top), row=row,
+                           diagonal=tuple(diagonal))
+        models.append((label, items, built))
     stresses = lp_stresses(basis.profile, basis.materials.fc, basis.materials.fy, category=row or None,
                            concrete=basis.materials.concrete)
-    proposal = propose(basis, cap, layout, stresses, (bottom, top))  # el armado que propone el STM (D-201)
+    proposal = propose(basis, cap, [built[0] for _, _, built in models], stresses, (bottom, top))  # D-201, D-202
     designed = cap.model_copy(update={"bottom": proposal.bottom or cap.bottom, "top": proposal.top})
-    details = SolidDetails(cover=cap.cover, plates=tuple(plate for _, plate in plates), ties=proposal.tie_bars,
-                           chains=proposal.chains, diagonal_tension=row == DIAGONAL_TENSION_CATEGORY)
     real = prism(cap.outline, (), cap.pile.embedment, cap.h)
-    found = [_relabel(cap, check) for check in solid_checks(basis, layout, real, loads, details)]
+    found: list[Check] = []
+    warnings: list[str] = []
+    scenarios: list[CapScenario] = []
+    for index, (label, items, (layout, loads, plates, own_warnings)) in enumerate(models):
+        details = SolidDetails(cover=cap.cover, plates=tuple(plate for _, plate in plates), ties=proposal.scenario_ties[index],
+                               chains=proposal.scenario_chains[index], diagonal_tension=row == DIAGONAL_TENSION_CATEGORY)
+        names = tuple(item.case.case for item in items)
+        for check in solid_checks(basis, layout, real, loads, details):
+            found.append(_scenario_check(_relabel(cap, check), label, names))
+        warnings += [f"{label}: {warning}" if label else warning for warning in own_warnings]
+        if label:
+            scenarios.append(CapScenario(label, names, layout, loads, plates, tuple(own_warnings)))
     warnings += list(proposal.warnings)
     if warnings:
         head = replace(head, note=head.note + ". Avisos: " + "; ".join(warnings))
-    checks = (head, *_diagonal_checks(cap, diagonal, clauses), *found, *_proposal_checks(cap, proposal))
+    checks = (head, *_diagonal_checks(cap, diagonal, clauses), *found, *_proposal_checks(cap, proposal, [label for label, _, _ in models]))
     status = Status.FAIL if any(c.status is Status.FAIL for c in checks) else Status.PASS
+    if scenarios:
+        return CapStm(status, checks, (bottom, top), row, None, (), tuple(item.case.case for item in analysis.factored), (),
+                      tuple(diagonal), tuple(warnings), reinforcement=proposal, cap=designed, scenarios=tuple(scenarios))
+    layout, loads, plates, _ = models[0][2]
     return CapStm(status, checks, (bottom, top), row, layout, loads, tuple(item.case.case for item in analysis.factored), plates,
                   tuple(diagonal), tuple(warnings), reinforcement=proposal, cap=designed)
 
 
-def _proposal_checks(cap: PileCap, proposal: CapReinforcement) -> list[Check]:
+def _scenario_parts(cap: PileCap, factored: Sequence[FactoredCap]) -> list[tuple[str, tuple[FactoredCap, ...]]]:
+    """Los escenarios del cabezal (D-202): con stm.combinations = "scenarios" y más de uno, sus casos mayorados (por
+    nombre); si no, todos los casos en un solo modelo, sin rótulo."""
+    groups = cap.scenario_cases()
+    if cap.stm.combinations != "scenarios" or len(groups) <= 1:
+        return [("", tuple(factored))]
+    by_name = {item.case.case: item for item in factored}
+    return [(f"E{index + 1}", tuple(by_name[name] for name in group if name in by_name)) for index, group in enumerate(groups)]
+
+
+def _scenario_check(check: Check, label: str, names: Sequence[str]) -> Check:
+    """Con escenarios (D-202), la verificación lleva el escenario al principio de la nota y su caso por nombre."""
+    if not label:
+        return check
+    case = check.case
+    if case is not None and case.isdigit() and int(case) < len(names):
+        case = names[int(case)]
+    return replace(check, note=f"{label}: {check.note}" if check.note else label, case=case)
+
+
+def _proposal_checks(cap: PileCap, proposal: CapReinforcement, labels: Sequence[str] = ("",)) -> list[Check]:
     """Lo que el armado propuesto no resuelve: una franja que no cabe ni con max_layers (FAIL, con la salida) y un tirante
-    vertical sin pasadores o sin el anclaje del pilote (INCOMPLETE, D-201)."""
+    vertical sin pasadores o sin el anclaje del pilote (INCOMPLETE, D-201); con escenarios, el del vertical en su rótulo."""
     out = []
     for band in proposal.bands:
         if not band.fits:
@@ -208,8 +265,9 @@ def _proposal_checks(cap: PileCap, proposal: CapReinforcement) -> list[Check]:
         if vertical.count:
             continue
         missing = "los pasadores de la columna" if vertical.source == "column" else "pile.anchorage (las barras del pilote ancladas)"
-        error = incomplete(f"El tirante vertical (barra {vertical.bar}) sobre {vertical.source} {vertical.owner} necesita {missing}",
-                           member=cap.id)
+        label = labels[vertical.scenario] if vertical.scenario < len(labels) else ""
+        where = f"{label}, barra {vertical.bar}" if label else f"barra {vertical.bar}"
+        error = incomplete(f"El tirante vertical ({where}) sobre {vertical.source} {vertical.owner} necesita {missing}", member=cap.id)
         out.append(Check(TIE_BAND, Status.INCOMPLETE, (error,), clause="23.8.1 / C-A.4.2", member=cap.id))
     return out
 

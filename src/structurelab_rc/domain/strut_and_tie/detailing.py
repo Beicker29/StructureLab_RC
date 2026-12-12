@@ -168,20 +168,37 @@ def _layer_counts(count: int, layers: int) -> list[int]:
     return [base + (1 if i < extra else 0) for i in range(layers)]
 
 
-def _tie_lines(region: StmRegion, nodes: tuple[tuple[float, ...], ...], chains: tuple[TieChain, ...],
-               picks: dict[int, _Pick]) -> list[_Line]:
-    """Una línea por cadena y por capa (D-196, D-197): las capas son paralelas al eje del tirante, simétricas alrededor de
-    él (el centroide en `cover`, D-185), a un paso db + s_v."""
+@dataclass(frozen=True)
+class _Axis:
+    """El eje de una barra de tirante: su nombre, sus puntos, las barras del modelo que arma y la nota."""
+
+    name: str
+    points: tuple[Point, ...]
+    bars: str
+    note: str = ""
+
+
+def _chain_axes(nodes: tuple[tuple[float, ...], ...], chains: tuple[TieChain, ...], picks: dict[int, _Pick]) -> list[tuple[_Axis, _Pick]]:
+    """Los ejes de las cadenas de un solo modelo (D-196)."""
     out = []
     for index, chain in enumerate(chains):
         if index not in picks:
             continue
-        pick = picks[index]
-        axis: list[Point] = [(nodes[node][0], nodes[node][1]) for node in chain.nodes]
+        note = f"cadena con desvío de {chain.deviation:.1f}°: se corta recta" if chain.deviation >= _SHOWN_DEVIATION else ""
+        points = tuple((nodes[node][0], nodes[node][1]) for node in chain.nodes)
+        out.append((_Axis(f"{TIE_GROUP} C{index + 1}", points, "barras " + ", ".join(str(bar) for bar in chain.bars), note), picks[index]))
+    return out
+
+
+def _tie_lines(region: StmRegion, axes: list[tuple[_Axis, _Pick]]) -> list[_Line]:
+    """Una línea por eje y por capa (D-196, D-197): las capas son paralelas al eje del tirante, simétricas alrededor de él
+    (el centroide en `cover`, D-185), a un paso db + s_v."""
+    out = []
+    for item, pick in axes:
+        axis = list(item.points)
         along = _unit(axis[0], axis[-1])
         normal = (-along[1], along[0])
-        bars = ", ".join(str(bar) for bar in chain.bars)
-        note = f"cadena con desvío de {chain.deviation:.1f}°: se corta recta" if chain.deviation >= _SHOWN_DEVIATION else ""
+        bars, note = item.bars, item.note
         for layer, count in enumerate(_layer_counts(pick.count, pick.layers)):
             shift = (layer - (pick.layers - 1) / 2) * pick.pitch
             points = [(x + shift * normal[0], y + shift * normal[1]) for x, y in axis]
@@ -189,8 +206,8 @@ def _tie_lines(region: StmRegion, nodes: tuple[tuple[float, ...], ...], chains: 
             end = _extended(region, points[-1], _unit(points[-2], points[-1]))
             raw = (start, *points, end)
             path = tuple(point for i, point in enumerate(raw) if i == 0 or math.dist(point, raw[i - 1]) > _SAME_POINT)
-            name = f"{TIE_GROUP} C{index + 1}" + (f" capa {layer + 1}" if pick.layers > 1 else "")
-            out.append(_Line(f"{name} (barras {bars})", pick.designation, count, path, region.reinforcement.end,
+            name = item.name + (f" capa {layer + 1}" if pick.layers > 1 else "")
+            out.append(_Line(f"{name} ({bars})", pick.designation, count, path, region.reinforcement.end,
                              region.reinforcement.clear_spacing, pick.ratio, note))
     return out
 
@@ -233,7 +250,17 @@ def region_bars(basis: Basis, analysis: RegionAnalysis, selection: TieSelection)
         required = max(other.required for other in selection.choices if other.chain == choice.chain)
         picks[choice.chain] = _Pick(choice.designation, choice.count, choice.area / required if required > 0 else math.inf,
                                     choice.layers, diameters.get(choice.designation, 0.0) + spacing)
-    lines = [] if analysis.layout is None else _tie_lines(region, analysis.layout.nodes, selection.chains, picks)
+    if selection.envelope:  # D-202: una barra por tirante envolvente
+        axes = []
+        for index, item in enumerate(selection.envelope):
+            pick = _Pick(item.designation, item.count, item.area / item.tie.required if item.tie.required > 0 else math.inf,
+                         item.layers, diameters.get(item.designation, 0.0) + spacing)
+            scenarios = ", ".join(sorted({f"E{run.scenario + 1}" for run in item.tie.runs_data}))
+            points = ((item.tie.start[0], item.tie.start[1]), (item.tie.end[0], item.tie.end[1]))
+            axes.append((_Axis(f"{TIE_GROUP} T{index + 1}", points, f"escenarios {scenarios}"), pick))
+        lines = _tie_lines(region, axes)
+    else:
+        lines = [] if analysis.layout is None else _tie_lines(region, _chain_axes(analysis.layout.nodes, selection.chains, picks))
     mesh, warnings = _mesh_lines(region, basis)
     bars = [_bar(basis, region, line) for line in [*lines, *mesh]]
     return StmDetailing(tuple(bar for bar in bars if bar.run.count > 0 and bar.run.length > 0), tuple(warnings))

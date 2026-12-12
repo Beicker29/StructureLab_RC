@@ -67,7 +67,17 @@ NSR-10, Apéndice C-A, leídas de los PDF de `references/` en la fase F5.
     si la cumple, aplica la fila (e) con 0.75 (decisión del usuario, D-199).
   - Hecho en F7b (D-199): la verificación automática de ACI 23.5.3(b) en 3D (el concreto a cada lado de la biela ≥ la
     mitad de su ancho, perpendicular al eje en su tramo libre). En 2D la restricción se sigue declarando.
-- [ ] F8: optimización de costo (dimensiones), con prioridad en cabezales.
+- F8, partida (decisión del usuario, 2026-12-12):
+  - [x] F8a-1: combinaciones como escenarios (D-202): con más de un escenario el analista declara `joint` (un solo modelo,
+    D-187) o `scenarios` (un modelo por escenario, enfoque ② de Xia 2022); con `scenarios`, el refuerzo es la envolvente
+    (el mismo tirante en la misma posición se pone una vez, con el mayor Ats,req) y cada escenario se verifica con su
+    modelo contra ese refuerzo; en las regiones 2D y en los cabezales (2026-12-12).
+  - [ ] F8a-2: lo que la envolvente debe proponer: pasadores u horquillas de los tirantes verticales del cabezal y el
+    extremo de anclaje (recto, gancho o prolongación); después, medir los ángulos menores de 25° y consultar.
+  - [ ] F8b: búsqueda de costo sobre las dimensiones con el STM (arreglos, h y f′c del diseño de cabezales, D-141), con
+    tope de tiempo.
+  - [ ] F8c: franjas concentradas declarables, choque entre la malla y los tirantes, cabida de la pata del gancho y el
+    costo de las regiones 2D.
 
 Prioridad en el ROADMAP (decisión del usuario): F1–F3 (2D) ahora; F7 alineada con el módulo de cabezales.
 

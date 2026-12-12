@@ -17,6 +17,8 @@ la consulta y el plan de F6a).
   punto; si no hay ninguno, aviso. Las anuladas no entran en la designación común.
 - El centroide del refuerzo queda a `cover` de la cara (D-185), así que wt = 2·cover (R23.8.1 / C-RA.4.2).
 - Las barras mixed (tracción en alguna combinación) se tratan como tirantes con su mayor tracción.
+- Escenarios (D-202): con un modelo por escenario, las cadenas de todos se funden en los tirantes envolventes (el mismo
+  tirante en la misma posición se pone una vez, con el mayor Ats,req) y cada uno se elige como una cadena.
 - Por cadena (D-196, decisión del usuario): los tramos colineales (desvío ≤ reinforcement.chain_angle) son una barra
   continua y se eligen juntos, con el mayor Ats,req de sus tramos y el largo de la cadena; una anulación vale para toda
   la cadena de su tramo.
@@ -30,6 +32,9 @@ from structurelab_rc.domain.basis import Basis
 from structurelab_rc.domain.strut_and_tie.chains import tie_chains
 from structurelab_rc.domain.strut_and_tie.details import TieBars, TieChain
 from structurelab_rc.domain.strut_and_tie.region import RegionAnalysis
+from structurelab_rc.domain.strut_and_tie.scenarios import EnvelopeTie, Run, envelope, scenario_runs
+from structurelab_rc.domain.strut_and_tie.strengths import TieDemand
+from structurelab_rc.mechanics.stm.layout import LayoutResult
 from structurelab_rc.model.catalog import RebarSpec
 from structurelab_rc.model.strut_and_tie import StmRegion, StmReinforcement
 
@@ -69,6 +74,22 @@ class TieSelection:
     tie_bars: Mapping[int, TieBars] = field(default_factory=dict)
     unfit: Mapping[int, str] = field(default_factory=dict)
     chains: tuple[TieChain, ...] = ()
+    envelope: tuple["EnvelopeChoice", ...] = ()  # D-202: los tirantes envolventes de los escenarios
+    scenarios: tuple["TieSelection", ...] = ()  # D-202: el refuerzo de cada escenario (el de su tirante envolvente)
+
+
+@dataclass(frozen=True)
+class EnvelopeChoice:
+    """Un tirante envolvente (D-202) con sus barras: designación, número total, capas, área colocada (mm²), si caben y si
+    es una anulación del usuario."""
+
+    tie: EnvelopeTie
+    designation: str
+    count: int
+    layers: int
+    area: float
+    fits: bool
+    override: bool
 
 
 def _count(required: float, area: float, minimum: int) -> int:
@@ -206,44 +227,111 @@ def _overrides(region: StmRegion, geometry: Mapping[int, tuple[tuple[float, ...]
     return overridden, warnings
 
 
-def select_ties(analysis: RegionAnalysis, basis: Basis) -> TieSelection:
-    """Las barras de cada tirante de la región (D-194), por cadena (D-196): los tramos colineales de una cadena llevan las
-    mismas barras y las mismas capas (D-197), elegidas con el mayor Ats,req de sus tramos y el largo de la cadena;
-    anulaciones por posición y, para las demás cadenas, choose_bars con el catálogo y la separación entre capas del
-    perfil."""
-    layout, region = analysis.layout, analysis.region
-    catalog = basis.bars
+def _chosen(region: StmRegion, basis: Basis, required: Sequence[float], lengths: Sequence[float],
+            overridden: Mapping[int, tuple[str, int, int | None]]) -> tuple[str | None, dict[int, tuple[Choice, bool]]]:
+    """Las barras de cada grupo (cadena o tirante envolvente): las anuladas por el usuario y, para los demás, choose_bars
+    con el catálogo y la separación entre capas del perfil (D-194, D-197); la designación común."""
+    reinforcement, thickness, catalog = region.reinforcement, region.thickness, basis.bars
     layer_spacing = basis.profile.development.min_layer_spacing()
-    if layout is None or not analysis.ties:
-        return TieSelection()
-    reinforcement, thickness = region.reinforcement, region.thickness
     specs = {spec.designation: spec for spec in catalog}
-    members = {member.bar: member for member in layout.members}
-    geometry = {tie.bar: (layout.nodes[members[tie.bar].nodes[0]], layout.nodes[members[tie.bar].nodes[1]]) for tie in analysis.ties}
-    lengths = {bar: math.dist(a[:2], b[:2]) for bar, (a, b) in geometry.items()}
-    chains = tie_chains(layout, [tie.bar for tie in analysis.ties], reinforcement.chain_angle)
-    chain_of = {bar: index for index, chain in enumerate(chains) for bar in chain.bars}
-    demand = {tie.bar: tie.area for tie in analysis.ties}
-    overridden, warnings = _overrides(region, geometry, chain_of)
-    automatic = [index for index in range(len(chains)) if index not in overridden]
-    common, picked = choose_bars([max(demand[bar] for bar in chains[index].bars) for index in automatic],
-                                 [sum(lengths[bar] for bar in chains[index].bars) for index in automatic], thickness, reinforcement,
-                                 catalog, cover=region.cover, layer_spacing=layer_spacing)
+    automatic = [index for index in range(len(required)) if index not in overridden]
+    common, picked = choose_bars([required[index] for index in automatic], [lengths[index] for index in automatic], thickness,
+                                 reinforcement, catalog, cover=region.cover, layer_spacing=layer_spacing)
     chosen: dict[int, tuple[Choice, bool]] = {index: (choice, False) for index, choice in zip(automatic, picked, strict=True)}
     room = _Room(thickness, region.cover, layer_spacing)
     for index, (name, count, declared_layers) in overridden.items():
         layers, fits = _declared(specs.get(name), count, declared_layers, room, reinforcement)
         chosen[index] = ((name, count, layers, fits), True)
-    choices, tie_bars, unfit = [], {}, {}
-    for tie in analysis.ties:
-        index = chain_of[tie.bar]
+    return common, chosen
+
+
+@dataclass(frozen=True)
+class _Assigned:
+    choices: list[TieChoice]
+    tie_bars: dict[int, TieBars]
+    unfit: dict[int, str]
+
+
+def _assign(region: StmRegion, basis: Basis, layout: LayoutResult, ties: Sequence[TieDemand],  # noqa: PLR0913, PLR0917
+            group_of: Mapping[int, int], chain_of: Mapping[int, int], chosen: Mapping[int, tuple[Choice, bool]]) -> _Assigned:
+    """El refuerzo de cada tirante del layout: el de su grupo (group_of, barra → grupo), con su cadena (chain_of)."""
+    reinforcement, thickness = region.reinforcement, region.thickness
+    specs = {spec.designation: spec for spec in basis.bars}
+    layer_spacing = basis.profile.development.min_layer_spacing()
+    members = {member.bar: member for member in layout.members}
+    out = _Assigned([], {}, {})
+    for tie in ties:
+        (name, count, layers, fits), declared = chosen[group_of[tie.bar]]
+        nodes = members[tie.bar].nodes
+        area = count * specs[name].area_mm2 if name in specs else 0.0
+        length = math.dist(layout.nodes[nodes[0]][:2], layout.nodes[nodes[1]][:2])
+        out.choices.append(TieChoice(tie.bar, nodes, tie.area, length, name, count, area, fits, declared, chain_of[tie.bar], layers))
+        out.tie_bars[tie.bar] = TieBars(name, count, region.cover, end=reinforcement.end, cover=reinforcement.side_cover,
+                                        clear_spacing=reinforcement.clear_spacing, layers=layers, layer_spacing=layer_spacing)
+        if not fits:
+            out.unfit[tie.bar] = (f"No caben {count} barras {name} en {layers} capa(s) con el espesor de {thickness:g} mm y el "
+                                  f"centroide a {region.cover:g} mm de la cara (máx. {reinforcement.max_layers} capas): {WAY_OUT}")
+    return out
+
+
+def select_ties(analysis: RegionAnalysis, basis: Basis) -> TieSelection:
+    """Las barras de cada tirante de la región (D-194), por cadena (D-196): los tramos colineales de una cadena llevan las
+    mismas barras y las mismas capas (D-197), elegidas con el mayor Ats,req de sus tramos y el largo de la cadena;
+    anulaciones por posición y, para las demás cadenas, choose_bars con el catálogo y la separación entre capas del
+    perfil. Con escenarios (D-202), las del refuerzo envolvente (select_envelope)."""
+    if analysis.scenarios:
+        return select_envelope(analysis, basis)
+    layout, region = analysis.layout, analysis.region
+    if layout is None or not analysis.ties:
+        return TieSelection()
+    members = {member.bar: member for member in layout.members}
+    geometry = {tie.bar: (layout.nodes[members[tie.bar].nodes[0]], layout.nodes[members[tie.bar].nodes[1]]) for tie in analysis.ties}
+    lengths = {bar: math.dist(a[:2], b[:2]) for bar, (a, b) in geometry.items()}
+    chains = tie_chains(layout, [tie.bar for tie in analysis.ties], region.reinforcement.chain_angle)
+    chain_of = {bar: index for index, chain in enumerate(chains) for bar in chain.bars}
+    demand = {tie.bar: tie.area for tie in analysis.ties}
+    overridden, warnings = _overrides(region, geometry, chain_of)
+    common, chosen = _chosen(region, basis, [max(demand[bar] for bar in chain.bars) for chain in chains],
+                             [sum(lengths[bar] for bar in chain.bars) for chain in chains], overridden)
+    assigned = _assign(region, basis, layout, analysis.ties, chain_of, chain_of, chosen)
+    return TieSelection(tuple(assigned.choices), common, tuple(warnings), assigned.tie_bars, assigned.unfit, chains)
+
+
+def select_envelope(analysis: RegionAnalysis, basis: Basis) -> TieSelection:
+    """El refuerzo envolvente de los escenarios (D-202, decisión del usuario): las cadenas de cada escenario se funden en
+    los tirantes envolventes (domain/strut_and_tie/scenarios.py: el mismo tirante en la misma posición se pone una vez, con
+    el mayor Ats,req, nunca la suma), se eligen las barras de cada uno con las reglas de D-194/D-197 y cada tirante de cada
+    escenario recibe las de su tirante envolvente."""
+    region = analysis.region
+    reinforcement = region.reinforcement
+    runs: list[Run] = []
+    chains_of: list[tuple[TieChain, ...]] = []
+    for index, part in enumerate(analysis.scenarios):
+        if part.layout is None or not part.ties:
+            chains_of.append(())
+            continue
+        demand = {tie.bar: tie.area for tie in part.ties}
+        chains = tie_chains(part.layout, list(demand), reinforcement.chain_angle)
+        chains_of.append(chains)
+        runs += scenario_runs(part.layout, chains, demand, index, 2 * region.cover)
+    ties = envelope(runs, reinforcement.chain_angle)
+    overridden, warnings = _overrides(region, {index: (tie.start, tie.end) for index, tie in enumerate(ties)},
+                                      {index: index for index in range(len(ties))})
+    common, chosen = _chosen(region, basis, [tie.required for tie in ties], [tie.length for tie in ties], overridden)
+    specs = {spec.designation: spec for spec in basis.bars}
+    items = []
+    for index, tie in enumerate(ties):
         (name, count, layers, fits), declared = chosen[index]
         area = count * specs[name].area_mm2 if name in specs else 0.0
-        choices.append(TieChoice(tie.bar, members[tie.bar].nodes, tie.area, lengths[tie.bar], name, count, area, fits, declared,
-                                 index, layers))
-        tie_bars[tie.bar] = TieBars(name, count, region.cover, end=reinforcement.end, cover=reinforcement.side_cover,
-                                    clear_spacing=reinforcement.clear_spacing, layers=layers, layer_spacing=layer_spacing)
-        if not fits:
-            unfit[tie.bar] = (f"No caben {count} barras {name} en {layers} capa(s) con el espesor de {thickness:g} mm y el "
-                              f"centroide a {region.cover:g} mm de la cara (máx. {reinforcement.max_layers} capas): {WAY_OUT}")
-    return TieSelection(tuple(choices), common, tuple(warnings), tie_bars, unfit, chains)
+        items.append(EnvelopeChoice(tie, name, count, layers, area, fits, declared))
+    owner = {(run.scenario, run.index): index for index, tie in enumerate(ties) for run in tie.runs_data}
+    own = []
+    for index, part in enumerate(analysis.scenarios):
+        if part.layout is None or not part.ties:
+            own.append(TieSelection())
+            continue
+        chain_of = {bar: c for c, chain in enumerate(chains_of[index]) for bar in chain.bars}
+        group_of = {bar: owner[(index, c)] for bar, c in chain_of.items()}
+        assigned = _assign(region, basis, part.layout, part.ties, group_of, chain_of, chosen)
+        own.append(TieSelection(tuple(assigned.choices), common, (), assigned.tie_bars, assigned.unfit, chains_of[index]))
+    return TieSelection(common=common, warnings=tuple(warnings), envelope=tuple(items), scenarios=tuple(own))

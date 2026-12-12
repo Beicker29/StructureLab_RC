@@ -10,7 +10,8 @@
 - `mesh` y `restraint`: el refuerzo distribuido y la restricción lateral de ACI 23.5.3 (D-192).
 - `quantity` y `typology`: las unidades y el tipo del despiece (D-159, D-196).
 - `options`: la optimización geométrica (sí por omisión, D-191), la fracción de longitud de nudo (D-188; 0.06 por
-  omisión, D-194) y el tope de tiempo de la GO (D-191).
+  omisión, D-194), el tope de tiempo de la GO (D-191) y el método de las combinaciones (`combinations`, D-202: `joint` o
+  `scenarios`; obligatorio si las combinaciones forman más de un escenario).
 """
 
 from typing import Literal, Self
@@ -18,6 +19,7 @@ from typing import Literal, Self
 from pydantic import Field, NonNegativeFloat, PositiveFloat, PositiveInt, field_validator, model_validator
 
 from structurelab_rc.model.footing import N_PER_KN, _Input
+from structurelab_rc.model.scenarios import proportional_groups, required_method
 
 Point2 = tuple[float, float]
 _MIN_VERTICES = 3
@@ -124,11 +126,14 @@ class StmMesh(_Input):
 
 
 class StmOptions(_Input):
-    """Flujo de diseño (D-191): optimización geométrica después del LP; joint_fraction (D-188); tope de la GO (s)."""
+    """Flujo de diseño (D-191): optimización geométrica después del LP; joint_fraction (D-188); tope de la GO (s), que con
+    scenarios se reparte entre los escenarios; y el método de las combinaciones (D-202): joint (un solo modelo, D-187) o
+    scenarios (un modelo por escenario y el refuerzo envolvente), obligatorio con más de un escenario."""
 
     geometry: bool = True
     joint_fraction: NonNegativeFloat = 0.06  # decisión del usuario con la medición de D-194; se vuelve a medir en F7
     time_limit: PositiveFloat = 1800.0
+    combinations: Literal["joint", "scenarios"] | None = None
 
 
 class StmRegion(_Input):
@@ -166,4 +171,12 @@ class StmRegion(_Input):
                 raise ValueError(f"la combinación '{combination.id}' usa cargas que no existen: {', '.join(unknown)}")
         if any(len(opening) < _MIN_VERTICES for opening in self.openings):
             raise ValueError("cada abertura necesita al menos 3 vértices")
+        count = len(self.scenarios())
+        if count > 1 and self.options.combinations is None:
+            raise ValueError(required_method(f"la región '{self.id}'", count))
         return self
+
+    def scenarios(self) -> tuple[tuple[int, ...], ...]:
+        """Los escenarios de las combinaciones (D-202): grupos de las proporcionales por sus factores (filas de Ψ)."""
+        names = [load.id for load in self.loads]
+        return proportional_groups([[combination.factors.get(name, 0.0) for name in names] for combination in self.combinations])

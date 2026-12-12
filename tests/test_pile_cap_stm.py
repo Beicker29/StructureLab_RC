@@ -40,7 +40,8 @@ def _data(profile: str = "aci-318-25", method: str = "stm", **cap_changes: Any) 
     if method == "stm":  # D-201: con el STM la malla no se declara; #7 primero, así la d de los niveles es la del oráculo
         cap.pop("bottom")
         cap.pop("top")
-        cap["stm"] = {"reinforcement": {"bars": ["#7", "#8", "#9", "#10"]}}
+        # un solo modelo para los tres casos (D-187): con varios no proporcionales es obligatorio declararlo (D-202)
+        cap["stm"] = {"reinforcement": {"bars": ["#7", "#8", "#9", "#10"]}, "combinations": "joint"}
     cap.update(copy.deepcopy(cap_changes))
     return data
 
