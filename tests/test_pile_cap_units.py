@@ -34,7 +34,6 @@ from structurelab_rc.domain.pile_cap.service import (
     GROUP,
     PILE_COMPRESSION,
     PILE_LATERAL,
-    PILE_TENSION,
     UNRESISTED,
     service_checks,
 )
@@ -501,17 +500,6 @@ def test_strip_width_is_the_column_plus_d(profile: str) -> None:
 
 
 # --- Caracterización (sin referencia independiente) ---------------------------------------------------------------
-
-
-def test_caracterizacion_tension_check_of_the_three_pile_cap() -> None:
-    """Fija el comportamiento actual, no valida contra norma. service._case_checks: en el caso E, la única tracción de
-    servicio es la del pilote P2 en 0.6D+0.7EX, con −ΔR (R = −34 724.48 N y ΔR = 55 061.26 N del oráculo) frente a la
-    capacidad a tracción aumentada por el sismo (1.33 × 250 kN)."""
-    _, _, basis, cap, soil = _single("aci-318-25", "E")
-    found = [check for check in service_checks(basis, cap, tuple(cap_cases(cap, soil)), soil) if check.name == PILE_TENSION]
-    assert [(check.case, check.status, check.note) for check in found] == [("0.6D+0.7EX", Status.PASS, "Pilote P2")]
-    assert found[0].demand == pytest.approx(34724.482525019266 + 55061.25974394941, rel=1e-9)
-    assert found[0].capacity == pytest.approx(1.33 * 250.0 * KN)
 
 
 def test_caracterizacion_single_column_section_planes() -> None:

@@ -6739,6 +6739,25 @@
   - Las demás no cambian: las regiones 2D (la reutilización no se activa en ellas), `cabezal_stm_tres_pilotes` en los dos
     perfiles y `cabezal_stm` en NSR-10.
 
+### D-205: Oráculo de cabezales: la tracción de servicio del pilote
+
+- **Fecha:** 2026-12-19
+- **Problema** (auditoría del 2026-12-02, problema 3): «Presion admisible del pilote: traccion» no estaba en el oráculo
+  de cabezales. Solo la fijaba una prueba de caracterización (`test_pile_cap_units.py`): en el caso E (cabezal de tres
+  pilotes), combinación 0.6D + 0.7EX, el pilote P2 queda con R − ΔR < 0.
+- **Cambio (sin cambio de cálculo):**
+  - `tests/oracles/derive_pile_cap.py` deriva la revisión con la estática del cabezal rígido que ya usa para la
+    compresión: si el menor R − ΔR de los pilotes es menor que −1 N (ΔR solo en los cabezales que reparten la mala
+    ubicación), la demanda es su valor absoluto y la capacidad, fs·Qt (el factor del sismo, sin el de la mala ubicación).
+  - En los dos perfiles se añade el caso esperado: E, 0.6D + 0.7EX, demanda 89 785.74 N (34 724.48 + 55 061.26) frente a
+    1.33 × 250 kN = 332.5 kN. Como su nombre ya está en el oráculo, `test_pile_cap.py` compara ahora toda revisión de
+    tracción del programa con él.
+  - Se quita la prueba de caracterización, que queda cubierta.
+  - El script no generaba el `"quantity": 1` del cabezal E que el JSON tenía desde D-159; se añade al script, así que el
+    único cambio de los JSON es el caso de tracción.
+- **Valores de referencia (cambio registrado):** `tests/oracles/aci_318_25/derived_pile_cap.json` y
+  `tests/oracles/nsr_10/derived_pile_cap.json`, con un caso nuevo cada uno; los demás valores no cambian.
+
 ## Consultas abiertas
 
 ### C-017: presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163)

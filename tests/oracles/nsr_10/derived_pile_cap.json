@@ -1945,6 +1945,12 @@
      "capacity": 1130500.0
     },
     {
+     "name": "Presion admisible del pilote: traccion",
+     "case": "0.6D+0.7EX",
+     "demand": 89785.74226896868,
+     "capacity": 332500.0
+    },
+    {
      "name": "Deslizamiento del pilote",
      "case": "0.6D+0.7EX",
      "demand": 26874.1924943285,

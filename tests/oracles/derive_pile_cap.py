@@ -9,7 +9,8 @@ Para cada caso:
    de los pilotes (a e del fondo): My = My_col + (h − e)·Vx, Mx = Mx_col − (h − e)·Vy; R = N/n + My·x/Σx² − Mx·y/Σy²; la
    mala ubicación suma ΔR = N·t·√((x/Σx²)² + (y/Σy²)²). Pilotes: R = P (+ peso/n si no lo incluyen).
 2. Revisiones geotécnicas con los casos de servicio (fs = factor sísmico en los casos con sismo): máx(R + ΔR) ≤ fm·fs·Qa
-   (fm = 1.10 en ACI 13.4.1.4 con cargas de la columna); H = |V| ≤ fs·Qh; ΣR ≤ η·n·fs·Qa; sin sismo, la excentricidad
+   (fm = 1.10 en ACI 13.4.1.4 con cargas de la columna); si mín(R − ΔR) < 0, −mín(R − ΔR) ≤ fs·Qt (la tracción, sin fm,
+   D-205); H = |V| ≤ fs·Qh; ΣR ≤ η·n·fs·Qa; sin sismo, la excentricidad
    de la resultante de las reacciones respecto al centroide del grupo ≤ e,máx.
 3. Momento en cada cara de la columna con los casos mayorados: Σ R·(distancia + t) de los pilotes con brazo positivo,
    más la acción de la cabeza de los pilotes cuyo centro queda más allá (su momento y el de su fuerza horizontal a
@@ -220,7 +221,8 @@ CAP_E = {'loads_from': 'column',
                     'My_kNm': 400.0}],
          'clipped_corners': [{'corner': '-x+y', 'along_x': 700.0, 'along_y': 1100.0},
                              {'corner': '+x+y', 'along_x': 700.0, 'along_y': 1100.0}],
-         'id': 'E'}
+         'id': 'E',
+         'quantity': 1}
 
 
 def _uniform(cap: dict, load: dict) -> float:
@@ -422,6 +424,12 @@ def _service(folder: str, cap: dict, cases: list[dict]) -> list[dict]:
         qa = soil["pile_capacity_compression_kN"] * 1e3
         expected.append({"name": "Presion admisible del pilote: compresion", "case": name, "demand": demand,
                          "capacity": mislocation * fs * qa})
+        # tracción: el pilote más tirado con −ΔR (la mala ubicación del lado que descarga), contra la capacidad a tracción
+        # con el factor del sismo y sin el de la mala ubicación (D-205)
+        pull = min(r - (dr if spread else 0.0) for r, dr in zip(case["R"], case["dR"], strict=True))
+        if pull < -1.0:
+            expected.append({"name": "Presion admisible del pilote: traccion", "case": name, "demand": -pull,
+                             "capacity": fs * soil["pile_capacity_tension_kN"] * 1e3})
         lateral = max(math.hypot(h[0], h[1]) for h in case["heads"])
         if lateral > 1.0:
             expected.append({"name": "Deslizamiento del pilote", "case": name, "demand": lateral,

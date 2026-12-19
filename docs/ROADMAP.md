@@ -201,11 +201,6 @@ N unidades (D-159); sus estribos, la convención de D-160.
 
 Problemas pendientes de la auditoría de solo lectura (`results/auditoria.md`, local):
 
-- **Problema 3, hueco del oráculo de cabezales, tracción de servicio:** en el caso E de `derived_pile_cap.json`
-  (cabezal de tres pilotes), combinación 0.6D + 0.7EX, el pilote P2 queda con R − ΔR < 0 y el programa lo reporta
-  («Presion admisible del pilote: traccion»). El oráculo no lo lista y hoy solo lo fija una prueba de caracterización
-  (`tests/test_pile_cap_units.py`). Agregarlo a `derive_pile_cap.py`: es estática de cabezal rígido, R = P/n ± M·x/Σx²,
-  fácil de calcular de forma independiente.
 - **Problema 4, dibujos y figuras verificados sobre todo por la huella.** La huella detecta un cambio pero no dice si
   el dibujo está bien. Agregar aserciones de geometría clave:
   - en las vistas del muro (`domain/retaining_wall/drawing.py`): cotas, posición de las barras y sombreado del relleno;
