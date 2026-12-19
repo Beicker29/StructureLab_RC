@@ -11,24 +11,24 @@ neutras que después reutilizan las vigas.
 
 ## Siguiente
 
-Hecha y cerrada la fase B1 del diseño del muro en voladizo (D-180, ver
-[Muros de contención](#muros-de-contención-d-173)), ya en `main`.
+**Prioridad actual (decisión del usuario, 2026-12-04): módulo de bielas y tirantes (STM)** (D-184; plan, fases y
+criterios en [docs/stm/SPEC.md](stm/SPEC.md)). Falta, en este orden:
 
-Hecho también el momento invertido de la base del muro (D-181, 2026-12-04): el diseño con sismo lleva ahora las nueve
-situaciones.
+1. **F8b, búsqueda de costo sobre las dimensiones del cabezal con el STM** (arreglos, h y f′c del diseño de cabezales,
+   D-141), con tope de tiempo. Debe reportar cuántos candidatos se descartan solo por FAIL de cabida por cruces entre
+   bielas; si son la mayoría, se avisa al usuario antes de seguir (D-204).
+2. **F8c:** franjas concentradas declarables, choque entre la malla y los tirantes, cabida de la pata del gancho y el
+   costo de las regiones 2D.
+3. **F5c, combinaciones desde cargas base:** diferida hasta después de F6 (decisión del usuario, 2026-12-09).
 
-**Prioridad actual (decisión del usuario, 2026-12-04): módulo de bielas y tirantes (STM), fases F1–F3 en 2D** (D-184;
-plan, fases y criterios en [docs/stm/SPEC.md](stm/SPEC.md)). Cerradas F1, dominio y ground structure (D-185); F2, LP
-de volumen mínimo con dos áreas por barra y *member adding* (D-186); F3, varias combinaciones (D-187); F4a, costo por
-nudo (D-188); F4b, optimización geométrica (D-189); F4c, layout sin cruces de bielas con MILP (D-190); y F5a, tensiones normativas del LP y área de los tirantes, con el
-posproceso de cruces (D-191); F4 congelada (D-191); y F5b-1, bielas, nudos con placa, tirantes, anclaje y refuerzo distribuido con
-la geometría real (D-192); y F5b-2, nudos interiores y cabida del modelo (D-193); y F6a, entrada JSON, flujo de diseño
-en el engine, barras de los tirantes, resultado, memoria, ejemplos y huellas (D-194); y F6b, figuras SVG del modelo en la
-memoria (D-195); y F6c, despiece, cartilla y planos de los tirantes por cadena y de la malla (D-196). F6 cerrada. F7 se partió en F7a, F7b y F7c (decisión del usuario, 2026-12-11); cerradas F7a, layout 3D (D-198), F7b, verificaciones 3D (D-199), y F7c, el STM como método de los cabezales (D-200). **F5c (combinaciones desde cargas base) queda diferida hasta después de F6** (decisión
-del usuario, 2026-12-09). Cerrada también F7d (D-201): en los cabezales, el STM solo para diseño; con `method = "stm"`
-propone una franja por cadena de tirantes, los tirantes verticales y la malla mínima de fondo, verifica ese armado
-(con la flexión por secciones) y lo despieza. F8 se partió en F8a-1, F8a-2, F8b y F8c (decisión del usuario, 2026-12-12); cerradas F8a-1, las combinaciones como escenarios con el refuerzo envolvente (D-202), y F8a-2, pasadores, anclaje del pilote y extremos propuestos (D-203; los ángulos menores de 25° quedan en FAIL por geometría, F8b). Siguen F8b (costo sobre las dimensiones) y F8c (franjas declarables y el costo de las regiones 2D); F8
-prioriza los cabezales.
+Abiertos del STM 3D (D-203, D-204), a medir de nuevo con F8b:
+
+- **Cruces por ancho entre bielas:** quedan como FAIL de cabida. Ninguna vía medida (nudo en el cruce con reconexión,
+  lazo externo de HG15, prohibir la biela más débil, subir `joint_fraction`) terminó sin cruces con el volumen ≤ 5 %.
+  Se retoman con otra estrategia si F8b muestra que son la causa de la mayoría de los descartes.
+- **Ángulos biela–tirante menores de 25°** en los nudos de los pilotes, por geometría (D-203).
+- **Biela y tirante superpuestos** en la placa de la columna, **anclajes** de tirantes que terminan en nudos interiores y
+  un **tirante vertical** a media altura bajo la columna (causas 4 a 6 de D-204).
 
 Después, el usuario elige entre:
 
@@ -110,38 +110,17 @@ Geotechnical Engineering* SI, 8.ª ed., 2014, capítulo 13, sin simplificaciones
 
 ### Voladizo
 
-1. Fase A (cerrada el 2026-11-27, revisión del usuario pendiente), verificación del muro declarado (ejemplo 2 del
-   manual): empuje activo o en reposo (Ka o Ko, calculado con
-   Rankine o Coulomb a partir de los datos declarados, o declarado), estabilidad al volcamiento y al deslizamiento con
-   la pasiva declarada, presiones bajo la base, pantalla como losa en una dirección (flexión, cortante, mínimos,
-   separaciones y retracción), talón con carga neta y factor del relleno declarado, puntera y desarrollo de los
-   pasadores. Cada caso declara sus factores de carga.
-2. Fase A2 hecha (D-176): talud, sobrecarga, pantalla de espesor variable, muro sin puntera o sin talón y llave de
-   cortante (ejemplos 3 a 6 del manual y 13.1 de Das). Pendientes: talud con quiebre (cuña de prueba o Culmann) y
-   cargas en franja o en línea (Das §12.7).
-3. Fase B: diseño de menor costo, cada solución verificada (D-180), por etapas:
-   - **B1, hecha (2026-12-04):** puntera, talón, espesor de la base y espesor de la pantalla (constante), y el refuerzo
-     de cada pieza por metro, con los casos declarados (estáticos, sísmicos y de construcción); concreto más acero con
-     los precios declarados; verticales continuas. Ejemplos `diseno_muro_voladizo.json` y `diseno_muro_sismo.json`, este
-     con las nueve situaciones desde D-181.
+1. Verificación (D-176): talud con quiebre (cuña de prueba o Culmann) y cargas en franja o en línea (Das §12.7).
+2. Diseño de menor costo, cada solución verificada (D-180), etapas que faltan:
    - **B2:** el corte de las barras de la pantalla (verticales no continuas, con ℓd y las extensiones del perfil); la
      pantalla de espesor variable como variable de la búsqueda (espesor en la corona y retiro de la cara exterior); la
      llave de cortante como variable (posición, ancho y profundidad) cuando el deslizamiento gobierne.
    - **B3:** el diseño por tipologías de varios muros (como las zapatas, D-069) y la entrada desde ETABS, si hace falta.
-4. Fase C: despiece. Hecho para el muro verificado (D-175): cartilla con el largo declarado, marcas y empalmes.
-   Pendientes:
-   - El corte de barras en la pantalla (con el diseño, etapa B2 de D-180).
-5. Fase D: dibujo. Hecho para el muro verificado (D-175), en DXF y SVG y en el formato de las zapatas:
-   - las láminas de geometría y de detallado del plano de muros de referencia;
-   - la planta del muro;
-   - las presiones de cada caso y los diagramas de V y M de la memoria.
+3. Despiece: el corte de barras en la pantalla (con el diseño, etapa B2 de D-180).
 
-   Con esto el muro tiene los mismos entregables que las zapatas y los cabezales.
+### Pendientes del voladizo
 
-### Pendientes del voladizo (después de las fases A a D)
-
-1. Sismo pseudoestático (D-177), hecho: M–O y Chu rotado según la teoría y el talón, inercias de lo que entra como
-   peso, escenarios 1 y 2 con ±kv, construcción sin relleno y la cara exterior de la pantalla. Pendientes:
+1. Sismo pseudoestático (D-177):
    - **Precisar las combinaciones de carga sísmicas** (pedido del usuario). Hoy cada caso declara sus factores. Falta
      fijar, por perfil:
      - qué combinaciones se declaran (las nueve situaciones de D-177);
@@ -198,8 +177,7 @@ ejemplo por nivel y perfil.
 
 ### Diseño
 
-1. Piezas neutras que faltan en `design/` (ya están las barras para un As requerido, D-107, y los estribos cerrados,
-   D-110): barras en varias capas a partir de la envolvente de As requerido por estación; puntos de corte con ld y las
+1. Piezas neutras que faltan en `design/`: barras en varias capas a partir de la envolvente de As requerido por estación; puntos de corte con ld y las
    extensiones (d, 12db, punto de inflexión) que el perfil calcula; estribos por zona.
 2. Diseño de vigas con esas piezas, los requisitos sísmicos y las secciones T; mejores soluciones ordenadas, cada una
    verificada.
@@ -221,17 +199,13 @@ N unidades (D-159); sus estribos, la convención de D-160.
 
 ## Calidad (auditoría del 2026-12-02)
 
-La auditoría de solo lectura (`results/auditoria.md`, local) dejó cinco problemas. El 1 (el CI no corría las pruebas
-del DXF) y el 2 (el índice de decisiones) están resueltos. Quedan los problemas 3, 4 y 5:
+Problemas pendientes de la auditoría de solo lectura (`results/auditoria.md`, local):
 
-- **Problema 3, huecos de los oráculos:**
-  - El sismo del muro: resuelto el 2026-12-03 (D-177, control). `derive_wall_seismic.py` cubre ahora, en el muro
-    completo, la sobrecarga, el talud, Coulomb con talón corto (AC), la llave de cortante con sismo, la pasiva solo hacia
-    afuera, la base con el plano AC y la pantalla de espesor variable con su inercia.
-  - Cabezales, tracción de servicio: en el caso E de `derived_pile_cap.json` (cabezal de tres pilotes), combinación
-    0.6D + 0.7EX, el pilote P2 queda con R − ΔR < 0 y el programa lo reporta («Presion admisible del pilote: traccion»).
-    El oráculo no lo lista y hoy solo lo fija una prueba de caracterización (`tests/test_pile_cap_units.py`). Agregarlo a
-    `derive_pile_cap.py`: es estática de cabezal rígido, R = P/n ± M·x/Σx², fácil de calcular de forma independiente.
+- **Problema 3, hueco del oráculo de cabezales, tracción de servicio:** en el caso E de `derived_pile_cap.json`
+  (cabezal de tres pilotes), combinación 0.6D + 0.7EX, el pilote P2 queda con R − ΔR < 0 y el programa lo reporta
+  («Presion admisible del pilote: traccion»). El oráculo no lo lista y hoy solo lo fija una prueba de caracterización
+  (`tests/test_pile_cap_units.py`). Agregarlo a `derive_pile_cap.py`: es estática de cabezal rígido, R = P/n ± M·x/Σx²,
+  fácil de calcular de forma independiente.
 - **Problema 4, dibujos y figuras verificados sobre todo por la huella.** La huella detecta un cambio pero no dice si
   el dibujo está bien. Agregar aserciones de geometría clave:
   - en las vistas del muro (`domain/retaining_wall/drawing.py`): cotas, posición de las barras y sombreado del relleno;

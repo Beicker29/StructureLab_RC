@@ -95,11 +95,13 @@ class StmDetails:
 class AreaPlate:
     """Placa 3D de la fase F7b (D-199): un área de apoyo o de carga sobre la cara inferior o superior del prisma (la más
     cercana a sus nudos), con los nudos del layout que toma, su forma ("rectangle", lados size[0] en x y size[1] en y, o
-    "circle", diámetro size[0]) en mm."""
+    "circle", diámetro size[0]) en mm, y su centro en planta (None: el centroide de sus nudos; el cabezal lo da porque la
+    placa toma además los nudos del modelo dentro de su área, D-204)."""
 
     nodes: tuple[int, ...]
     size: tuple[float, float]
     shape: Literal["rectangle", "circle"] = "rectangle"
+    center: tuple[float, float] | None = None
 
 
 @dataclass(frozen=True)

@@ -6653,6 +6653,92 @@
     «Extremo» y el texto de la regla). El despiece y el dibujo no cambian, porque los cuatro ejemplos declaran
     `end: hook90`, que queda fijo.
 
+### D-204: STM, fase F8a-3: nudos de cruce reutilizados y placas que toman los nudos de su área; los cruces por ancho en 3D, fuera
+
+- **Fecha:** 2026-12-19
+- **Problema:** antes de F8b, ningún cabezal STM llegaba a PASS a ninguna altura (h = 900 a 1800). El diagnóstico (ACI,
+  ejemplos congelados) encontró seis causas en el modelo 3D:
+  1. bielas que se cruzan sin nudo: muchas a 1–5 mm, otras a 26–129 mm, con 26° a 85° entre ellas. La regla 3D de D-198
+     (distancia ≤ 10⁻⁹·el largo) casi nunca las detecta;
+  2. nudos duplicados: en `cabezal_stm_escenarios` con h = 1500, E1 tenía el nudo 9 encima del 4, en el centro de la
+     columna. El posproceso de cruces (D-191) lo creó donde se cortan las diagonales entre los cuatro puntos ±c/4 de la
+     columna; solo reutilizaba los nudos creados en la misma pasada. Las 4 bielas horizontales hacia el 9 se verificaban
+     como bielas y fallaban con 1.33, cuando son internas a la zona de la columna (D-192);
+  3. nudos interiores cuyas zonas (el cubo equivalente) se superponen;
+  4. una biela y un tirante superpuestos en la misma recta en la placa de la columna;
+  5. tirantes que terminan en nudos interiores cerca de las caras, con 67–202 mm disponibles para anclar;
+  6. un tirante vertical bajo la columna que termina a media altura (21.7° a 21.8°).
+- **Decisiones del usuario (plan de F8a-3 y sus ajustes, 2026-12-16 a 2026-12-19):**
+  1. Un cruce que cae sobre un nudo existente usa ese nudo.
+  2. En el cabezal, cada placa toma todo nudo del modelo dentro de su área y en su nivel: las bielas entre ellos son
+     internas a la zona (D-192).
+  3. Cruces por ancho en 3D (ACI 23.2.6 / NSR C-A.2.4: las bielas no se cruzan ni se superponen fuera de un nudo): solo
+     entre bielas (un tirante puede cruzar una biela, 23.2.5) y, con escenarios, dentro de cada uno. Se cruzan si sus ejes
+     pasan a ≤ (w1 + w2)/2, con w = √(área de concreto del LP), lejos de sus extremos. **Criterio para quedarse con una
+     vía:** termina sin cruces entre bielas y el volumen sube ≤ 5 %. Si ninguna lo cumple, quedan fuera de F8a-3: la
+     verificación los muestra como FAIL de cabida y F8b descarta esos cabezales. **Ninguna lo cumplió: quedan fuera.**
+  4. Fusión de los nudos cuyas zonas se superponen: **quitada** (abajo).
+  5. Las causas 4 a 6 no se tratan aquí: se vuelven a medir con F8b.
+- **Implementación:**
+  - `simplify.crossovers` busca el nudo de cada cruce entre todos los nudos, no solo entre los creados en la pasada, y
+    devuelve cuántos nudos de cruce usó (creados o existentes). Vale en 2D y en 3D.
+  - `domain/pile_cap/stm._layout`: cada placa (pilote o columna) toma sus nudos de origen y los nudos con barras que
+    `solid.area_nodes` encuentra en su área y en su nivel, a 0.5 mm (la tolerancia de cabida de `solid_checks`).
+    `AreaPlate.center` (nuevo, opcional) lleva el centro de la placa, para que los nudos añadidos no corran el centro con
+    que `_locate` calcula A2 y βc.
+- **Vías descartadas para los cruces por ancho** (medidas, sin entrar al código):
+  - **Nudo en el punto medio de los ejes y un LP** (el plan aprobado): el LP fue infactible en todos los escenarios. En 3D
+    dos bielas casi nunca se cortan; el nudo las quiebra, y el modelo mínimo de la GO no tiene otra barra que tome la
+    desviación en sus extremos. En 2D no pasa: el corte es exacto.
+  - **Con reconexión local** (barras del nudo nuevo y de los extremos de las dos bielas a los nudos activos, sin las dos
+    bielas): factible en todos los casos, con el volumen entre −1 % y +1.3 % por cruce. Repetida, ciclaba (la fusión
+    devolvía el nudo y la reconexión volvía a poner la biela recta) o divergía (en un escenario, 115 nudos y 591 FAIL).
+  - **El lazo externo de HG15** (cruces con reconexión, luego el lazo interno de la GO), con y sin poda de las barras de
+    área nula: no converge. En `cabezal_stm` los cruces pasaron de 9 a 27, 93 y 121 en cuatro vueltas, y el modelo de 17
+    a 139 nudos. El LP de volumen mínimo en 3D es una red de bielas finas que pasan cerca: cada nudo pide reconectar y el
+    LP responde con más bielas finas que se cruzan. La poda al umbral de los miembros sale infactible: las barras bajo él
+    cierran el equilibrio de la geometría de la GO (como en D-194).
+  - **Prohibir la biela más débil de cada par** (sin crear nudos; termina porque las barras son finitas) y repetir el LP
+    con la reconexión de sus extremos. Medido junto con `joint_fraction` 0.06, 0.10 y 0.15, en los tres cabezales con
+    h = 900, 1100, 1300, 1500 y 1800 (90 corridas): cumple el criterio en 8 de 45 combinaciones (`cabezal_stm` con h = 900
+    y 0.06 o 0.10 y con h = 1100 y 0.10; `cabezal_stm_escenarios` con h = 1100 y 0.06 o 0.10, y con h = 1800 en los
+    tres). En las demás quedan cruces, el volumen sube 10 % a 98 %, o el modelo degenera (cuatro casos suben más de
+    1000 %, con más FAIL). En `cabezal_stm_tres_pilotes`, en ninguna.
+  - **Subir `joint_fraction`** no reduce los cruces de forma consistente (p. ej., `cabezal_stm_escenarios` con h = 1800:
+    25, 23 y 54 con 0.06, 0.10 y 0.15).
+  - **Fusión por zonas** (cubo de lado √(compresión/σc), hipótesis del módulo): en cascada. Al fundir crece la fuerza del
+    nudo y con ella su cubo, que alcanza a más nudos: en un escenario, 19 fusiones bajaron el modelo de 31 a 10 nudos y
+    el volumen subió de 30 % a 153 %. Fundir en lote dejó además el LP infactible: una fusión bajo la columna quitaba la
+    vertical que solo allí puede llevar acero (D-201).
+- **Oráculo** (`tests/oracles/derive_stm_cleanup.py` → `tests/oracles/mechanics/stm_cleanup.json`, sin el paquete): el
+  cruce de dos barras sobre un nudo existente, en 2D y en 3D (los mismos cinco nudos y las cuatro mitades hacia él).
+- **Pruebas** (`tests/test_stm_cleanup.py`; fallaban antes de implementar: en HEAD el cruce creaba un sexto nudo, y en el
+  ejemplo congelado había nudos dentro del área de la columna fuera de su placa):
+  - el oráculo;
+  - `cabezal_stm_escenarios` congelado y con h = 1500 (lenta): sin nudos duplicados y con todo nudo dentro del área de
+    una placa en esa placa.
+- **Medición** (ACI, `joint_fraction` 0.06, verificaciones en FAIL antes → después de F8a-3; entre paréntesis, las
+  «Biela: cabida» que fallan por superposición con otra biela, después):
+
+  | Cabezal | h = 900 | 1100 | 1300 | 1500 | 1800 |
+  | --- | --- | --- | --- | --- | --- |
+  | `cabezal_stm` | 42 → 33 (6) | 16 → 16 (9) | 25 → 25 (15) | 17 → 17 (9) | 13 → 13 (4) |
+  | `cabezal_stm_tres_pilotes` | 34 → 33 (9) | 11 → 11 (2) | 24 → 20 (6) | 52 → 51 (32) | 50 → 45 (24) |
+  | `cabezal_stm_escenarios` | 129 → 75 (0) | 33 → 28 (0) | 35 → 31 (14) | 18 → 14 (12) | 24 → 20 (18) |
+
+  - En las 15 corridas, ningún nudo duplicado ni nudo dentro del área de una placa fuera de ella.
+  - Cada evaluación tarda de 19 a 364 s (7 en paralelo).
+  - Con la variante sin el posproceso de cruces exactos de D-191 en 3D (la «base» de la medición de las vías), los FAIL
+    eran otros (p. ej. 24 en `cabezal_stm` con h = 900): el posproceso, ahora con la reutilización, parte las diagonales
+    de la columna en su nudo central y el LP cambia el modelo.
+- **Para F8b (decisión del usuario):** la búsqueda reporta cuántos candidatos se descartan solo por FAIL de cabida por
+  cruces. Si son la mayoría, se avisa antes de seguir: sería la señal para retomar los cruces 3D con otra estrategia.
+- **Huellas (cambio registrado):** cambian 3 de 100.
+  - `cabezal_stm` (ACI): `resultado.json`, la memoria (con la cartilla) y el dibujo.
+  - `cabezal_stm_escenarios` (ACI y NSR-10): `resultado.json` y la memoria.
+  - Las demás no cambian: las regiones 2D (la reutilización no se activa en ellas), `cabezal_stm_tres_pilotes` en los dos
+    perfiles y `cabezal_stm` en NSR-10.
+
 ## Consultas abiertas
 
 ### C-017: presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163)

@@ -361,24 +361,28 @@ def _cut(nodes: Sequence[Coordinates], bar_i: tuple[int, int], bar_j: tuple[int,
 
 def crossovers(truss: Truss, tol: float, subset: Iterable[int] | None = None) -> tuple[Truss, int]:
     """Nudos en los cruces propios entre barras (He y Gilbert 2015, sección 3.3.4; detectados con crossing_pairs), solo
-    entre las barras de `subset` si se da (las bielas, D-190): cada barra cruzada se parte en sus cruces. Devuelve la
-    armadura y cuántos nudos se crearon (los cruces que coinciden comparten nudo)."""
+    entre las barras de `subset` si se da (las bielas, D-190): cada barra cruzada se parte en sus cruces. Un cruce que cae
+    sobre un nudo que ya existe (a menos de tol·el mayor largo) usa ese nudo (D-204: antes se creaba otro encima, p. ej.
+    en el centro de la columna de un cabezal). Devuelve la armadura y cuántos nudos de cruce se usaron, creados o
+    existentes (los cruces que coinciden comparten nudo)."""
     nodes = list(truss.nodes)
     cuts: dict[int, list[tuple[float, int]]] = {}
     created: list[int] = []
+    used: set[int] = set()
     chosen = range(len(truss.bars)) if subset is None else subset
     for i, j in crossing_pairs(truss.nodes, truss.bars, chosen, tol):
         (a, b), (c, d) = truss.bars[i], truss.bars[j]
         t, u, point = _cut(nodes, truss.bars[i], truss.bars[j])
         scale = tol * max(math.dist(nodes[a], nodes[b]), math.dist(nodes[c], nodes[d]))
-        node = next((k for k in created if math.dist(nodes[k], point) <= scale), None)
+        node = next((k for k in range(len(nodes)) if math.dist(nodes[k], point) <= scale), None)
         if node is None:
             nodes.append(point)
             node = len(nodes) - 1
             created.append(node)
+        used.add(node)
         cuts.setdefault(i, []).append((t, node))
         cuts.setdefault(j, []).append((u, node))
-    if not created:
+    if not used:
         return truss, 0
     bars: list[tuple[int, int]] = []
     for i, (a, b) in enumerate(truss.bars):
@@ -388,7 +392,7 @@ def crossovers(truss: Truss, tol: float, subset: Iterable[int] | None = None) ->
     dim = truss.dim
     grown = Truss(tuple(nodes), truss.bars, (*truss.origin, *([None] * extra)), (*truss.restraints, *([(False,) * dim] * extra)),
                   tuple((*load, *([0.0] * (dim * extra))) for load in truss.loads), (*truss.axes, *([(True,) * dim] * extra)))
-    return grown.rebuild(list(range(len(nodes))), bars), extra
+    return grown.rebuild(list(range(len(nodes))), bars), len(used)
 
 
 def struts_of(layout: LayoutResult) -> list[int]:

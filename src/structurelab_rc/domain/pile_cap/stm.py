@@ -54,7 +54,7 @@ from structurelab_rc.mechanics.stm.domain import TOLERANCE_FACTOR, effective_dom
 from structurelab_rc.mechanics.stm.geometry import START_JOINT, START_LP, GeometryOptions, optimize_geometry
 from structurelab_rc.mechanics.stm.ground import GroundStructure, ground_structure
 from structurelab_rc.mechanics.stm.layout import LayoutOptions, LayoutResult, optimize_layout
-from structurelab_rc.mechanics.stm.solid import PrismDomain, prism
+from structurelab_rc.mechanics.stm.solid import PrismDomain, area_nodes, prism
 from structurelab_rc.mechanics.stm.solver import OPTIMAL, SolverUnavailable
 from structurelab_rc.model.pile_cap import CapColumn, PileCap
 
@@ -69,6 +69,7 @@ _RESIDUAL = 1e-3  # fracción de la carga que pueden tomar los apoyos de estabil
 _AXES = ("x", "y")
 _PLAN_AXES = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0))  # el desempate hacia los tirantes en x e y (D-201)
 _PREFERENCE = 1e-6  # ε del desempate: no cambia el volumen más que esto
+_PLATE_LEVEL = 0.5  # mm: un nudo en el nivel de una placa (la tolerancia de cabida de solid_checks), D-204
 _LEVEL_PASSES = 5  # D-201: el STM inicial y hasta cuatro repeticiones con los nudos en el centroide de las franjas
 _LEVEL_TOLERANCE = 5.0  # mm: lo que el centroide de una franja puede quedar sobre los nudos sin repetir el STM
 _HYPOTHESIS = ("Hipotesis del modulo: brazo 2d − h = {lever:.0f} mm (nudos inferiores en el centroide del refuerzo inferior, a "
@@ -424,14 +425,19 @@ def _layout(basis: Basis, cap: PileCap, factored: Sequence[FactoredCap], levels:
         return _stop(cap, Status.INCOMPLETE, incomplete(f"No se obtuvo el modelo de bielas y tirantes: {solved}", member=cap.id))
     layout, loads, origin, warnings = solved
     warnings += _residual(layout, loads, factored)
-    final = {old: tuple(j for j, o in enumerate(origin) if o in old) for old in map(frozenset, (*pile_nodes, *column_nodes))}
+    # D-204: cada placa toma sus nudos de origen y todo nudo del modelo dentro de su área y en su nivel (los que la
+    # optimización geométrica o un cruce dejaron allí); las bielas entre ellos son internas a la zona (D-192).
+    used = {node for member in layout.members for node in member.nodes}
     plates: list[tuple[str, AreaPlate]] = []
-    for pile, nodes in zip(cap.piles, pile_nodes, strict=True):
-        if final[frozenset(nodes)]:
-            plates.append((f"pilote {pile.id}", AreaPlate(final[frozenset(nodes)], (cap.pile.size, cap.pile.size), shape)))
-    for column, nodes in zip(cap.columns, column_nodes, strict=True):
-        if final[frozenset(nodes)]:
-            plates.append((f"columna {column.id}", AreaPlate(final[frozenset(nodes)], (column.cx, column.cy))))
+    areas = [(f"pilote {pile.id}", nodes, (pile.x, pile.y, bottom), (cap.pile.size, cap.pile.size), shape)
+             for pile, nodes in zip(cap.piles, pile_nodes, strict=True)]
+    areas += [(f"columna {column.id}", nodes, (column.offset_x, column.offset_y, top), (column.cx, column.cy), "rectangle")
+              for column, nodes in zip(cap.columns, column_nodes, strict=True)]
+    for name, nodes, centre, size, form in areas:
+        inside = {j for j in area_nodes(layout.nodes, centre, size, form, _PLATE_LEVEL) if j in used}
+        taken = tuple(sorted({j for j, o in enumerate(origin) if o in nodes} | inside))
+        if taken:
+            plates.append((name, AreaPlate(taken, size, form, centre[:2])))
     return layout, tuple(tuple(load) for load in loads), tuple(plates), warnings
 
 

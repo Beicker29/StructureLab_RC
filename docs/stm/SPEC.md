@@ -76,8 +76,14 @@ NSR-10, Apéndice C-A, leídas de los PDF de `references/` en la fase F5.
     del pilote a tensión para los tirantes verticales; extremo por franja o cadena (recto → 90° → 180° → diámetro menor),
     automático sin `end` y fijo con él, en el cabezal y en 2D (2026-12-12). Ángulos menores de 25°: medidos, ninguno de la
     GO; quedan en FAIL (geometría, F8b), con el agudo entre ejes de 23.2.7 (decisiones del usuario, D-203).
+  - [x] F8a-3: limpieza del modelo 3D (D-204): un cruce sobre un nudo existente lo reutiliza (sin nudos duplicados) y
+    cada placa del cabezal toma los nudos de su área (bielas internas a la zona). Los cruces por ancho entre bielas en
+    3D quedan fuera: ninguna vía medida (nudo en el cruce con reconexión, lazo externo de HG15, prohibir la biela más
+    débil, subir `joint_fraction`) terminó sin cruces con el volumen ≤ 5 %; la verificación los muestra como FAIL de
+    cabida (2026-12-19).
   - [ ] F8b: búsqueda de costo sobre las dimensiones con el STM (arreglos, h y f′c del diseño de cabezales, D-141), con
-    tope de tiempo.
+    tope de tiempo. Reporta cuántos candidatos se descartan solo por FAIL de cabida por cruces; si son la mayoría, se
+    avisa al usuario antes de seguir (D-204).
   - [ ] F8c: franjas concentradas declarables, choque entre la malla y los tirantes, cabida de la pata del gancho y el
     costo de las regiones 2D.
 

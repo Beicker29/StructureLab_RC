@@ -20,13 +20,13 @@
     "cabezal_pilotes_etabs_drawing.json": "35f00fd749afb9b86d4e6c82c454b1e261c129c07353061376a1568a07bd41e0"
   },
   "examples/aci_318_25/cabezales/una_columna/pruebas/cabezal_stm.json": {
-    "resultado.json": "f50ea603f9ee74dc7b91805428da1a228da043927fd567ed3197bfd979d1abb9",
-    "memoria.txt": "fc333b5513613c2095236b3a13db91e983c8070039114ddf41dcdc13ec1ba9bd",
-    "cabezal_stm_drawing.json": "d3486510722607138f4be54eaf012703d198237a81157c8cb4ce11d7f9e2f1d5"
+    "resultado.json": "e19b2922f23a37a33bfaef2ec3e1540e1411f28dfcdf4da84b8b5b9e38dc2b0a",
+    "memoria.txt": "d429de99c1938fafbef11e49f9ba1ea897a48cbcfdae4c720e7705db563fdd89",
+    "cabezal_stm_drawing.json": "3bc86898f6ca262cc6470f0f802a0b98a3c6dd7db9cabeaf550c3a001bb6d7e1"
   },
   "examples/aci_318_25/cabezales/una_columna/pruebas/cabezal_stm_escenarios.json": {
-    "resultado.json": "4d08293907c0f773f5679ae2c9c6cb23fec259a327743cd6e5a17dd3a6839192",
-    "memoria.txt": "4836cc62575ff36576941ca481713404782dd5194ace235a944c82a4b6dcd660",
+    "resultado.json": "2b56a40fc810ff2f62b154e301d09c0af43f5b79243ac925a38de640b224440a",
+    "memoria.txt": "7e6470eb7ebb27525df0e827b1fe53e8bbf10ec06db9ad01ee8860035ecc999c",
     "cabezal_stm_escenarios_drawing.json": "67c71dd0dbdb48b761c9c41c137c612d6aae6dedaa7200e5c56e1bf98443d51f"
   },
   "examples/aci_318_25/cabezales/una_columna/pruebas/cabezal_stm_tres_pilotes.json": {
@@ -272,8 +272,8 @@
     "cabezal_stm_drawing.json": "4c883f8b18c13f721f1038cda302ed3f97e81c55070e6f1916c4f56cd91a7378"
   },
   "examples/nsr_10/cabezales/una_columna/pruebas/cabezal_stm_escenarios.json": {
-    "resultado.json": "150766fa7c6c1646a51f966be939b6ecf89c19326f2e6593e8d7c98ebbf4236a",
-    "memoria.txt": "ed9ef018530e635139873a50faaf70fc7d229b48af0dd864c4a3f86a203207ce",
+    "resultado.json": "45ed1b288863c8d5b8efa698e607da10225dee5c579e26b0c74faf415aa1c5f3",
+    "memoria.txt": "891b9ce473559b42e30ba7e51d8507fb316cfbd23b1b55feddfc39664fd56e99",
     "cabezal_stm_escenarios_drawing.json": "67c71dd0dbdb48b761c9c41c137c612d6aae6dedaa7200e5c56e1bf98443d51f"
   },
   "examples/nsr_10/cabezales/una_columna/pruebas/cabezal_stm_tres_pilotes.json": {

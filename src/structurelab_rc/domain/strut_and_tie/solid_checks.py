@@ -224,7 +224,7 @@ def _locate(plate: AreaPlate, layout: LayoutResult, domain: PrismDomain, details
     xs = [layout.nodes[n][0] for n in plate.nodes]
     ys = [layout.nodes[n][1] for n in plate.nodes]
     zs = [layout.nodes[n][2] for n in plate.nodes]
-    center = (sum(xs) / len(xs), sum(ys) / len(ys))
+    center = plate.center or (sum(xs) / len(xs), sum(ys) / len(ys))
     level = sum(zs) / len(zs)
     inward = 1.0 if level - domain.z0 <= domain.z1 - level else -1.0
     if plate.shape == CIRCLE:
