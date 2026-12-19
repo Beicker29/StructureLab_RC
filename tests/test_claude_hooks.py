@@ -1,6 +1,7 @@
 """El hook de protección de Claude Code (.claude/hooks/proteger.py): pide confirmación al editar lo congelado (con la ruta
 contra la raíz del repo y sin distinguir mayúsculas), niega Set-Content y Add-Content (y sus alias sc y ac) sobre .py,
-.md y .json, y pide confirmación cuando no puede leer el evento, en lugar de dejar pasar en silencio."""
+.md, .json, .toml y .csv cuando son un comando (no un texto que los menciona), pide confirmación si su destino no se
+puede leer y cuando no puede leer el evento, en lugar de dejar pasar en silencio."""
 
 import importlib.util
 import json
@@ -66,6 +67,11 @@ def test_free_paths_pass(path: str) -> None:
     "sc x.py 'hola'",  # alias de Set-Content
     "ac README.md 'linea'",  # alias de Add-Content
     "Set-Content -Value ('a|b') -Path x.py",  # una barra dentro del valor
+    "sc src/structurelab_rc/data/rebar.csv 'x'",  # datos en CSV
+    "sc pyproject.toml 'x'",  # y en TOML
+    "powershell -Command \"Set-Content x.py 'a'\"",  # dentro de powershell -Command
+    "git status; Set-Content -LiteralPath 'docs\\a b.md' -Value 'x'",  # ruta entre comillas, en la segunda sentencia
+    "foreach ($f in $files) { Add-Content x.json 'a' }",  # dentro de un bloque
 ])
 def test_ansi_writers_on_text_files_are_denied(command: str) -> None:
     verdict = PROTEGER.decide(_shell(command), ROOT)
@@ -79,9 +85,26 @@ def test_ansi_writers_on_text_files_are_denied(command: str) -> None:
     "Set-Content log.txt 'a'; python tests\\x.py",  # el .py es de otro comando
     "sc.exe query spooler",  # no es el alias ni hay un archivo de texto
     "python -m pytest tests/test_claude_hooks.py",
+    # el cmdlet solo mencionado en un texto: no es un comando
+    "grep -n \"def test\\|Set-Content\\|sc \" tests/test_claude_hooks.py",
+    "git commit -m @'\nNo usar Set-Content x.py para escribir\n'@",
+    "python - <<'EOF'\nimport os\n# Set-Content x.py\nprint(1)\nEOF\necho listo",
+    "echo 'Set-Content x.md'",
+    "python -c \"print('sc x.py')\"",
 ])
 def test_other_commands_pass(command: str) -> None:
     assert PROTEGER.decide(_shell(command), ROOT) is None
+    assert PROTEGER.decide(_shell(command, "Bash"), ROOT) is None
+
+
+@pytest.mark.parametrize("command", [
+    "Set-Content $f 'a'",
+    "Add-Content -Path $(Join-Path src x.py) -Value 'a'",
+])
+def test_a_writer_to_an_unreadable_target_asks(command: str) -> None:
+    """Con el destino en una variable o una expresión no se sabe el archivo: se pide confirmación."""
+    verdict = PROTEGER.decide(_shell(command), ROOT)
+    assert verdict is not None and verdict[0] == "ask"
 
 
 def test_unreadable_input_asks() -> None:
