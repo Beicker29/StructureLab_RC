@@ -4,7 +4,7 @@ Generado por `tools/make_decisions_index.py` a partir de [decisions.md](decision
 actualizarlo: `python tools/make_decisions_index.py`. El tema sale de palabras clave del título: es una guía para
 buscar, no una clasificación oficial. La línea es la del encabezado en decisions.md.
 
-204 decisiones y 2 consultas abiertas.
+205 decisiones y 2 consultas abiertas.
 
 ## Decisiones por número
 
@@ -45,7 +45,7 @@ buscar, no una clasificación oficial. La línea es la del encabezado en decisio
 | [D-033](decisions.md#d-033-vc-y-avmin-frente-a-los-ejemplos-de-cortante-de-wight) | Vc y Av,min frente a los ejemplos de cortante de Wight | Vigas | 242 |
 | [D-034](decisions.md#d-034-entrada-para-torsión) | entrada para torsión | Vigas | 249 |
 | [D-035](decisions.md#d-035-barras-de-esquina-y-área-de-aℓ) | barras de esquina y área de Aℓ | Despiece y dibujo | 260 |
-| [D-036](decisions.md#d-036-alas-en-torsión) | alas en torsión | Zapata combinada y T invertida | 267 |
+| [D-036](decisions.md#d-036-alas-en-torsión) | alas en torsión | Vigas | 267 |
 | [D-037](decisions.md#d-037-combinación-de-cortante-y-torsión-en-los-estribos) | combinación de cortante y torsión en los estribos | Despiece y dibujo | 279 |
 | [D-038](decisions.md#d-038-aℓmin-frente-al-ejemplo-7-2-de-wight) | Aℓ,min frente al ejemplo 7-2 de Wight | Vigas | 292 |
 | [D-039](decisions.md#d-039-orden-de-las-subfases) | orden de las subfases | General y arquitectura | 299 |
@@ -137,10 +137,10 @@ buscar, no una clasificación oficial. La línea es la del encabezado en decisio
 | [D-125](decisions.md#d-125-despiece-de-zapatas-v3-fase-4a) | despiece de zapatas (v3 Fase 4A) | Zapata aislada y suelo | 2233 |
 | [D-126](decisions.md#d-126-dibujo-del-refuerzo-de-zapatas-v3-fase-4b) | dibujo del refuerzo de zapatas (v3 Fase 4B) | Zapata aislada y suelo | 2259 |
 | [D-127](decisions.md#d-127-el-costo-del-diseño-sale-de-la-cartilla) | el costo del diseño sale de la cartilla | Despiece y dibujo | 2285 |
-| [D-128](decisions.md#d-128-cálculo-del-equilibrio-con-cargas-mayoradas-y-presiones-de-las-combinaciones-últimas-en-la-memoria) | cálculo del equilibrio con cargas mayoradas y presiones de las combinaciones últimas en la memoria | Memoria y resultados | 2333 |
+| [D-128](decisions.md#d-128-cálculo-del-equilibrio-con-cargas-mayoradas-y-presiones-de-las-combinaciones-últimas-en-la-memoria) | cálculo del equilibrio con cargas mayoradas y presiones de las combinaciones últimas en la memoria | Zapata aislada y suelo | 2333 |
 | [D-129](decisions.md#d-129-clase-del-empalme-con-el-as-requerido-de-cada-grupo-de-barras-v3-fase-4a) | clase del empalme con el As requerido de cada grupo de barras (v3 Fase 4A) | Despiece y dibujo | 2356 |
 | [D-130](decisions.md#d-130-planta-de-localización-de-las-zapatas-v3-fase-4b) | planta de localización de las zapatas (v3 Fase 4B) | Zapata aislada y suelo | 2401 |
-| [D-131](decisions.md#d-131-d-reportado-en-la-flexión-como-centroide-de-las-fuerzas-del-acero-en-tracción) | d reportado en la flexión como centroide de las fuerzas del acero en tracción | Zapata combinada y T invertida | 2441 |
+| [D-131](decisions.md#d-131-d-reportado-en-la-flexión-como-centroide-de-las-fuerzas-del-acero-en-tracción) | d reportado en la flexión como centroide de las fuerzas del acero en tracción | Vigas | 2441 |
 | [D-132](decisions.md#d-132-plantas-de-refuerzo-al-estilo-de-los-planos-de-despiece-planta-de-geometría-y-una-capa-por-diámetro) | plantas de refuerzo al estilo de los planos de despiece, planta de geometría y una capa por diámetro | Despiece y dibujo | 2484 |
 | [D-133](decisions.md#d-133-cartilla-dl-net-dli-para-el-pedido-de-acero-figurado) | cartilla DL-NET (.dli) para el pedido de acero figurado | Despiece y dibujo | 2511 |
 | [D-134](decisions.md#d-134-extremos-de-las-barras-declarados-por-grupo-recta-gancho-de-90-180-o-135) | extremos de las barras declarados por grupo (recta, gancho de 90°, 180° o 135°) | Despiece y dibujo | 2547 |
@@ -214,17 +214,18 @@ buscar, no una clasificación oficial. La línea es la del encabezado en decisio
 | [D-202](decisions.md#d-202-stm-fase-f8a-1-las-combinaciones-como-escenarios-y-el-refuerzo-envolvente) | STM, fase F8a-1: las combinaciones como escenarios y el refuerzo envolvente | General y arquitectura | 6428 |
 | [D-203](decisions.md#d-203-stm-fase-f8a-2-pasadores-anclaje-del-pilote-y-extremos-que-propone-la-envolvente) | STM, fase F8a-2: pasadores, anclaje del pilote y extremos que propone la envolvente | Cabezal sobre pilotes | 6533 |
 | [D-204](decisions.md#d-204-stm-fase-f8a-3-nudos-de-cruce-reutilizados-y-placas-que-toman-los-nudos-de-su-área-los-cruces-por-ancho-en-3d-fuera) | STM, fase F8a-3: nudos de cruce reutilizados y placas que toman los nudos de su área; los cruces por ancho en 3D, fuera | General y arquitectura | 6656 |
+| [D-205](decisions.md#d-205-oráculo-de-cabezales-la-tracción-de-servicio-del-pilote) | Oráculo de cabezales: la tracción de servicio del pilote | Cabezal sobre pilotes | 6742 |
 
 ## Decisiones por tema
 
 - **Muro de contención** (8): D-173, D-175, D-176, D-177, D-179, D-180, D-181, D-183
-- **Cabezal sobre pilotes** (10): D-138, D-140, D-141, D-143, D-145, D-152, D-166, D-200, D-201, D-203
+- **Cabezal sobre pilotes** (11): D-138, D-140, D-141, D-143, D-145, D-152, D-166, D-200, D-201, D-203, D-205
 - **Diseño por tipologías** (12): D-069, D-074, D-075, D-077, D-078, D-111, D-146, D-153, D-155, D-157, D-171, D-172
-- **Zapata combinada y T invertida** (45): D-036, D-080, D-081, D-082, D-084, D-085, D-088, D-091, D-093, D-094, D-095, D-099, D-101, D-103, D-104, D-106, D-107, D-108, D-109, D-110, D-112, D-113, D-114, D-115, D-116, D-117, D-118, D-119, D-120, D-122, D-131, D-136, D-142, D-148, D-149, D-151, D-154, D-156, D-158, D-163, D-164, D-165, D-167, D-169, D-170
-- **Zapata aislada y suelo** (19): D-052, D-053, D-054, D-055, D-056, D-059, D-061, D-063, D-065, D-070, D-072, D-079, D-083, D-086, D-092, D-125, D-126, D-130, D-168
+- **Zapata combinada y T invertida** (43): D-080, D-081, D-082, D-084, D-085, D-088, D-091, D-093, D-094, D-095, D-099, D-101, D-103, D-104, D-106, D-107, D-108, D-109, D-110, D-112, D-113, D-114, D-115, D-116, D-117, D-118, D-119, D-120, D-122, D-136, D-142, D-148, D-149, D-151, D-154, D-156, D-158, D-163, D-164, D-165, D-167, D-169, D-170
+- **Zapata aislada y suelo** (20): D-052, D-053, D-054, D-055, D-056, D-059, D-061, D-063, D-065, D-070, D-072, D-079, D-083, D-086, D-092, D-125, D-126, D-128, D-130, D-168
 - **Despiece y dibujo** (20): D-035, D-037, D-040, D-045, D-048, D-066, D-097, D-127, D-129, D-132, D-133, D-134, D-147, D-150, D-159, D-160, D-161, D-162, D-194, D-196
-- **Memoria y resultados** (8): D-050, D-058, D-068, D-100, D-102, D-105, D-128, D-195
-- **Vigas** (25): D-005, D-009, D-015, D-019, D-020, D-021, D-022, D-024, D-025, D-026, D-027, D-032, D-033, D-034, D-038, D-046, D-047, D-060, D-062, D-064, D-087, D-089, D-090, D-123, D-124
+- **Memoria y resultados** (7): D-050, D-058, D-068, D-100, D-102, D-105, D-195
+- **Vigas** (27): D-005, D-009, D-015, D-019, D-020, D-021, D-022, D-024, D-025, D-026, D-027, D-032, D-033, D-034, D-036, D-038, D-046, D-047, D-060, D-062, D-064, D-087, D-089, D-090, D-123, D-124, D-131
 - **Entrada, ETABS y ejemplos** (15): D-003, D-013, D-018, D-023, D-042, D-044, D-051, D-073, D-096, D-098, D-135, D-137, D-139, D-144, D-182
 - **General y arquitectura** (42): D-001, D-002, D-004, D-006, D-007, D-008, D-010, D-011, D-012, D-014, D-016, D-017, D-028, D-029, D-030, D-031, D-039, D-041, D-043, D-049, D-057, D-067, D-071, D-076, D-121, D-174, D-178, D-184, D-185, D-186, D-187, D-188, D-189, D-190, D-191, D-192, D-193, D-197, D-198, D-199, D-202, D-204
 
@@ -232,5 +233,5 @@ buscar, no una clasificación oficial. La línea es la del encabezado en decisio
 
 | Consulta | Título | Elemento o tema | Línea |
 | --- | --- | --- | --- |
-| [C-017](decisions.md#c-017-presión-del-suelo-bajo-una-combinada-trapezoidal-o-en-planta-t-fase-b-de-d-163) | presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163) | Zapata combinada y T invertida | 6744 |
-| [C-016](decisions.md#c-016-páginas-restantes-de-la-fe-de-erratas-del-aci-318-25-si) | páginas restantes de la fe de erratas del ACI 318-25 (SI) | General y arquitectura | 6765 |
+| [C-017](decisions.md#c-017-presión-del-suelo-bajo-una-combinada-trapezoidal-o-en-planta-t-fase-b-de-d-163) | presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163) | Zapata combinada y T invertida | 6763 |
+| [C-016](decisions.md#c-016-páginas-restantes-de-la-fe-de-erratas-del-aci-318-25-si) | páginas restantes de la fe de erratas del ACI 318-25 (SI) | General y arquitectura | 6784 |

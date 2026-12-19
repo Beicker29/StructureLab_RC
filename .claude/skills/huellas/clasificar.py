@@ -17,12 +17,21 @@ import glob
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 FINGERPRINTS = "tests/fingerprints.json"
+
+
+def version_key(path: str) -> list[tuple[int, int | str]]:
+    """La clave de orden de la versión de la carpeta app-<versión> de GitHub Desktop: los trozos numéricos como números y
+    los demás como texto, cada uno con su tipo delante para que nunca se comparen un número y un texto (una versión con
+    sufijo, p. ej. 3.4.10-beta1, lanzaba TypeError)."""
+    version = Path(path).parts[-6][4:]
+    return [(0, int(part)) if part.isdigit() else (1, part) for part in re.split(r"(\d+)", version) if part]
 
 
 def git_executable() -> str:
@@ -32,8 +41,7 @@ def git_executable() -> str:
         return found
     pattern = os.path.join(os.environ.get("LOCALAPPDATA", ""), "GitHubDesktop", "app-*", "resources", "app", "git", "cmd",
                            "git.exe")
-    candidates = sorted(glob.glob(pattern), key=lambda path: [int(part) if part.isdigit() else part
-                                                               for part in Path(path).parts[-6][4:].split(".")])
+    candidates = sorted(glob.glob(pattern), key=version_key)
     if not candidates:
         sys.exit("No encuentro git: ni en el PATH ni en GitHub Desktop.")
     return candidates[-1]

@@ -58,3 +58,17 @@ def test_theme_and_slug() -> None:
     assert tool.theme("precedencia de estados") == tool.GENERAL
     assert tool.slug("D-178: `limit` de `bar_options` por designación") == "d-178-limit-de-bar_options-por-designación"
     assert tool.slug("D-176: muro, fase A2: talud") == "d-176-muro-fase-a2-talud"
+
+
+def test_themes_match_whole_words() -> None:
+    """El tema compara palabras completas (con el plural regular y sin tildes), no subcadenas: «en t» no coincide con «en
+    torsión» ni «ala» con «paralelo»; las claves que son prefijo (tipolog) siguen siéndolo."""
+    tool = _tool()
+    assert tool.theme("Refuerzo en torsión de la viga") == "Vigas"
+    assert tool.theme("Barras en tracción") == "Despiece y dibujo"
+    assert tool.theme("Ejecución en paralelo") == tool.GENERAL
+    assert tool.theme("Viga en T invertida con ala") == "Zapata combinada y T invertida"
+    assert tool.theme("Diseño por tipologías") == "Diseño por tipologías"
+    assert tool.theme("Secciones de los cabezales") == "Cabezal sobre pilotes"
+    assert tool.theme("Presiones bajo la base") == "Zapata aislada y suelo"
+    assert tool.theme("Archivo .dli de DL-NET") == "Despiece y dibujo"

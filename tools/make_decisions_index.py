@@ -2,7 +2,8 @@
 decisión (D-xxx) y de cada consulta abierta (C-xxx). No modifica decisions.md.
 
 El elemento o tema se asigna por palabras clave del título, en un orden fijo (la primera regla que coincide), así que es
-una guía para buscar, no una clasificación oficial. El índice es generado: no se edita a mano.
+una guía para buscar, no una clasificación oficial. Se comparan palabras completas, con el plural regular (-s, -es) y
+sin tildes; una clave terminada en «*» es un prefijo. El índice es generado: no se edita a mano.
 
 Uso, desde la raíz del repo:
     python tools/make_decisions_index.py           # reescribe el índice
@@ -13,6 +14,7 @@ Uso, desde la raíz del repo:
 import argparse
 import re
 import sys
+import unicodedata
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -20,11 +22,11 @@ DECISIONS = ROOT / "docs" / "decisions.md"
 INDEX = ROOT / "docs" / "decisions_index.md"
 HEADING = re.compile(r"^### ((?:D|C)-\d{3}): (.+?)\s*$")
 
-# (tema, palabras clave del título en minúsculas): gana la primera que coincide.
+# (tema, palabras clave del título en minúsculas; «*» al final, prefijo): gana la primera que coincide.
 THEMES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Muro de contención", ("muro", "voladizo", "pantalla", "talón", "contención")),
     ("Cabezal sobre pilotes", ("cabezal", "pilote")),
-    ("Diseño por tipologías", ("tipolog",)),
+    ("Diseño por tipologías", ("tipolog*",)),
     ("Zapata combinada y T invertida", ("combinada", "t invertida", "en t", "franja", "viga larga")),
     ("Zapata aislada y suelo", ("zapata", "pedestal", "presión", "suelo", "pasiva", "punzonamiento", "pasador", "freático",
                                 "medianera")),
@@ -37,9 +39,24 @@ THEMES: tuple[tuple[str, tuple[str, ...]], ...] = (
 GENERAL = "General y arquitectura"
 
 
+def _plain(text: str) -> str:
+    """En minúsculas y sin tildes (la ñ y la ü también pierden la marca; basta para comparar)."""
+    return "".join(c for c in unicodedata.normalize("NFD", text.lower()) if not unicodedata.combining(c))
+
+
+def _pattern(word: str) -> re.Pattern[str]:
+    """La clave como palabra completa (no pegada a otra letra o cifra), con el plural -s o -es; con «*», como prefijo."""
+    if word.endswith("*"):
+        return re.compile(rf"(?<!\w){re.escape(_plain(word[:-1]))}")
+    return re.compile(rf"(?<!\w){re.escape(_plain(word))}(?:s|es)?(?!\w)")
+
+
+_PATTERNS = tuple((name, tuple(_pattern(word) for word in words)) for name, words in THEMES)
+
+
 def theme(title: str) -> str:
-    lowered = title.lower()
-    return next((name for name, words in THEMES if any(word in lowered for word in words)), GENERAL)
+    plain = _plain(title)
+    return next((name for name, patterns in _PATTERNS if any(p.search(plain) for p in patterns)), GENERAL)
 
 
 def slug(title: str) -> str:
