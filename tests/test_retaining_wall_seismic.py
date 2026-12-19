@@ -318,8 +318,9 @@ def test_each_situation_uses_its_declared_minimums() -> None:
 
 @pytest.mark.parametrize("profile", ["aci-318-25", "nsr-10"])
 def test_each_situation_cites_its_clauses(profile: str) -> None:
-    """D-177: los casos estáticos citan la estabilidad de las zapatas; los de construcción y con sismo, los del muro (en la
-    NSR-10, la tabla H.6.9-1). La presión admisible cita siempre la de las zapatas."""
+    """D-177: los casos estáticos citan la estabilidad y el contacto de las zapatas (el contacto, el del perfil, D-206);
+    los de construcción y con sismo, los del muro (en la NSR-10, la tabla H.6.9-1). La presión admisible cita siempre la
+    de las zapatas."""
     soil = RetainingSoil.model_validate(internal_soil(sliding_safety_factor_seismic=1.05, overturning_safety_factor_seismic=2.0,
                                                       min_contact_fraction_seismic=0.75, sliding_safety_factor_construction=1.6,
                                                       overturning_safety_factor_construction=3.0))
@@ -332,7 +333,7 @@ def test_each_situation_cites_its_clauses(profile: str) -> None:
     rules = PROFILES[profile]
     footing, situations = rules.footing.clauses(), rules.retaining_wall.clauses()
     clauses = {(check.name, check.case): check.clause for check in stability_checks(rules, own, soil, stability_thrust(own, soil))}
-    expected = {"D+H": (footing["stability"], footing["stability"]),
+    expected = {"D+H": (footing["stability"], footing["contact"]),
                 "D construccion": (situations["construction_stability"], situations["construction_contact"]),
                 "D+H+E": (situations["seismic_stability"], situations["seismic_contact"]),
                 # construcción con sismo: el sismo prevalece (como en case_minimums)
@@ -340,8 +341,7 @@ def test_each_situation_cites_its_clauses(profile: str) -> None:
     for case, (stability, contact) in expected.items():
         assert clauses[(SLIDING, case)] == clauses[(OVERTURNING, case)] == stability
         assert clauses[(BEARING, case)] == footing["bearing"]
-        if case != "D+H":
-            assert clauses[(CONTACT, case)] == contact
+        assert clauses[(CONTACT, case)] == contact
     if profile == "nsr-10":
         assert "H.6.9-1" in situations["seismic_stability"] and "H.6.9-1" in situations["construction_contact"]
     else:  # D-179: 13.2.6.1 cubre «bearing effects», así que el contacto también lo cita

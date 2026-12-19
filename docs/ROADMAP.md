@@ -214,14 +214,6 @@ Problemas pendientes de la auditoría de solo lectura (`results/auditoria.md`, l
   Separar por elemento (p. ej. `reporting/document/<elemento>.py`) y repartir `_detailing` por elemento antes de que el
   próximo elemento (sótano o gravedad) pase el límite. Sin cambiar resultados: las huellas deben quedar iguales.
 
-Pendiente de D-179 (ACI 318-25 13.2.6.1 cubre «bearing effects»):
-
-- **El contacto de los casos estáticos** (zapatas y muros) sigue citando `CONTACT_CLAUSE` de
-  `domain/footing/service.py` («D-052, mínimo declarado por el usuario»), común a los dos perfiles. Para que en el ACI cite
-  13.2.6.1, llevar el numeral del contacto a `codes/<perfil>/` (el ACI con 13.2.6.1, la NSR-10 con el suyo) y usarlo en
-  `domain/footing/service.py` y en `domain/retaining_wall/stability.py`. Cambiarían los textos de numerales de todas las
-  zapatas y muros ACI (y quizá de los cabezales, si comparten el contacto): huellas de muchos ejemplos, solo en textos.
-
 ## Diferido
 
 - Algoritmo genético: para la geometría de la zapata combinada y la T (con el refuerzo determinista actual y la cota de

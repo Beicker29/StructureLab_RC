@@ -4721,7 +4721,7 @@
   - Con esto, lo que decían D-177 y `muros.md` sobre el contacto en el ACI queda correcto, sin cambiar su texto.
 - **Alcance:** solo los numerales del contacto del muro en los casos con sismo y de construcción, los que viven en el
   perfil. El contacto de los casos estáticos (zapatas y muro) usa `CONTACT_CLAUSE` de `domain/footing/service.py`, común
-  a los dos perfiles («D-052, mínimo declarado por el usuario»); no cambia (ver la consulta en el cierre de esta tarea).
+  a los dos perfiles («D-052, mínimo declarado por el usuario»); no cambia (ver la consulta en el cierre de esta tarea); resuelto en D-206.
 - **Control:** `test_each_situation_cites_its_clauses` comprueba que en el ACI los cuatro numerales por situación empiezan
   por 13.2.6.1.
 - **Huellas:** se espera que cambie solo `examples/aci_318_25/muros/voladizo/pruebas/muro_sismo.json` (los textos
@@ -6757,6 +6757,25 @@
     único cambio de los JSON es el caso de tracción.
 - **Valores de referencia (cambio registrado):** `tests/oracles/aci_318_25/derived_pile_cap.json` y
   `tests/oracles/nsr_10/derived_pile_cap.json`, con un caso nuevo cada uno; los demás valores no cambian.
+
+### D-206: el contacto estático cita el numeral del perfil (ACI 13.2.6.1; NSR-10, D-052)
+
+- **Fecha:** 2026-12-19
+- **Problema** (pendiente de D-179): el contacto de los casos estáticos de las zapatas y del muro citaba en los dos
+  perfiles `CONTACT_CLAUSE` de `domain/footing/service.py`, «D-052 (minimo declarado por el usuario)», sin numeral y
+  fuera del perfil, aunque D-179 había decidido que en el ACI 13.2.6.1 («bearing effects») cubre el contacto.
+- **Decisión del usuario (la recomendación):**
+  - El numeral del contacto pasa al perfil, `codes/<perfil>/footing.py`, con la clave `contact`.
+  - ACI: «13.2.6.1 (bearing effects); minimo declarado por el usuario (D-052, D-179)», lo que D-179 ya decidió.
+  - NSR-10 (opción A): «D-052 (minimo declarado por el usuario)», sin numeral. La alternativa de remitir al Título H (y,
+    en el muro, a la tabla H.6.9-1 en el caso estático) se descartó por ahora: exigía confirmar en el PDF que esa tabla
+    tiene una fila estática y que aplica a las zapatas.
+- **Implementación:** `domain/footing/service.py` y `domain/retaining_wall/stability.py` leen el numeral del perfil; se
+  quita `CONTACT_CLAUSE`. Los casos con sismo y de construcción del muro no cambian (D-177, D-179).
+- **Pruebas** (fallaban antes de implementar): el contacto de cada zapata del oráculo de servicio cita el numeral del
+  perfil, también sin equilibrio con el suelo; en el muro, el caso estático cita el contacto de las zapatas.
+- **Huellas (cambio registrado):** cambian solo los textos del numeral del contacto, en el resultado y la memoria, de
+  los 30 ejemplos ACI de zapatas y muros; ningún número ni estado. Los NSR-10 y los cabezales no cambian.
 
 ## Consultas abiertas
 

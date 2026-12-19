@@ -75,3 +75,16 @@ def test_factored_cases_are_not_checked_for_bearing() -> None:
 
     assert [(check.name, check.status) for check in checks] == [(BEARING, Status.INCOMPLETE)]
     assert "no tiene casos de servicio" in checks[0].errors[0].message
+
+
+@pytest.mark.parametrize(("profile", "start"), [("aci-318-25", "13.2.6.1 (bearing effects)"), ("nsr-10", "D-052")])
+def test_the_contact_cites_its_profile_clause(profile: str, start: str) -> None:
+    """D-206: el contacto cita el numeral del perfil. En el ACI, 13.2.6.1 («bearing effects», D-179); en la NSR-10, el
+    mínimo declarado (D-052), sin numeral. También en el caso sin equilibrio con el suelo."""
+    oracle = _oracle(FOLDERS[profile])
+    soil = Soil.model_validate(oracle["soil"])
+    clause = PROFILES[profile].footing.clauses()["contact"]
+    assert clause.startswith(start)
+    for case in oracle["cases"]:
+        checks = {check.name: check for check in service_checks(PROFILES[profile], _footing(case), soil)}
+        assert checks[CONTACT].clause == clause

@@ -4,7 +4,7 @@ Generado por `tools/make_decisions_index.py` a partir de [decisions.md](decision
 actualizarlo: `python tools/make_decisions_index.py`. El tema sale de palabras clave del título: es una guía para
 buscar, no una clasificación oficial. La línea es la del encabezado en decisions.md.
 
-205 decisiones y 2 consultas abiertas.
+206 decisiones y 2 consultas abiertas.
 
 ## Decisiones por número
 
@@ -215,6 +215,7 @@ buscar, no una clasificación oficial. La línea es la del encabezado en decisio
 | [D-203](decisions.md#d-203-stm-fase-f8a-2-pasadores-anclaje-del-pilote-y-extremos-que-propone-la-envolvente) | STM, fase F8a-2: pasadores, anclaje del pilote y extremos que propone la envolvente | Cabezal sobre pilotes | 6533 |
 | [D-204](decisions.md#d-204-stm-fase-f8a-3-nudos-de-cruce-reutilizados-y-placas-que-toman-los-nudos-de-su-área-los-cruces-por-ancho-en-3d-fuera) | STM, fase F8a-3: nudos de cruce reutilizados y placas que toman los nudos de su área; los cruces por ancho en 3D, fuera | General y arquitectura | 6656 |
 | [D-205](decisions.md#d-205-oráculo-de-cabezales-la-tracción-de-servicio-del-pilote) | Oráculo de cabezales: la tracción de servicio del pilote | Cabezal sobre pilotes | 6742 |
+| [D-206](decisions.md#d-206-el-contacto-estático-cita-el-numeral-del-perfil-aci-13261-nsr-10-d-052) | el contacto estático cita el numeral del perfil (ACI 13.2.6.1; NSR-10, D-052) | General y arquitectura | 6761 |
 
 ## Decisiones por tema
 
@@ -227,11 +228,11 @@ buscar, no una clasificación oficial. La línea es la del encabezado en decisio
 - **Memoria y resultados** (7): D-050, D-058, D-068, D-100, D-102, D-105, D-195
 - **Vigas** (27): D-005, D-009, D-015, D-019, D-020, D-021, D-022, D-024, D-025, D-026, D-027, D-032, D-033, D-034, D-036, D-038, D-046, D-047, D-060, D-062, D-064, D-087, D-089, D-090, D-123, D-124, D-131
 - **Entrada, ETABS y ejemplos** (15): D-003, D-013, D-018, D-023, D-042, D-044, D-051, D-073, D-096, D-098, D-135, D-137, D-139, D-144, D-182
-- **General y arquitectura** (42): D-001, D-002, D-004, D-006, D-007, D-008, D-010, D-011, D-012, D-014, D-016, D-017, D-028, D-029, D-030, D-031, D-039, D-041, D-043, D-049, D-057, D-067, D-071, D-076, D-121, D-174, D-178, D-184, D-185, D-186, D-187, D-188, D-189, D-190, D-191, D-192, D-193, D-197, D-198, D-199, D-202, D-204
+- **General y arquitectura** (43): D-001, D-002, D-004, D-006, D-007, D-008, D-010, D-011, D-012, D-014, D-016, D-017, D-028, D-029, D-030, D-031, D-039, D-041, D-043, D-049, D-057, D-067, D-071, D-076, D-121, D-174, D-178, D-184, D-185, D-186, D-187, D-188, D-189, D-190, D-191, D-192, D-193, D-197, D-198, D-199, D-202, D-204, D-206
 
 ## Consultas abiertas
 
 | Consulta | Título | Elemento o tema | Línea |
 | --- | --- | --- | --- |
-| [C-017](decisions.md#c-017-presión-del-suelo-bajo-una-combinada-trapezoidal-o-en-planta-t-fase-b-de-d-163) | presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163) | Zapata combinada y T invertida | 6763 |
-| [C-016](decisions.md#c-016-páginas-restantes-de-la-fe-de-erratas-del-aci-318-25-si) | páginas restantes de la fe de erratas del ACI 318-25 (SI) | General y arquitectura | 6784 |
+| [C-017](decisions.md#c-017-presión-del-suelo-bajo-una-combinada-trapezoidal-o-en-planta-t-fase-b-de-d-163) | presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163) | Zapata combinada y T invertida | 6782 |
+| [C-016](decisions.md#c-016-páginas-restantes-de-la-fe-de-erratas-del-aci-318-25-si) | páginas restantes de la fe de erratas del ACI 318-25 (SI) | General y arquitectura | 6803 |

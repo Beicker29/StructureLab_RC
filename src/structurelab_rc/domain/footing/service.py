@@ -19,7 +19,6 @@ from structurelab_rc.model.footing import Footing, FootingBase, FootingLoad, Soi
 
 BEARING = "Presion admisible del suelo"
 CONTACT = "Contacto con el suelo"
-CONTACT_CLAUSE = "D-052 (minimo declarado por el usuario)"
 _REGIONS = {"A": "triangular", "B": "pentagonal", "C": "total", "D": "trapezoidal en x", "E": "trapezoidal en y"}
 
 
@@ -60,6 +59,7 @@ def _case_checks(profile: Profile, footing: FootingBase, soil: Soil, load: Footi
     values: tuple[tuple[str, float], ...] = (("N", resultant.n), ("Mx base", resultant.mx), ("My base", resultant.my))
     bearing_clause = profile.footing.clauses()["bearing"]
     stability_clause = profile.footing.clauses()["stability"]
+    contact_clause = profile.footing.clauses()["contact"]  # D-206
     ex, ey = resultant.ex, resultant.ey
     try:
         if ex is None or ey is None:
@@ -69,7 +69,7 @@ def _case_checks(profile: Profile, footing: FootingBase, soil: Soil, load: Footi
         failure = invalid_input(f"Sin equilibrio con el suelo: {error}", member=footing.id, case=load.case)
         return [
             Check(BEARING, Status.FAIL, (failure,), bearing_clause, values=values, member=footing.id, case=load.case),
-            Check(CONTACT, Status.FAIL, (failure,), CONTACT_CLAUSE, values=values, member=footing.id, case=load.case),
+            Check(CONTACT, Status.FAIL, (failure,), contact_clause, values=values, member=footing.id, case=load.case),
             Check(SLIDING, Status.FAIL, (failure,), stability_clause, values=values, member=footing.id, case=load.case),
             Check(OVERTURNING, Status.FAIL, (failure,), stability_clause, values=values, member=footing.id, case=load.case),
         ]
@@ -89,7 +89,7 @@ def _case_checks(profile: Profile, footing: FootingBase, soil: Soil, load: Footi
               capacity=capacity, unit="N/mm2", values=bearing_values, note=bearing_note, member=footing.id, case=load.case),
         # La razón es el mínimo exigido sobre la fracción en contacto: cumple con razón ≤ 1.
         # Áreas en contacto y mínima (D-103): la comparación que la memoria muestra en la combinación de menor contacto.
-        Check(CONTACT, Status.PASS if contact_ok else Status.FAIL, clause=CONTACT_CLAUSE, demand=soil.min_contact_fraction,
+        Check(CONTACT, Status.PASS if contact_ok else Status.FAIL, clause=contact_clause, demand=soil.min_contact_fraction,
               capacity=fraction, values=(*values, ("contacto", fraction), ("A contacto", fraction * footing.area),
                                          ("A minima", soil.min_contact_fraction * footing.area)),
               note=region, member=footing.id, case=load.case),

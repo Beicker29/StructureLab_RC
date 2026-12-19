@@ -31,7 +31,7 @@ from dataclasses import dataclass
 
 from structurelab_rc.codes.registry import Profile
 from structurelab_rc.domain.check import Check
-from structurelab_rc.domain.footing.service import BEARING, CONTACT, CONTACT_CLAUSE
+from structurelab_rc.domain.footing.service import BEARING, CONTACT
 from structurelab_rc.domain.footing.stability import OVERTURNING, SLIDING
 from structurelab_rc.domain.retaining_wall.section import wall_section, weight
 from structurelab_rc.domain.retaining_wall.thrust import Thrust, case_thrust
@@ -166,14 +166,15 @@ def stability_checks(profile: Profile, wall: RetainingWall, soil: RetainingSoil,
 
 
 def _situation_clauses(case: WallCase, footing: dict[str, str], wall: dict[str, str]) -> dict[str, str]:
-    """Los numerales de la presión, la estabilidad y el contacto del caso: los de las zapatas en los casos estáticos y,
-    en los casos con sismo y de construcción, los del muro (D-177; en la NSR-10, la tabla H.6.9-1)."""
+    """Los numerales de la presión, la estabilidad y el contacto del caso: los de las zapatas en los casos estáticos (el
+    contacto, el del perfil, D-206) y, en los casos con sismo y de construcción, los del muro (D-177; en la NSR-10, la
+    tabla H.6.9-1)."""
     if case.seismic is not None:
         situation = "seismic"
     elif not case.backfill:
         situation = "construction"
     else:
-        return {"bearing": footing["bearing"], "stability": footing["stability"], "contact": CONTACT_CLAUSE}
+        return {"bearing": footing["bearing"], "stability": footing["stability"], "contact": footing["contact"]}
     return {"bearing": footing["bearing"], "stability": wall[f"{situation}_stability"], "contact": wall[f"{situation}_contact"]}
 
 

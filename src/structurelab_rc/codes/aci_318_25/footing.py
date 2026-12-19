@@ -17,6 +17,8 @@ def clauses() -> dict[str, str]:
     return {
         "bearing": "13.3.1.1",
         "stability": "13.2.6.1",
+        # D-179, D-206: 13.2.6.1 cubre «bearing effects»; la fracción mínima en contacto la declara el usuario (D-052)
+        "contact": "13.2.6.1 (bearing effects); minimo declarado por el usuario (D-052, D-179)",
         "strength": "13.2.6.6 y 13.2.7.1",
         "net_tensile_strain": "8.3.3.1",
         "min_reinforcement": "8.6.1.1",
