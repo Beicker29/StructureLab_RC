@@ -15,16 +15,19 @@ neutras que después reutilizan las vigas.
 criterios en [docs/stm/SPEC.md](stm/SPEC.md)). Falta, en este orden:
 
 1. **STM del cabezal con excentricidad grande** (D-209): con el sismo completo de los ejemplos, el caso `0.9D+EX` deja un
-   pilote casi descargado y el LP da un modelo difuso (15 a 20 nudos: zonas nodales superpuestas, ángulos biela–tirante,
-   anclajes cortos y cruces); sin malla superior para el momento negativo. Hoy el diseño STM solo halla solución con
-   sismo moderado.
+   pilote casi descargado y el LP da un modelo difuso (15 a 23 nudos: zonas nodales superpuestas, ángulos biela–tirante,
+   anclajes cortos y cruces). Lo mismo pasa con `joint` cuando los casos no son proporcionales (por eso el formato
+   recomienda `scenarios` con sismo). Incluye la **malla superior**, que el STM no propone para el momento negativo de
+   los escenarios con sismo. Hoy el diseño STM solo halla solución con sismo moderado (`diseno_cabezal_stm`).
 2. **F8c:** franjas concentradas declarables, choque entre la malla y los tirantes, cabida de la pata del gancho y el
    costo de las regiones 2D.
-3. **F5c, combinaciones desde cargas base:** diferida hasta después de F6 (decisión del usuario, 2026-12-09).
+3. **Tiempo del diseño STM del cabezal** (D-209): con el sismo completo, cada diseño tomó de 44 a 51 min con 7 procesos
+   (72 evaluaciones del STM en los cuatro diseños medidos), y el tope de tiempo se excede en lo que tardan las evaluaciones en curso
+   (hasta 640 s medidos). Revisarlo después del punto 1, que cambia el tamaño de los modelos.
+4. **F5c, combinaciones desde cargas base:** diferida hasta después de F6 (decisión del usuario, 2026-12-09).
 
 Abiertos del STM 3D (D-203, D-204), para el diagnóstico (medidos en D-209):
 
-- **Malla superior:** el STM no la propone para el momento negativo de los escenarios con sismo.
 - **Cruces por ancho entre bielas:** quedan como FAIL de cabida. Ninguna vía medida (nudo en el cruce con reconexión,
   lazo externo de HG15, prohibir la biela más débil, subir `joint_fraction`) terminó sin cruces con el volumen ≤ 5 %.
   En F8b ninguna candidata se descartó solo por ellos.
