@@ -4549,7 +4549,8 @@
   2. Verticales de la pantalla continuas desde la malla inferior hasta la corona, con el extremo declarado al pie y
      empalmes por longitud comercial; sin cortes (quedan para el diseño, fase B).
   3. Corona con el gancho declarado (`stem.crown_end`, 90° o 180°). La verificación revisa que quepa (su pata, la de la
-     cartilla, entre los recubrimientos de la pantalla) y el diseño probará el de 90° y, si no cabe, el de 180°.
+     cartilla, entre los recubrimientos de la pantalla) y el diseño probará el de 90° y, si no cabe, el de 180°. Con
+     180° el código medía 8db hasta D-207, que lo corrige y revisa también los ganchos de la base.
   4. Las dos láminas de la referencia: geometría (con el relleno sombreado) y detallado (corte con rótulos, barras
      despiezadas y alzado de la cara del relleno), más la cartilla.
 - **Implementación:** `domain/retaining_wall/detailing.py` (las corridas, con los ganchos, el empalme y la clase de las
@@ -6776,6 +6777,56 @@
   perfil, también sin equilibrio con el suelo; en el muro, el caso estático cita el contacto de las zapatas.
 - **Huellas (cambio registrado):** cambian solo los textos del numeral del contacto, en el resultado y la memoria, de
   los 30 ejemplos ACI de zapatas y muros; ningún número ni estado. Los NSR-10 y los cabezales no cambian.
+
+### D-207: los ganchos del muro se revisan con la pata de la cartilla, y también los de la base
+
+- **Origen (2026-12-19):** las aserciones de geometría del dibujo del muro (auditoría del 2026-12-02, problema 4)
+  mostraron barras fuera del concreto en dos ejemplos congelados:
+  - En `muro_sobrecarga` y `muro_lindero`, el gancho de 180° de la corona sale por la cara opuesta de la pantalla. La
+    revisión medía la U por su ancho exterior (D + 2db = 8db: en `muro_sobrecarga`, 177.6 mm frente a 203.2
+    disponibles, PASS), pero el dibujo traza la C de la cartilla (250 mm, el desarrollo de DL-NET, D-147). D-175 ya
+    pedía «su pata, la de la cartilla»: con 180°, el código se apartaba de la decisión.
+  - En `muro_lindero`, las barras superiores de la base llevan gancho de 90° en los extremos; su pata (B = 300 mm) se
+    dibuja hacia abajo y sale 4.8 mm por la cara inferior. Ninguna verificación revisaba los ganchos de la base.
+- **Decisión del usuario:**
+  1. Regla: lo dibujado es lo de DL-NET. El dibujo no cambia; se corrige la revisión.
+  2. La revisión del gancho usa la pata de la cartilla (la L del de 90° o la U del de 180°), no 8db. Si la pata es
+     mayor que el espesor menos los dos recubrimientos, FAIL: no es construible.
+  3. Con 180°, se mantiene además la U ≥ 8db como chequeo de doblez. Se implementa como U ≥ D + 2db con el diámetro de
+     doblado del perfil (`bend_width`), que es 8db hasta el N.° 8 (D = 6db) y crece con las barras mayores.
+  4. Los ganchos de los extremos de las transversales de la base (`base.top.end`, `base.bottom.end`), hacia adentro de
+     la base, se revisan igual, con el espesor de la base menos los dos recubrimientos: «Gancho de la base, barras
+     superiores» y «Gancho de la base, barras inferiores». Los ganchos de los extremos de las barras a lo largo del muro
+     (horizontales de la pantalla y longitudinales de la base) no entran: van en el plano del alzado.
+- **Implementación:**
+  - Una sola revisión, `hook_fit_check` en `domain/retaining_wall/slab.py`, para la corona (`stem.py`) y la base
+    (`base.py`).
+  - `detailing/schedule.py`: `hook_leg`, que devolvía 8db para el de 180°, se reemplaza por `bend_width`, y se elimina
+    `_hook_parts`, que quedó sin uso.
+  - El diseño (`design/retaining_wall/search.py`) arregla los ganchos de la base con la barra de su pieza; la corona
+    sigue probando primero el de 90° y luego el de 180°.
+  - Glosario: «Gancho de la base».
+- **Consecuencia:** con el redondeo de DL-NET a 50 mm, la U mide 200 mm del N.° 3 al N.° 5, 250 mm en el N.° 6 y el
+  N.° 7 y 300 mm en el N.° 8. Una pantalla de 300 mm con recubrimientos de 50.8 mm (espacio de 198.4 mm) ya no admite
+  el gancho de 180° de un N.° 4. La rejilla chica de `test_no_cheaper_geometry_passes_in_a_small_grid` pasa a
+  pantallas de 300 a 350 mm, porque la de 250 a 300 quedó sin solución; lo que la prueba revisa no cambia.
+- **Pruebas** (fallaban antes de implementar), con valores calculados a mano (Tabla 25.3.1 y la convención de DL-NET,
+  como el control de D-175) en `tests/test_retaining_wall_detailing.py`, en los dos perfiles:
+  - En `muro_sobrecarga`, la U del N.° 7 (250 mm) no cabe en 203.2 mm (FAIL, con el ancho del doblez de 8db) y la del
+    N.° 4 (200 mm) sí.
+  - En `muro_lindero`, la L del N.° 6 (300 mm) no cabe en 228.6 mm.
+  - En `tests/test_retaining_wall_drawing.py`, una barra sale del concreto en el dibujo solo si la revisión de su gancho
+    da FAIL, y al revés.
+- **Huellas (cambio registrado):** cambian las 18 de los muros, en los dos perfiles. En todas cambia la demanda del
+  gancho de la corona (la U en lugar de 8db) y su detalle (el ancho del doblez). Pasan a FAIL las coronas de
+  `muro_sobrecarga` (cara del relleno) y de `muro_lindero` (las dos caras), y la base de `muro_lindero`. Con eso,
+  `muro_sobrecarga` del ACI (el ejemplo 4 del manual, con la corona a 180° que añadió D-175) pasa de PASS a FAIL; el de
+  la NSR-10 y los dos `muro_lindero` ya eran FAIL por otras verificaciones. Los LEEME lo anotan.
+- **Diseños que cambian** (f'c = 21 MPa en los cuatro): la pantalla de 300 mm ya no admite la U de la corona.
+  - `diseno_muro_voladizo` (los dos perfiles): pantalla 300 → 350, talón 1800 → 1600, verticales del relleno
+    N.° 6 c/150 → N.° 5 c/125. Costo +4.0 % en el ACI y +1.0 % en la NSR-10.
+  - `diseno_muro_sismo`: pantalla 300 → 400, talón 2200 → 2000, verticales del relleno N.° 6 c/100 → N.° 6 c/150.
+    Costo +3.0 % en el ACI y +1.7 % en la NSR-10.
 
 ## Consultas abiertas
 

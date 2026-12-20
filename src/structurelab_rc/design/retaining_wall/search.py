@@ -62,6 +62,7 @@ def _steel_names() -> dict[str, str]:
               base_part.LONGITUDINAL: "longitudinal", base_part.LONGITUDINAL_SPACING: "longitudinal",
               base_part.HEEL_DEVELOPMENT: "top", base_part.TOE_DEVELOPMENT: "bottom",
               base_part.HEEL_BOTTOM_DEVELOPMENT: "bottom", base_part.TOE_TOP_DEVELOPMENT: "top",  # D-181
+              base_part.TOP_HOOK: "top", base_part.BOTTOM_HOOK: "bottom",  # D-207
               stem_part.CROWN_BACK: "crown back", stem_part.CROWN_FRONT: "crown front"}
     for part, piece in ((base_part.HEEL, "top"), (base_part.TOE, "bottom")):
         names |= {f"{prefix} {part}": piece for prefix in ("Flexion", "Acero minimo", "Separacion maxima", "Separacion por agrietamiento")}

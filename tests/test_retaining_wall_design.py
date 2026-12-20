@@ -76,11 +76,13 @@ def test_the_designed_wall_passes_the_verification(tmp_path: Path) -> None:
 
 
 def test_no_cheaper_geometry_passes_in_a_small_grid() -> None:
-    """Con todas las geometrías de una rejilla chica reforzadas y verificadas, sin poda, la más barata es la del diseño."""
+    """Con todas las geometrías de una rejilla chica reforzadas y verificadas, sin poda, la más barata es la del diseño. La
+    pantalla va de 300 a 350 mm: desde D-207, con la U de la cartilla, el gancho de 180° de un N.° 4 (200 mm) no cabe en
+    300 − 2 × 50.8 y la de 300 mm no tiene solución."""
     raw = _raw() | {"detailing": None, "drawing": None}
     raw["retaining_wall_design"] = raw["retaining_wall_design"] | {
         "fc_options": [21.0], "toe": {"min": 400, "max": 800, "step": 200}, "heel": {"min": 1600, "max": 2000, "step": 200},
-        "stem_thickness": {"min": 250, "max": 300, "step": 50}, "base_thickness": {"min": 400, "max": 500, "step": 100}}
+        "stem_thickness": {"min": 300, "max": 350, "step": 50}, "base_thickness": {"min": 400, "max": 500, "step": 100}}
     ctx = _context(raw)
     wall = ctx.project.retaining_walls[0]
     result = search.design_walls(ctx)

@@ -21,15 +21,14 @@ la cara exterior en tracción ("pantalla, cara exterior").
 
 from dataclasses import replace
 
-from structurelab_rc.detailing.schedule import hook_leg
 from structurelab_rc.domain.basis import Basis
 from structurelab_rc.domain.check import Check
-from structurelab_rc.domain.footing.detailing import bar_hook
 from structurelab_rc.domain.retaining_wall.section import wall_section
 from structurelab_rc.domain.retaining_wall.slab import (
     STRIP,
     Slab,
     flexure_checks,
+    hook_fit_check,
     per_strip,
     reinforcement_checks,
     shear_checks,
@@ -186,23 +185,15 @@ def _severity(check: Check) -> tuple[int, float]:
 
 def _crown_checks(basis: Basis, wall: RetainingWall) -> list[Check]:
     """El gancho declarado de la corona de las verticales de cada cara cabe en la pantalla (decisión del usuario, D-175):
-    su pata dibujada (la L del de 90° o el ancho exterior de la U del de 180°, la de la cartilla) frente al espesor menos
-    los dos recubrimientos. Sin gancho declarado, ninguna."""
+    la pata de la cartilla frente al espesor de la corona (D-176) menos los dos recubrimientos, con el chequeo de doblez
+    del de 180° (hook_fit_check, D-207). Sin gancho declarado, ninguna."""
     crown = wall.stem.crown_end
     if crown is None:
         return []
-    clause = f"{basis.profile.detailing.clauses()['hook']}; cabe en la pantalla (D-175)"
-    room = wall.crown_thickness - 2 * wall.stem_cover  # el espesor de la corona (D-176)
-    checks = []
-    for name, bars in ((CROWN_BACK, wall.stem.back), (CROWN_FRONT, wall.stem.front)):
-        _, diameter = per_strip(basis, bars)
-        hook = bar_hook(basis, diameter, crown)
-        assert hook is not None
-        leg = hook_leg(hook, diameter)
-        note = "" if leg <= room else "no cabe: use un gancho de 180 grados o una pantalla mas gruesa"
-        checks.append(Check(name, status(leg <= room), clause=clause, demand=leg, capacity=room, unit="mm",
-                            values=(("db", diameter),), note=note, member=wall.id))
-    return checks
+    room = wall.crown_thickness - 2 * wall.stem_cover
+    found = (hook_fit_check(basis, name, (bars, crown, room), wall.id)
+             for name, bars in ((CROWN_BACK, wall.stem.back), (CROWN_FRONT, wall.stem.front)))
+    return [check for check in found if check is not None]
 
 
 def _distribution_checks(basis: Basis, wall: RetainingWall) -> list[Check]:

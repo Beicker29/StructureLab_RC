@@ -120,14 +120,6 @@ def round_up(length: float, step: float = ROUNDING) -> float:
     return math.ceil(length / step - 1e-9) * step
 
 
-def _hook_parts(hook: Hook, db: float) -> tuple[float, float, float]:
-    """(lo que el gancho resta al tramo recto exterior, longitud del arco por el eje, pata exterior) de un gancho."""
-    radius = hook.bend_diameter / 2
-    arc = math.radians(hook.angle) * (radius + db / 2)
-    leg = hook.extension + radius + db if hook.angle < _HALF_TURN else hook.bend_diameter + 2 * db
-    return radius + db, arc, leg
-
-
 _QUARTER_TURN = 90  # °
 
 
@@ -146,12 +138,10 @@ def hook_length(hook: Hook, db: float) -> float:
     return round_up(raw, HOOK_ROUNDING)
 
 
-def hook_leg(hook: Hook, db: float) -> float:
-    """Pata que se dibuja de un gancho de barra, en mm: con 90°, su longitud L de la cartilla (hook_length); con 180°, el
-    ancho exterior de la U (D + 2·db)."""
-    if hook.angle == _QUARTER_TURN:
-        return hook_length(hook, db)
-    return _hook_parts(hook, db)[2]
+def bend_width(hook: Hook, db: float) -> float:
+    """Ancho exterior del doblez de un gancho de 180°, en mm: D + 2·db (8db hasta el N.° 8 con D = 6db). La U de la
+    cartilla (hook_length) no puede ser menor (D-207)."""
+    return hook.bend_diameter + 2 * db
 
 
 def _straight_length(run: BarRun, length: float, hooks: tuple[Hook | None, Hook | None]) -> tuple[float, list[tuple[str, float]]]:

@@ -72,50 +72,50 @@
     "cabezal_dos_columnas_drawing.json": "6611d2ec8443277b45372483a699fa85ff92c0e5faec1777969e095182f0c1a0"
   },
   "examples/aci_318_25/muros/voladizo/pruebas/diseno_muro_sismo.json": {
-    "proyecto.json": "943fec98ac052d140ea75a2acb4fa33096e8c54c7ecdf9f7a63af88a093f0068",
-    "resultado.json": "56b559fdceaaceb2e7ae02fc85864012a400ee54d6ce8a21e9c122cb3d079231",
-    "memoria.txt": "79188944509384ab52361cbe5778794a2a0683570a16a1ff512ae1895c5f396d",
-    "diseno_muro_sismo_drawing.json": "f28e9e1f438111a76abbc4824d3d0de656b010d090e714057bc59004bbb253e4"
+    "proyecto.json": "b1364a5077d119288a87c27787559a95664a6372c33be7cbc7aad5d618f74637",
+    "resultado.json": "9f4a4d344910bd7f5db341fc3f6875ff9d5f00578df29b253cbfe409f953d333",
+    "memoria.txt": "c7fa6d9e4627826c04aa665b19934a9779fa3cefebe7e67852a94adcc598236a",
+    "diseno_muro_sismo_drawing.json": "0960fced78d017ffc3a4c641b343279a4f1f0c1433e2f5b57e0738a0043b0d4a"
   },
   "examples/aci_318_25/muros/voladizo/pruebas/diseno_muro_voladizo.json": {
-    "proyecto.json": "8bf136e30188ef3e467c3d9c59b185e4f5b03926a2184e34bc1b3c96b02ed4be",
-    "resultado.json": "be23180707b4401dec92de1b7241863f912a3a8809f65add2a8301f6be23dcb0",
-    "memoria.txt": "f56995973c030223430ba3de38b0fc467bcd2218be3bb7f7af44f5c242fb9495",
-    "diseno_muro_voladizo_drawing.json": "4727d69662a8fb73570d398cd41358def4f9118105a5efab1f3678b77440541f"
+    "proyecto.json": "8a569e84290c3c5a2f440f9cb7f4ef2d23857ea13f8ed85640dee28420e3990e",
+    "resultado.json": "532d3aaaefc9cae467c64e6b085a4db42ad70d5f6712bba249a0a1ab1b068216",
+    "memoria.txt": "d29b4b64c6170ecfbc44186660441d7a71836edb422dea70c4a3b4480c5a84dd",
+    "diseno_muro_voladizo_drawing.json": "63fdd8d5cdceacfd9aa5cedf31c113c2a86474f3d26338e6307f7fcf974564fb"
   },
   "examples/aci_318_25/muros/voladizo/pruebas/muro_lindero.json": {
-    "resultado.json": "da502099705fd0359044d1994154915a86b7081dc346098a94b06df90a66f16c",
-    "memoria.txt": "69b8c03d136c023a63f1d3f43a71080fc6ca8722c588cd5760149cf95856e1b6",
+    "resultado.json": "75db234bd1015d88189ffc2cd5545f86e670ca0299ec5688886ad1a7f04e7a14",
+    "memoria.txt": "b79d183e7660c84b26fb430acf1644fd753fd34199591009530ac80ad307774a",
     "muro_lindero_drawing.json": "e8a9fb5aa8f947118a2e589419be58a2800f4ce35e3cb91a79f2b6f14d12400d"
   },
   "examples/aci_318_25/muros/voladizo/pruebas/muro_llave.json": {
-    "resultado.json": "f93523af1aef2c0c584fec39aeb4fe033f9186fe5a81abe9135d1e9d932e9128",
-    "memoria.txt": "60fc01c429ee94df2f8c8fdfa7338c9df08fa86b9f0db1b7b9d1db81025d3e1f",
+    "resultado.json": "f77ecc7cf6ca26f55dff53222399456f69258e4b7d6526803889b58830fec49a",
+    "memoria.txt": "acbaa59c8d236987d4df94dda0081593e2672032e6d843a03aabab1720c571ec",
     "muro_llave_drawing.json": "058dc8ce13850e22d4a3561512c85bd4773b68b0bf8980edbcad5758175ccb11"
   },
   "examples/aci_318_25/muros/voladizo/pruebas/muro_pantalla_variable.json": {
-    "resultado.json": "d9d3e8863274e96418af82ef5d2759bb712fb587d72d497c2fbc958825c0a24e",
-    "memoria.txt": "c28eabe4d33779fec9cfa3cb16c38fc920a586ab8d959df597120846ca43900a",
+    "resultado.json": "8da6d490ede080f8ca99cca5aac4766f3eb51b6653e20271a110d9b0dab3ed97",
+    "memoria.txt": "e9353c30739878ce4d820c6fa747986160754f38ac9fa55d6370943cb680a51c",
     "muro_pantalla_variable_drawing.json": "fbdf76448c69b10da2f23f0ea0e45cd49fd1b402e023b9432e043b696832e8f3"
   },
   "examples/aci_318_25/muros/voladizo/pruebas/muro_sismo.json": {
-    "resultado.json": "77f565075730dbe0bd18cd5824a9743e1dcbaaeac338279f399056c9f66c071f",
-    "memoria.txt": "efe04a839e7576a2775e0b3bea62a29929f7b499cbfc13da39610c81a1127ac2",
+    "resultado.json": "acb0e7ca2fd9ce86c99a1439a97870909ba5581208a6a8631d4a19adf335ca4a",
+    "memoria.txt": "89af581988ed9518a2e0817a8c8ea2a1b183420bff0ed45dc77e4cd7c2dab455",
     "muro_sismo_drawing.json": "b3a099217709c84ff48bb6882a2dd43c63445befa705af84f306fe7c4630e944"
   },
   "examples/aci_318_25/muros/voladizo/pruebas/muro_sobrecarga.json": {
-    "resultado.json": "390edad733700e5460e9b134450ffcb2a23191cd50a681869dc7cccc700b07d6",
-    "memoria.txt": "64b91599105fb4425c8ba6f05b85ac1b589e3aa8a3f50ebf8d5a2188937ccff3",
+    "resultado.json": "eed1ccc78b8be345b243e3e125ddaf10923943bf3d201dd8151a952d18777e15",
+    "memoria.txt": "9dfa1fed1cdfa2b63f550efe3f1b78533ff236041838bb753d9b8605a63b54e7",
     "muro_sobrecarga_drawing.json": "8165f822769b858dc3810a83a3b78699b54af6e94901d0d133edfa6c18575a1b"
   },
   "examples/aci_318_25/muros/voladizo/pruebas/muro_talud.json": {
-    "resultado.json": "9438cc20b8b4983d296c1d50b506a46ebdebffa2c612d1c9196e7c986fcc1068",
-    "memoria.txt": "4f9099a26271abf4124e82f537c60c330b8527961d8c8643b3a21990f62b9193",
+    "resultado.json": "227f85ecd013a5590f0166360c78023e34e185bc50ff4e1cce6152efea1fe4a0",
+    "memoria.txt": "bece495db1d44f38148efaea5eb203507519ede767eb1449fbea6efb45feb9d3",
     "muro_talud_drawing.json": "ac8b3e42a20dbc0e63035ace5007556e16e943c6e4fa105e993bf44faf83f4a0"
   },
   "examples/aci_318_25/muros/voladizo/pruebas/muro_voladizo.json": {
-    "resultado.json": "d44f219cf15c3ac9a68d006c8de8e6aa35906658fc7c4b2383aadf3d50936641",
-    "memoria.txt": "5b15d7e97e445c01ca874c84ee8d831c794f36021708a40509be4bb079f909f7",
+    "resultado.json": "b8ed75cac3dbf462b6551ced6848c750aaaac9f4b3f670027cd4bcb4e83b3d92",
+    "memoria.txt": "d5cd76cc9554d6ab4d9bb3c9a02bf69b7b3e3cbd1f5e35e68f864e09072ed7b9",
     "muro_voladizo_drawing.json": "97e4150950ee19686fea6e5239d9e2db95c1c52236b78c242f7a631eb4401aa6"
   },
   "examples/aci_318_25/stm/pruebas/viga_combinaciones.json": {
@@ -319,50 +319,50 @@
     "cabezal_dos_columnas_drawing.json": "6611d2ec8443277b45372483a699fa85ff92c0e5faec1777969e095182f0c1a0"
   },
   "examples/nsr_10/muros/voladizo/pruebas/diseno_muro_sismo.json": {
-    "proyecto.json": "bbf75e57a866cbfcea6e30076d749e570bb7394b68172325bc456b282fc548d6",
-    "resultado.json": "7c9da400b43105b35b33c1ac2e6ca7d957b19b535881e734fcd5996211ac5c38",
-    "memoria.txt": "a3977f0d798ada1f86a97c806e2a93c45e9dd79c122449266cb7c4fba0012e4e",
-    "diseno_muro_sismo_drawing.json": "96c27b74ee7242c21d426b06acf4a7730538c70b9b58f2d33b20553cf635e6e7"
+    "proyecto.json": "45babf37cdec07fcb708baa35cd51e18bdb6db3aa7cdbe3dc2467049e1e42c7a",
+    "resultado.json": "26f828fbec29a9ae975cf6d34c8d1b80b1e628dda6b900fd038af8d139c8df68",
+    "memoria.txt": "b9441482fefda9a036f846d335a34af4be0157ed8a9460e68081162650fd853a",
+    "diseno_muro_sismo_drawing.json": "824588c1dc6c67a4354a26faeb65aa21f513f6d494a48d976ecacc46f1914825"
   },
   "examples/nsr_10/muros/voladizo/pruebas/diseno_muro_voladizo.json": {
-    "proyecto.json": "d601abbeae4d8eceb36d50be44d151220bc3a0b0bc45cca1202152e1165a92cd",
-    "resultado.json": "a71a6cff637e961d26d73d5abbb5bf08cf640a417c0ec855acfc762a8680550e",
-    "memoria.txt": "a68bff8f20e07717de5ac7ce9fcf971280f2df078d53b194c97050b5e3905d0e",
-    "diseno_muro_voladizo_drawing.json": "b2963ab8d83eaa95b391e78cf43ba310dc9c466bedcd528f37de0d0b7e7d916d"
+    "proyecto.json": "5df316d633fc204b40edafd97b0935c2db7b7b610ffbcdcfdf4634535618902c",
+    "resultado.json": "2e944827c3cabb05e2c96408bfa207fad2c7caf2e00866047c728cc7fa7efa9c",
+    "memoria.txt": "9a7b645c3fe2f5b85b2acabb15c03490c9ad14c77d575b12ef0cc63cd89c5b46",
+    "diseno_muro_voladizo_drawing.json": "63fdd8d5cdceacfd9aa5cedf31c113c2a86474f3d26338e6307f7fcf974564fb"
   },
   "examples/nsr_10/muros/voladizo/pruebas/muro_lindero.json": {
-    "resultado.json": "715964e96e3d36f47f388657205092c277790f4462e4c406d2fafeada2874f1c",
-    "memoria.txt": "8b1d3b91da3a9b94a95df9387e758f240184dac8ab69db521237c2f42ea3c727",
+    "resultado.json": "3f95b3b8295f070c6f080deb5a2456f95c3379570db7bbaa35a21fffcea398bd",
+    "memoria.txt": "83d4090330703c937039a29850edc7681b978c73c11bc11da8f6a977fd3d0c73",
     "muro_lindero_drawing.json": "e8a9fb5aa8f947118a2e589419be58a2800f4ce35e3cb91a79f2b6f14d12400d"
   },
   "examples/nsr_10/muros/voladizo/pruebas/muro_llave.json": {
-    "resultado.json": "047c0486cb85153c9c5e6fb6533a7cfb559b0b7cb9f51fdc04da3b131934d174",
-    "memoria.txt": "775f793473132ea0eef963b63121ad3c63a4af0f3071e3c9f65d51874ddabcf7",
+    "resultado.json": "ad310d335eea549782ed53659f2b4ff3179804489ef9e3b840f566b6bb7a9873",
+    "memoria.txt": "66df898bf4342ff8edc13bbb10f3a8713edb3cd0bf9dac6c4f082103d0c28a55",
     "muro_llave_drawing.json": "058dc8ce13850e22d4a3561512c85bd4773b68b0bf8980edbcad5758175ccb11"
   },
   "examples/nsr_10/muros/voladizo/pruebas/muro_pantalla_variable.json": {
-    "resultado.json": "6ee518c0b5ed01366d649b6d947d63fa2d2f27987a3e07ddaf7852c10453d786",
-    "memoria.txt": "769861c216761d10d127d8b2f0065ff7ef11ab7a2412d6e161b32ae3590ae809",
+    "resultado.json": "a1b025cfd259b06d321091f14f39dd4ba6f06a2d3fdfd8b26469ad09c15086ba",
+    "memoria.txt": "0d3cdaedfbf59f75d569d72f95e9d9409e00b0d710d34a0f24644cb5e2fd95ef",
     "muro_pantalla_variable_drawing.json": "fbdf76448c69b10da2f23f0ea0e45cd49fd1b402e023b9432e043b696832e8f3"
   },
   "examples/nsr_10/muros/voladizo/pruebas/muro_sismo.json": {
-    "resultado.json": "01b3a321652967a50bcb6bba52cf7320fc6feb7b20b8c30153b9b43bfe33f81e",
-    "memoria.txt": "bfe41322e6878ef89f41392dbc70ed88eaa9e2bc31acec0e5d8b050314c2e795",
+    "resultado.json": "701d326289b6c1fd113a6a4c63e7f43a5a90719ed6183615141bcad6233f5c75",
+    "memoria.txt": "1f2f64162efd2cd33f771054a42c7a979ce93f54ef379967cfed3795e86f6eae",
     "muro_sismo_drawing.json": "b3a099217709c84ff48bb6882a2dd43c63445befa705af84f306fe7c4630e944"
   },
   "examples/nsr_10/muros/voladizo/pruebas/muro_sobrecarga.json": {
-    "resultado.json": "4c739949ef1929ec3605f185903dc4d8b74dff0d4369d5fa999d274d189578de",
-    "memoria.txt": "f63469a3f288bb59abb42fe002bd4d5bc21ec20415dd42f44c6d8846ee612467",
+    "resultado.json": "bffdcf6dbf42fe40ab72292cda6375c243773e766c5bc425896472f4b3886262",
+    "memoria.txt": "edf1b6b43bcee4b1776fa2ed9df749d38421b3f6816e07f25275ab18cb1d61c9",
     "muro_sobrecarga_drawing.json": "8165f822769b858dc3810a83a3b78699b54af6e94901d0d133edfa6c18575a1b"
   },
   "examples/nsr_10/muros/voladizo/pruebas/muro_talud.json": {
-    "resultado.json": "9033d57002a1bbfe6a640a5f78af889d5fb1cf083abeca63fc54e84ee5442966",
-    "memoria.txt": "436f3da5c364cd96cb8cb85468d83b0c55769cda1b076d73e54c5a4d68bf0d60",
+    "resultado.json": "d3c354062acddccfeed8a7faf7fedb1a13fd0c2b17243cc04881176eedecd8ae",
+    "memoria.txt": "3734eb882b8e6eeba8022bc3a493e58547bb77fe8f391bbf6e14961beec16aba",
     "muro_talud_drawing.json": "ac8b3e42a20dbc0e63035ace5007556e16e943c6e4fa105e993bf44faf83f4a0"
   },
   "examples/nsr_10/muros/voladizo/pruebas/muro_voladizo.json": {
-    "resultado.json": "0cf3929e2a0fc42d8e64a16813b33ccf75ccbe0fa564b7da1f2f1465174618e9",
-    "memoria.txt": "d2f7b0e0384e5fc0f71bace9394c66a157e5d0e51cd7d5c7f773c9bdf6a8343d",
+    "resultado.json": "086e28efa9e631a4be9c0b315e19349589e286f10479393831c2f01663d2a9f8",
+    "memoria.txt": "53d4b4e195ae91cffad9e434a8e1606495d90dd1baa5049bb39ab51ad8ac9a26",
     "muro_voladizo_drawing.json": "97e4150950ee19686fea6e5239d9e2db95c1c52236b78c242f7a631eb4401aa6"
   },
   "examples/nsr_10/stm/pruebas/viga_combinaciones.json": {

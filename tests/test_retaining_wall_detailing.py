@@ -5,6 +5,7 @@ de DL-NET (D-147)."""
 import json
 import math
 from pathlib import Path
+from typing import Any
 
 import pytest
 from frozen_examples import frozen
@@ -14,7 +15,7 @@ from structurelab_rc.engine import report_file, verify_file
 from structurelab_rc.model.project import Project
 
 IN = 25.4
-DB7, DB5 = 22.2, 15.9  # mm, catálogo
+DB7, DB6, DB5, DB4 = 22.2, 19.1, 15.9, 12.7  # mm, catálogo
 
 
 def _ceil(value: float, step: float) -> float:
@@ -87,6 +88,35 @@ def test_a_crown_hook_that_does_not_fit_fails(tmp_path: Path) -> None:
     back, front = checks["Gancho de la corona pantalla, cara del relleno"], checks["Gancho de la corona pantalla, cara exterior"]
     assert (str(back.status), back.demand, back.capacity) == ("FAIL", _l90(DB7), pytest.approx(15 * IN - 4 * IN))
     assert str(front.status) == "PASS" and front.demand == _l90(DB5)
+
+
+def _hooks(profile: str, name: str) -> dict[str, Any]:
+    checks = verify_file(frozen(profile, "muros", name))
+    return {check.name: check for check in checks if check.name.startswith("Gancho")}
+
+
+@pytest.mark.parametrize("profile", ["aci_318_25", "nsr_10"])
+def test_the_hook_checks_use_the_cartilla_leg(profile: str) -> None:
+    """D-207: la pata de la revisión es la de la cartilla, la que se dibuja (la U del de 180°, no 8db), frente al espesor
+    menos los dos recubrimientos; con 180°, la U no menor que el ancho del doblez (D + 2db = 8db). En muro_sobrecarga la
+    U del N.° 7 (.25) no cabe en .3048 − 2 × .0508 = .2032; la del N.° 4 (.20) sí."""
+    hooks = _hooks(profile, "muro_sobrecarga.json")
+    back, front = hooks["Gancho de la corona pantalla, cara del relleno"], hooks["Gancho de la corona pantalla, cara exterior"]
+    room = 12 * IN - 4 * IN
+    assert (str(back.status), back.demand, back.capacity) == ("FAIL", _u180(DB7), pytest.approx(room))
+    assert dict(back.values)["ancho del doblez [mm]"] == pytest.approx(8 * DB7)
+    assert (str(front.status), front.demand) == ("PASS", _u180(DB4))
+    assert set(hooks) == {back.name, front.name}  # las barras de la base son rectas: sin revisión de su gancho
+
+
+@pytest.mark.parametrize("profile", ["aci_318_25", "nsr_10"])
+def test_a_base_hook_that_does_not_fit_fails(profile: str) -> None:
+    """D-207: el gancho de 90° de los extremos de las barras superiores de la base de muro_lindero (L del N.° 6 = .30) no
+    cabe en .381 − 2 × .0762 = .2286; las inferiores son rectas."""
+    hooks = _hooks(profile, "muro_lindero.json")
+    top = hooks["Gancho de la base, barras superiores"]
+    assert (str(top.status), top.demand, top.capacity) == ("FAIL", _l90(DB6), pytest.approx(15 * IN - 6 * IN))
+    assert "Gancho de la base, barras inferiores" not in hooks
 
 
 def test_the_wall_detailing_needs_its_length_and_crown() -> None:

@@ -211,7 +211,7 @@ conservan sus nombres (`allowable_pressure_kPa`).
 | `stem.back` | barras | Verticales de la cara del relleno (las de flexión), con el extremo de su pie en la base. |
 | `stem.front` | barras | Verticales de la cara exterior. |
 | `stem.horizontal` | barras | Horizontales de cada cara. |
-| `stem.crown_end` | - | Gancho de las verticales de las dos caras en la corona, `hook90` o `hook180` (D-175). Obligatorio con `detailing`; si se declara, se verifica que quepa en la pantalla. |
+| `stem.crown_end` | - | Gancho de las verticales de las dos caras en la corona, `hook90` o `hook180` (D-175). Obligatorio con `detailing`; si se declara, se verifica que quepa en la pantalla: la pata de la cartilla (la L o la U de DL-NET, la que se dibuja) frente al espesor de la corona menos los dos recubrimientos y, con 180°, la U no menor que el ancho del doblez (D-207). |
 | `base.top` | barras | Transversales superiores (flexión del talón). |
 | `base.bottom` | barras | Transversales inferiores (flexión de la puntera). |
 | `base.longitudinal` | barras | Paralelas al muro en cada cara. |
@@ -390,7 +390,7 @@ Barras (ejes: x de la puntera al talón, y a lo largo del muro, z desde la cara 
 | --- | --- |
 | Pantalla, verticales de la cara del relleno (`stem.back`) y de la cara exterior (`stem.front`) | Continuas desde la malla inferior de la base hasta la corona, con su `end` al pie (gancho hacia la puntera las del relleno y hacia el talón las exteriores) y `stem.crown_end` en la corona, hacia la otra cara; sin cortes (el corte a media altura queda para el diseño). |
 | Pantalla, horizontales de cada cara (`stem.horizontal`) | A lo largo del muro, por dentro de las verticales, de extremo a extremo menos el recubrimiento. |
-| Base, transversales superiores (`base.top`) e inferiores (`base.bottom`) | De la puntera al talón menos el recubrimiento. |
+| Base, transversales superiores (`base.top`) e inferiores (`base.bottom`) | De la puntera al talón menos el recubrimiento, con su `end` en los dos extremos, hacia adentro de la base. Con gancho, se verifica que quepa en el espesor de la base menos los dos recubrimientos, como el de la corona (D-207). |
 | Base, longitudinales de cada cara (`base.longitudinal`) | A lo largo del muro, por dentro de las transversales. |
 
 Clase del empalme con el mayor momento mayorado de su grupo: la pantalla para las verticales del relleno, el talón para

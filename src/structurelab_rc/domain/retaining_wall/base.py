@@ -37,6 +37,7 @@ from structurelab_rc.domain.retaining_wall.slab import (
     STRIP,
     Slab,
     flexure_checks,
+    hook_fit_check,
     per_strip,
     reinforcement_checks,
     shear_checks,
@@ -69,6 +70,8 @@ TOE_DEVELOPMENT = "Desarrollo barras inferiores puntera"
 HEEL_BOTTOM_DEVELOPMENT = "Desarrollo barras inferiores talon"  # D-181
 TOE_TOP_DEVELOPMENT = "Desarrollo barras superiores puntera"  # D-181
 LOADS = "Cargas de la base"
+TOP_HOOK = "Gancho de la base, barras superiores"  # D-207
+BOTTOM_HOOK = "Gancho de la base, barras inferiores"
 
 
 def base_checks(basis: Basis, wall: RetainingWall, soil: RetainingSoil, thrust: Thrust) -> list[Check]:
@@ -368,6 +371,10 @@ def _detailing_checks(basis: Basis, wall: RetainingWall, moments: dict[str, dict
         Check(DEPTH, status(depth >= profile.footing.min_depth()), clause=footing["min_depth"], demand=profile.footing.min_depth(),
               capacity=depth, unit="mm", note="Sobre las barras inferiores", member=member),
     ]
+    room = thickness - 2 * cover  # los ganchos de los extremos de las transversales, hacia adentro de la base (D-207)
+    hooks = (hook_fit_check(basis, name, (bars, bars.end, room), member)
+             for name, bars in ((TOP_HOOK, wall.base.top), (BOTTOM_HOOK, wall.base.bottom)))
+    checks += [check for check in hooks if check is not None]
     return checks + _development_checks(basis, wall, inverted_moments(moments["factored"]))
 
 

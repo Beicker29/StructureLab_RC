@@ -6,6 +6,7 @@ agrietamiento, cortante y límite de dimensiones de la sección)."""
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 
+from structurelab_rc.detailing.schedule import bend_width, hook_length
 from structurelab_rc.domain.basis import Basis
 from structurelab_rc.domain.check import Check, check_from_errors
 from structurelab_rc.domain.flexure_strength import (
@@ -15,6 +16,7 @@ from structurelab_rc.domain.flexure_strength import (
     rectangular_strength,
     service_steel_stress,
 )
+from structurelab_rc.domain.footing.detailing import bar_hook
 from structurelab_rc.domain.shear_strength import concrete_lambda
 from structurelab_rc.domain.status import Status
 from structurelab_rc.errors import StructuredError
@@ -58,6 +60,34 @@ def per_strip(basis: Basis, bar_set: BarSet) -> tuple[float, float]:
     """(área por franja en mm², diámetro en mm) de un grupo de barras."""
     spec = next(bar for bar in basis.bars if bar.designation == bar_set.designation)
     return spec.area_mm2 * STRIP / bar_set.spacing, spec.diameter_mm
+
+
+def hook_fit_check(basis: Basis, name: str, given: tuple[BarSet, str, float], member: str) -> Check | None:
+    """El gancho de un extremo de las barras cabe en la pieza (D-175, D-207): la pata de la cartilla, la que se dibuja (la
+    L del de 90° o la U del de 180°, en la convención de DL-NET, hook_length), frente al espesor menos los dos
+    recubrimientos (room); si no cabe, no es construible. Con 180°, además, la U no menor que el ancho exterior del
+    doblez (D + 2·db, bend_width): el chequeo de doblez. given = (barras, extremo, room). Sin gancho, ninguna."""
+    bars, end, room = given
+    _, diameter = per_strip(basis, bars)
+    hook = bar_hook(basis, diameter, end)
+    if hook is None:
+        return None
+    leg = hook_length(hook, diameter)
+    values: tuple[tuple[str, float], ...] = (("db", diameter),)
+    bend = 0.0
+    half = end == "hook180"
+    if half:
+        bend = bend_width(hook, diameter)
+        values += (("ancho del doblez [mm]", bend),)
+    notes = []
+    if leg > room:
+        alternative = "" if half else "un gancho de 180 grados, "
+        notes.append(f"no cabe: use {alternative}barras de menor diametro o mas espesor")
+    if leg < bend:
+        notes.append("la U de la cartilla es menor que el ancho del doblez")
+    clause = f"{basis.profile.detailing.clauses()['hook']}; cabe en la pieza (D-175, D-207)"
+    return Check(name, status(bend <= leg <= room), clause=clause, demand=leg, capacity=room, unit="mm", values=values,
+                 note="; ".join(notes), member=member)
 
 
 def steel(basis: Basis, slab: Slab) -> Steel:

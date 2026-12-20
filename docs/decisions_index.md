@@ -4,7 +4,7 @@ Generado por `tools/make_decisions_index.py` a partir de [decisions.md](decision
 actualizarlo: `python tools/make_decisions_index.py`. El tema sale de palabras clave del título: es una guía para
 buscar, no una clasificación oficial. La línea es la del encabezado en decisions.md.
 
-206 decisiones y 2 consultas abiertas.
+207 decisiones y 2 consultas abiertas.
 
 ## Decisiones por número
 
@@ -183,43 +183,44 @@ buscar, no una clasificación oficial. La línea es la del encabezado en decisio
 | [D-171](decisions.md#d-171-medición-por-etapas-y-rapidez-del-diseño-por-tipologías-sin-cambiar-resultados) | medición por etapas y rapidez del diseño por tipologías sin cambiar resultados | Diseño por tipologías | 3964 |
 | [D-172](decisions.md#d-172-alertas-de-tipologías-atípicas-en-el-diseño-por-tipologías) | alertas de tipologías atípicas en el diseño por tipologías | Diseño por tipologías | 4045 |
 | [D-173](decisions.md#d-173-muro-de-contención-en-voladizo-una-categoría-nueva) | muro de contención en voladizo, una categoría nueva | Muro de contención | 4100 |
-| [D-174](decisions.md#d-174-control-de-agrietamiento-con-fs-calculado) | control de agrietamiento con fs calculado | General y arquitectura | 4631 |
+| [D-174](decisions.md#d-174-control-de-agrietamiento-con-fs-calculado) | control de agrietamiento con fs calculado | General y arquitectura | 4632 |
 | [D-175](decisions.md#d-175-despiece-y-dibujo-del-muro-en-voladizo) | despiece y dibujo del muro en voladizo | Muro de contención | 4542 |
 | [D-176](decisions.md#d-176-muro-en-voladizo-fase-a2-talud-sobrecarga-pantalla-variable-sin-puntera-o-sin-talón-y-llave-de-cortante) | muro en voladizo, fase A2: talud, sobrecarga, pantalla variable, sin puntera o sin talón y llave de cortante | Muro de contención | 4453 |
 | [D-177](decisions.md#d-177-sismo-pseudoestático-en-el-muro-en-voladizo) | sismo pseudoestático en el muro en voladizo | Muro de contención | 4317 |
-| [D-178](decisions.md#d-178-limit-de-bar_options-por-designación) | `limit` de `bar_options` por designación | General y arquitectura | 4671 |
-| [D-179](decisions.md#d-179-el-contacto-del-muro-cita-aci-318-25-13261-bearing-effects) | el contacto del muro cita ACI 318-25 13.2.6.1 («bearing effects») | Muro de contención | 4708 |
-| [D-180](decisions.md#d-180-diseño-del-muro-en-voladizo-fase-b1) | diseño del muro en voladizo, fase B1 | Muro de contención | 4730 |
-| [D-181](decisions.md#d-181-momento-invertido-de-la-base-del-muro-en-voladizo) | momento invertido de la base del muro en voladizo | Muro de contención | 4779 |
-| [D-182](decisions.md#d-182-los-nudos-de-etabs-se-nombran-por-su-unique-name-no-por-su-label) | los nudos de ETABS se nombran por su Unique Name, no por su Label | Entrada, ETABS y ejemplos | 4818 |
-| [D-183](decisions.md#d-183-fs-al-volcamiento-del-muro-con-el-empuje-sísmico-como-una-sola-fuerza) | FS al volcamiento del muro con el empuje sísmico como una sola fuerza | Muro de contención | 4839 |
-| [D-184](decisions.md#d-184-módulo-de-bielas-y-tirantes-stm-método-alcance-y-fases) | módulo de bielas y tirantes (STM): método, alcance y fases | General y arquitectura | 4874 |
-| [D-185](decisions.md#d-185-stm-fase-f1-dominio-efectivo-malla-y-ground-structure) | STM, fase F1: dominio efectivo, malla y ground structure | General y arquitectura | 4903 |
-| [D-186](decisions.md#d-186-stm-fase-f2-lp-de-volumen-mínimo-con-dos-áreas-y-member-adding) | STM, fase F2: LP de volumen mínimo con dos áreas y member adding | General y arquitectura | 4934 |
-| [D-187](decisions.md#d-187-stm-fase-f3-varias-combinaciones-de-carga) | STM, fase F3: varias combinaciones de carga | General y arquitectura | 4996 |
-| [D-188](decisions.md#d-188-stm-fase-f4a-costo-por-nudo-longitud-de-nudo-de-parkes) | STM, fase F4a: costo por nudo (longitud de nudo de Parkes) | General y arquitectura | 5062 |
-| [D-189](decisions.md#d-189-stm-fase-f4b-optimización-geométrica) | STM, fase F4b: optimización geométrica | General y arquitectura | 5130 |
-| [D-190](decisions.md#d-190-stm-fase-f4c-layout-sin-cruces-de-bielas-con-milp) | STM, fase F4c: layout sin cruces de bielas con MILP | General y arquitectura | 5245 |
-| [D-191](decisions.md#d-191-stm-posproceso-de-cruces-y-fase-f5a-tensiones-normativas-del-lp-y-área-de-los-tirantes) | STM, posproceso de cruces y fase F5a: tensiones normativas del LP y área de los tirantes | General y arquitectura | 5336 |
-| [D-192](decisions.md#d-192-stm-fase-f5b-1-bielas-nudos-con-placa-tirantes-anclaje-y-refuerzo-distribuido-con-la-geometría-real) | STM, fase F5b-1: bielas, nudos con placa, tirantes, anclaje y refuerzo distribuido con la geometría real | General y arquitectura | 5554 |
-| [D-193](decisions.md#d-193-stm-fase-f5b-2-nudos-interiores-sin-placa-y-cabida-del-modelo) | STM, fase F5b-2: nudos interiores sin placa y cabida del modelo | General y arquitectura | 5652 |
-| [D-194](decisions.md#d-194-stm-fase-f6a-entrada-flujo-de-diseño-barras-de-los-tirantes-resultado-y-memoria) | STM, fase F6a: entrada, flujo de diseño, barras de los tirantes, resultado y memoria | Despiece y dibujo | 5734 |
-| [D-195](decisions.md#d-195-stm-fase-f6b-figuras-del-modelo-de-bielas-y-tirantes-en-la-memoria) | STM, fase F6b: figuras del modelo de bielas y tirantes en la memoria | Memoria y resultados | 5825 |
-| [D-196](decisions.md#d-196-stm-fase-f6c-despiece-cartilla-y-dibujo-de-los-tirantes-por-cadena-y-de-la-malla) | STM, fase F6c: despiece, cartilla y dibujo de los tirantes por cadena y de la malla | Despiece y dibujo | 5858 |
-| [D-197](decisions.md#d-197-stm-tirantes-en-varias-capas) | STM, tirantes en varias capas | General y arquitectura | 5911 |
-| [D-198](decisions.md#d-198-stm-fase-f7a-layout-3d-dominio-prismático-lp-simplificación-y-go-en-3d) | STM, fase F7a: layout 3D (dominio prismático, LP, simplificación y GO en 3D) | General y arquitectura | 5965 |
-| [D-199](decisions.md#d-199-stm-fase-f7b-verificaciones-3d-bielas-nudos-con-placa-tirantes-restricción-y-cabida) | STM, fase F7b: verificaciones 3D (bielas, nudos con placa, tirantes, restricción y cabida) | General y arquitectura | 6053 |
-| [D-200](decisions.md#d-200-stm-fase-f7c-el-stm-como-método-de-los-cabezales-sobre-pilotes) | STM, fase F7c: el STM como método de los cabezales sobre pilotes | Cabezal sobre pilotes | 6166 |
-| [D-201](decisions.md#d-201-stm-fase-f7d-el-stm-diseña-el-refuerzo-del-cabezal) | STM, fase F7d: el STM diseña el refuerzo del cabezal | Cabezal sobre pilotes | 6312 |
-| [D-202](decisions.md#d-202-stm-fase-f8a-1-las-combinaciones-como-escenarios-y-el-refuerzo-envolvente) | STM, fase F8a-1: las combinaciones como escenarios y el refuerzo envolvente | General y arquitectura | 6428 |
-| [D-203](decisions.md#d-203-stm-fase-f8a-2-pasadores-anclaje-del-pilote-y-extremos-que-propone-la-envolvente) | STM, fase F8a-2: pasadores, anclaje del pilote y extremos que propone la envolvente | Cabezal sobre pilotes | 6533 |
-| [D-204](decisions.md#d-204-stm-fase-f8a-3-nudos-de-cruce-reutilizados-y-placas-que-toman-los-nudos-de-su-área-los-cruces-por-ancho-en-3d-fuera) | STM, fase F8a-3: nudos de cruce reutilizados y placas que toman los nudos de su área; los cruces por ancho en 3D, fuera | General y arquitectura | 6656 |
-| [D-205](decisions.md#d-205-oráculo-de-cabezales-la-tracción-de-servicio-del-pilote) | Oráculo de cabezales: la tracción de servicio del pilote | Cabezal sobre pilotes | 6742 |
-| [D-206](decisions.md#d-206-el-contacto-estático-cita-el-numeral-del-perfil-aci-13261-nsr-10-d-052) | el contacto estático cita el numeral del perfil (ACI 13.2.6.1; NSR-10, D-052) | General y arquitectura | 6761 |
+| [D-178](decisions.md#d-178-limit-de-bar_options-por-designación) | `limit` de `bar_options` por designación | General y arquitectura | 4672 |
+| [D-179](decisions.md#d-179-el-contacto-del-muro-cita-aci-318-25-13261-bearing-effects) | el contacto del muro cita ACI 318-25 13.2.6.1 («bearing effects») | Muro de contención | 4709 |
+| [D-180](decisions.md#d-180-diseño-del-muro-en-voladizo-fase-b1) | diseño del muro en voladizo, fase B1 | Muro de contención | 4731 |
+| [D-181](decisions.md#d-181-momento-invertido-de-la-base-del-muro-en-voladizo) | momento invertido de la base del muro en voladizo | Muro de contención | 4780 |
+| [D-182](decisions.md#d-182-los-nudos-de-etabs-se-nombran-por-su-unique-name-no-por-su-label) | los nudos de ETABS se nombran por su Unique Name, no por su Label | Entrada, ETABS y ejemplos | 4819 |
+| [D-183](decisions.md#d-183-fs-al-volcamiento-del-muro-con-el-empuje-sísmico-como-una-sola-fuerza) | FS al volcamiento del muro con el empuje sísmico como una sola fuerza | Muro de contención | 4840 |
+| [D-184](decisions.md#d-184-módulo-de-bielas-y-tirantes-stm-método-alcance-y-fases) | módulo de bielas y tirantes (STM): método, alcance y fases | General y arquitectura | 4875 |
+| [D-185](decisions.md#d-185-stm-fase-f1-dominio-efectivo-malla-y-ground-structure) | STM, fase F1: dominio efectivo, malla y ground structure | General y arquitectura | 4904 |
+| [D-186](decisions.md#d-186-stm-fase-f2-lp-de-volumen-mínimo-con-dos-áreas-y-member-adding) | STM, fase F2: LP de volumen mínimo con dos áreas y member adding | General y arquitectura | 4935 |
+| [D-187](decisions.md#d-187-stm-fase-f3-varias-combinaciones-de-carga) | STM, fase F3: varias combinaciones de carga | General y arquitectura | 4997 |
+| [D-188](decisions.md#d-188-stm-fase-f4a-costo-por-nudo-longitud-de-nudo-de-parkes) | STM, fase F4a: costo por nudo (longitud de nudo de Parkes) | General y arquitectura | 5063 |
+| [D-189](decisions.md#d-189-stm-fase-f4b-optimización-geométrica) | STM, fase F4b: optimización geométrica | General y arquitectura | 5131 |
+| [D-190](decisions.md#d-190-stm-fase-f4c-layout-sin-cruces-de-bielas-con-milp) | STM, fase F4c: layout sin cruces de bielas con MILP | General y arquitectura | 5246 |
+| [D-191](decisions.md#d-191-stm-posproceso-de-cruces-y-fase-f5a-tensiones-normativas-del-lp-y-área-de-los-tirantes) | STM, posproceso de cruces y fase F5a: tensiones normativas del LP y área de los tirantes | General y arquitectura | 5337 |
+| [D-192](decisions.md#d-192-stm-fase-f5b-1-bielas-nudos-con-placa-tirantes-anclaje-y-refuerzo-distribuido-con-la-geometría-real) | STM, fase F5b-1: bielas, nudos con placa, tirantes, anclaje y refuerzo distribuido con la geometría real | General y arquitectura | 5555 |
+| [D-193](decisions.md#d-193-stm-fase-f5b-2-nudos-interiores-sin-placa-y-cabida-del-modelo) | STM, fase F5b-2: nudos interiores sin placa y cabida del modelo | General y arquitectura | 5653 |
+| [D-194](decisions.md#d-194-stm-fase-f6a-entrada-flujo-de-diseño-barras-de-los-tirantes-resultado-y-memoria) | STM, fase F6a: entrada, flujo de diseño, barras de los tirantes, resultado y memoria | Despiece y dibujo | 5735 |
+| [D-195](decisions.md#d-195-stm-fase-f6b-figuras-del-modelo-de-bielas-y-tirantes-en-la-memoria) | STM, fase F6b: figuras del modelo de bielas y tirantes en la memoria | Memoria y resultados | 5826 |
+| [D-196](decisions.md#d-196-stm-fase-f6c-despiece-cartilla-y-dibujo-de-los-tirantes-por-cadena-y-de-la-malla) | STM, fase F6c: despiece, cartilla y dibujo de los tirantes por cadena y de la malla | Despiece y dibujo | 5859 |
+| [D-197](decisions.md#d-197-stm-tirantes-en-varias-capas) | STM, tirantes en varias capas | General y arquitectura | 5912 |
+| [D-198](decisions.md#d-198-stm-fase-f7a-layout-3d-dominio-prismático-lp-simplificación-y-go-en-3d) | STM, fase F7a: layout 3D (dominio prismático, LP, simplificación y GO en 3D) | General y arquitectura | 5966 |
+| [D-199](decisions.md#d-199-stm-fase-f7b-verificaciones-3d-bielas-nudos-con-placa-tirantes-restricción-y-cabida) | STM, fase F7b: verificaciones 3D (bielas, nudos con placa, tirantes, restricción y cabida) | General y arquitectura | 6054 |
+| [D-200](decisions.md#d-200-stm-fase-f7c-el-stm-como-método-de-los-cabezales-sobre-pilotes) | STM, fase F7c: el STM como método de los cabezales sobre pilotes | Cabezal sobre pilotes | 6167 |
+| [D-201](decisions.md#d-201-stm-fase-f7d-el-stm-diseña-el-refuerzo-del-cabezal) | STM, fase F7d: el STM diseña el refuerzo del cabezal | Cabezal sobre pilotes | 6313 |
+| [D-202](decisions.md#d-202-stm-fase-f8a-1-las-combinaciones-como-escenarios-y-el-refuerzo-envolvente) | STM, fase F8a-1: las combinaciones como escenarios y el refuerzo envolvente | General y arquitectura | 6429 |
+| [D-203](decisions.md#d-203-stm-fase-f8a-2-pasadores-anclaje-del-pilote-y-extremos-que-propone-la-envolvente) | STM, fase F8a-2: pasadores, anclaje del pilote y extremos que propone la envolvente | Cabezal sobre pilotes | 6534 |
+| [D-204](decisions.md#d-204-stm-fase-f8a-3-nudos-de-cruce-reutilizados-y-placas-que-toman-los-nudos-de-su-área-los-cruces-por-ancho-en-3d-fuera) | STM, fase F8a-3: nudos de cruce reutilizados y placas que toman los nudos de su área; los cruces por ancho en 3D, fuera | General y arquitectura | 6657 |
+| [D-205](decisions.md#d-205-oráculo-de-cabezales-la-tracción-de-servicio-del-pilote) | Oráculo de cabezales: la tracción de servicio del pilote | Cabezal sobre pilotes | 6743 |
+| [D-206](decisions.md#d-206-el-contacto-estático-cita-el-numeral-del-perfil-aci-13261-nsr-10-d-052) | el contacto estático cita el numeral del perfil (ACI 13.2.6.1; NSR-10, D-052) | General y arquitectura | 6762 |
+| [D-207](decisions.md#d-207-los-ganchos-del-muro-se-revisan-con-la-pata-de-la-cartilla-y-también-los-de-la-base) | los ganchos del muro se revisan con la pata de la cartilla, y también los de la base | Muro de contención | 6781 |
 
 ## Decisiones por tema
 
-- **Muro de contención** (8): D-173, D-175, D-176, D-177, D-179, D-180, D-181, D-183
+- **Muro de contención** (9): D-173, D-175, D-176, D-177, D-179, D-180, D-181, D-183, D-207
 - **Cabezal sobre pilotes** (11): D-138, D-140, D-141, D-143, D-145, D-152, D-166, D-200, D-201, D-203, D-205
 - **Diseño por tipologías** (12): D-069, D-074, D-075, D-077, D-078, D-111, D-146, D-153, D-155, D-157, D-171, D-172
 - **Zapata combinada y T invertida** (43): D-080, D-081, D-082, D-084, D-085, D-088, D-091, D-093, D-094, D-095, D-099, D-101, D-103, D-104, D-106, D-107, D-108, D-109, D-110, D-112, D-113, D-114, D-115, D-116, D-117, D-118, D-119, D-120, D-122, D-136, D-142, D-148, D-149, D-151, D-154, D-156, D-158, D-163, D-164, D-165, D-167, D-169, D-170
@@ -234,5 +235,5 @@ buscar, no una clasificación oficial. La línea es la del encabezado en decisio
 
 | Consulta | Título | Elemento o tema | Línea |
 | --- | --- | --- | --- |
-| [C-017](decisions.md#c-017-presión-del-suelo-bajo-una-combinada-trapezoidal-o-en-planta-t-fase-b-de-d-163) | presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163) | Zapata combinada y T invertida | 6782 |
-| [C-016](decisions.md#c-016-páginas-restantes-de-la-fe-de-erratas-del-aci-318-25-si) | páginas restantes de la fe de erratas del ACI 318-25 (SI) | General y arquitectura | 6803 |
+| [C-017](decisions.md#c-017-presión-del-suelo-bajo-una-combinada-trapezoidal-o-en-planta-t-fase-b-de-d-163) | presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163) | Zapata combinada y T invertida | 6833 |
+| [C-016](decisions.md#c-016-páginas-restantes-de-la-fe-de-erratas-del-aci-318-25-si) | páginas restantes de la fe de erratas del ACI 318-25 (SI) | General y arquitectura | 6854 |
