@@ -6828,6 +6828,35 @@
   - `diseno_muro_sismo`: pantalla 300 → 400, talón 2200 → 2000, verticales del relleno N.° 6 c/100 → N.° 6 c/150.
     Costo +3.0 % en el ACI y +1.7 % en la NSR-10.
 
+### D-208: aserciones de geometría de dibujos, figuras y memoria; división de los módulos grandes
+
+- **Origen:** la auditoría de solo lectura del 2026-12-02, problemas 4 y 5. El plan lo aprobó el usuario el 2026-12-19.
+- **Aserciones** (problema 4), contra la entrada y el resultado, no contra la salida:
+  - `tests/test_retaining_wall_drawing.py`, las vistas del muro: cotas, corte, relleno sombreado, barras a su
+    recubrimiento y alzado. Encontró los ganchos que no cabían (D-207).
+  - `tests/test_report_figures.py`, las figuras SVG: flechas, cotas, lista y rótulos de las presiones de cada caso del
+    muro; extremos de los diagramas del muro y de la combinada; la presión de cada esquina en planta.
+  - `tests/test_report_tables.py`, la memoria: el índice DCR con la ubicación que gobierna, los materiales declarados,
+    las reacciones de los pilotes, la tabla de servicio del muro y las tablas del modelo de bielas y tirantes.
+- **Decisión del usuario (2026-12-19):** en la figura de un caso del muro, una resultante nula (el empuje y su
+  incremento sísmico en un caso de construcción sin relleno, D-177) no se dibuja: sin flecha, sin cota y sin línea en la
+  lista. Antes salía como «Pa = 1.0 kN/m, horizontal, hacia arriba». Solo cambia el SVG, que no entra en la huella.
+- **División** (problema 5), sin cambiar ningún cuerpo de función ni ningún resultado:
+  - `reporting/document.py` pasa a ser el paquete `reporting/document/`: un módulo por elemento (`beam`, `footing`,
+    `combined`, `pile_cap`, `retaining_wall`, `stm`) y `common.py` con lo que usan dos o más; `__init__.py` da `Figures`
+    y `report_documents`.
+  - `design/footing/combined.py` pasa a ser el paquete `design/footing/combined/`, en capas: `geometry.py` (contexto,
+    soluciones y geometría) < `reinforcement.py` (opciones, grupos, clasificación, refuerzo y precio) < `search.py`
+    (espesores, planta, largo, f'c y proyecto diseñado). `__init__.py` reexporta los nombres públicos que usan `cli`,
+    `engine`, `mixed` y las pruebas.
+  - Las pruebas que usaban funciones privadas o parchaban `priced` y `_design_shape` apuntan ahora al submódulo donde se
+    buscan; `priced` se parcha en `reinforcement` y en `search`, que la llaman los dos.
+  - `engine.py`: `_detailing` se reparte en `_cap_details`, `_footing_details`, `_wall_details` y `_built`; `_run`, en
+    una función de verificaciones por elemento; `run_plan` separa la lectura y la plantilla de zapatas. Las tres quedan
+    con complejidad 9 o menor (antes 15, 13 y 13).
+- **Control:** las huellas de todos los ejemplos, iguales sin regenerar; cada definición movida es idéntica a la
+  original, comprobado con `ast`.
+
 ## Consultas abiertas
 
 ### C-017: presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163)

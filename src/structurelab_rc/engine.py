@@ -158,18 +158,40 @@ def _footing_template(data: dict[str, Any]) -> bool:
     return any(isinstance(item, dict) and any(key in item for key in keys) for item in items)
 
 
-def run_plan(path: Path, output: Path | None = None) -> RunPlan:
-    """El tipo del ejemplo por su contenido (D-096): plantilla de ETABS (de zapatas, con los Excel de reacciones y de
-    combinaciones en etabs_files, D-137; o de vigas, con miembros con Unique Name) con sus
-    Excel en etabs_files (rutas relativas a la plantilla); diseño por tipologías (design y columns), curva costo-N si
-    trae curve; diseño de zapata combinada (combined_design, D-107); diseño de cabezales (pile_cap_design, D-141); diseño
-    de muros (retaining_wall_design, D-180); si no, un proyecto de verificación."""
+def _read_object(path: Path) -> dict[str, Any]:
+    """El ejemplo como objeto JSON, o RunError si no se lee o no es un objeto."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as error:
         raise RunError(f"No se pudo leer {path}: {error}") from error
     if not isinstance(data, dict):
         raise RunError(f"{path} no es un objeto JSON")
+    return data
+
+
+def _footing_template_plan(data: dict[str, Any], path: Path, out: Path, excel: Callable[[str], Path | None]) -> RunPlan:
+    """La plantilla de zapatas de ETABS, con los Excel de reacciones y de combinaciones en etabs_files (D-137); el tipo
+    por su bloque de diseño (la curva costo-N desde ETABS si trae curve, D-165)."""
+    files = data.get("etabs_files") or {}
+    if not files:
+        raise RunError(f"La plantilla {path.name} no declara sus Excel de ETABS en etabs_files (D-096)")
+    if "combinations" not in files:
+        raise RunError(f"La plantilla {path.name} no declara su Excel de combinaciones en etabs_files.combinations (D-137)")
+    kinds = {"design": "etabs_design", "combined_design": "etabs_combined_design", "pile_cap_design": "etabs_pile_cap_design"}
+    kind = next((value for key, value in kinds.items() if key in data), "etabs_footings")
+    if kind == "etabs_design" and "curve" in data:
+        kind = "etabs_curve"
+    return RunPlan(kind, path, out, service=excel("service"), factored=excel("factored"), locations=excel("locations"),
+                   combinations=excel("combinations"))
+
+
+def run_plan(path: Path, output: Path | None = None) -> RunPlan:
+    """El tipo del ejemplo por su contenido (D-096): plantilla de ETABS (de zapatas, con los Excel de reacciones y de
+    combinaciones en etabs_files, D-137; o de vigas, con miembros con Unique Name) con sus
+    Excel en etabs_files (rutas relativas a la plantilla); diseño por tipologías (design y columns), curva costo-N si
+    trae curve; diseño de zapata combinada (combined_design, D-107); diseño de cabezales (pile_cap_design, D-141); diseño
+    de muros (retaining_wall_design, D-180); si no, un proyecto de verificación."""
+    data = _read_object(path)
     out = output if output is not None else default_output(path)
     files = data.get("etabs_files") or {}
 
@@ -177,18 +199,9 @@ def run_plan(path: Path, output: Path | None = None) -> RunPlan:
         value = files.get(key)
         return None if value is None else (path.parent / value).resolve()
 
-    members = data.get("members") or []
     if _footing_template(data):  # plantilla de zapatas de ETABS
-        if not files:
-            raise RunError(f"La plantilla {path.name} no declara sus Excel de ETABS en etabs_files (D-096)")
-        if "combinations" not in files:
-            raise RunError(f"La plantilla {path.name} no declara su Excel de combinaciones en etabs_files.combinations (D-137)")
-        kinds = {"design": "etabs_design", "combined_design": "etabs_combined_design", "pile_cap_design": "etabs_pile_cap_design"}
-        kind = next((value for key, value in kinds.items() if key in data), "etabs_footings")
-        if kind == "etabs_design" and "curve" in data:  # la curva costo-N desde ETABS (D-165)
-            kind = "etabs_curve"
-        return RunPlan(kind, path, out, service=excel("service"), factored=excel("factored"), locations=excel("locations"),
-                       combinations=excel("combinations"))
+        return _footing_template_plan(data, path, out, excel)
+    members = data.get("members") or []
     if any(isinstance(member, dict) and "etabs_unique_name" in member for member in members):
         if "workbook" not in files:
             raise RunError(f"La plantilla {path.name} no declara su Excel de ETABS en etabs_files.workbook (D-096)")
@@ -230,33 +243,57 @@ def _run(path: Path) -> tuple[Project | None, tuple[Check, ...], Analyses, StmAn
     if validation.status is Status.FAIL:
         return project, (validation,), analyses, regions
     profile = PROFILES[project.profile]
-    checks = [validation]
-    for member in project.members:
-        for station in member.stations:
-            checks.extend(station_checks(profile, project.materials, member, station, bars))
-    if project.soil is not None:
-        for footing in project.footings:
-            checks.extend(footing_checks(Basis(profile, project.materials, bars, project.seismic.level), footing, project.soil))
-        for combined in project.combined_footings:
-            checks.extend(combined_footing_checks(Basis(profile, project.materials, bars, project.seismic.level), combined,
-                                                  project.soil))
-    if project.pile_soil is not None:
-        basis = Basis(profile, project.materials, bars, project.seismic.level)
-        for cap in project.pile_caps:
-            analyses[cap.id] = cap_analysis(basis, cap, project.pile_soil)
-            checks.extend(pile_cap_checks(basis, cap, project.pile_soil, analyses[cap.id]))
-    if project.retaining_soil is not None:  # D-173
-        for wall in project.retaining_walls:
-            checks.extend(retaining_wall_checks(Basis(profile, project.materials, bars, project.seismic.level), wall,
-                                                project.retaining_soil))
-    for region in project.stm_regions:  # D-194: flujo de diseño, selección de los tirantes y verificaciones
-        basis = Basis(profile, project.materials, bars, project.seismic.level)
+    basis = Basis(profile, project.materials, bars, project.seismic.level)
+    checks = [validation, *_beam_checks(project, basis), *_footing_checks(project, basis), *_cap_checks(project, basis, analyses),
+              *_wall_checks(project, basis), *_region_checks(project, basis, regions)]
+    return project, tuple(checks), analyses, regions
+
+
+def _beam_checks(project: Project, basis: Basis) -> list[Check]:
+    return [check for member in project.members for station in member.stations
+            for check in station_checks(basis.profile, project.materials, member, station, basis.bars)]
+
+
+def _footing_checks(project: Project, basis: Basis) -> list[Check]:
+    """Las zapatas aisladas y luego las combinadas, con el suelo del proyecto."""
+    soil = project.soil
+    if soil is None:
+        return []
+    checks = [check for footing in project.footings for check in footing_checks(basis, footing, soil)]
+    return checks + [check for combined in project.combined_footings for check in combined_footing_checks(basis, combined, soil)]
+
+
+def _cap_checks(project: Project, basis: Basis, analyses: Analyses) -> list[Check]:
+    """Los cabezales (D-138); guarda en analyses el análisis de cada uno, que el resultado y el despiece reutilizan."""
+    pile_soil = project.pile_soil
+    if pile_soil is None:
+        return []
+    checks: list[Check] = []
+    for cap in project.pile_caps:
+        analyses[cap.id] = cap_analysis(basis, cap, pile_soil)
+        checks.extend(pile_cap_checks(basis, cap, pile_soil, analyses[cap.id]))
+    return checks
+
+
+def _wall_checks(project: Project, basis: Basis) -> list[Check]:
+    """Los muros en voladizo (D-173)."""
+    soil = project.retaining_soil
+    if soil is None:
+        return []
+    return [check for wall in project.retaining_walls for check in retaining_wall_checks(basis, wall, soil)]
+
+
+def _region_checks(project: Project, basis: Basis, regions: StmAnalyses) -> list[Check]:
+    """Las regiones de bielas y tirantes (D-194): flujo de diseño, selección de los tirantes y verificaciones; guarda en
+    regions el flujo y la selección de cada una, que el resultado reutiliza."""
+    checks: list[Check] = []
+    for region in project.stm_regions:
         analysis = region_analysis(basis, region)
         selection = select_ties(analysis, basis)
         regions[region.id] = (analysis, selection)
         checks.extend(region_checks(basis, analysis, selection.tie_bars, selection.unfit, selection.warnings, selection.chains,
                                     scenarios=[(own.tie_bars, own.unfit, own.chains) for own in selection.scenarios]))
-    return project, tuple(checks), analyses, regions
+    return checks
 
 
 def verify_file(path: Path) -> tuple[Check, ...]:
@@ -322,6 +359,56 @@ def _region_details(project: Project, entries: dict[str, dict[str, Any]], region
     return out
 
 
+Detail = tuple[Footing | PileCap | CombinedFooting | RetainingWall | StmRegion, list[BarRun], float, Callable[..., list[View]]]
+
+
+def _cap_details(project: Project, basis: Basis, analyses: Analyses) -> list[Detail]:
+    """Lo que el despiece necesita de cada cabezal (D-138), con su análisis: sus barras, el concreto (m³) y cómo dibujarlo;
+    con el STM, su armado (D-201)."""
+    pile_soil = project.pile_soil
+    if pile_soil is None:
+        return []
+    out: list[Detail] = []
+    for declared in project.pile_caps:
+        model = analyses[declared.id].stm
+        cap = model.cap if model is not None and model.cap is not None else declared
+        spans = (lambda direction, position, cap=cap: bar_span(cap, direction, position)) if cap.clipped_corners else None
+        out.append((cap, footing_runs(basis, cap, moment_envelope(list(analyses[cap.id].moments)), spans),
+                    sum(cap.weights(pile_soil)[:2]) / pile_soil.unit_weight_concrete / 1e9, pile_cap_views))
+    return out
+
+
+def _footing_details(project: Project, basis: Basis) -> list[Detail]:
+    """Lo mismo de las zapatas aisladas y luego de las combinadas."""
+    soil = project.soil
+    if soil is None:
+        return []
+    out: list[Detail] = [(footing, footing_runs(basis, footing, face_envelope(footing, soil)),
+                          sum(footing.weights(soil)[:2]) / soil.unit_weight_concrete / 1e9, footing_views) for footing in project.footings]
+    return out + [(combined, combined_runs(basis, combined, soil), sum(combined.weights(soil)[:2]) / soil.unit_weight_concrete / 1e9,
+                   combined_views) for combined in project.combined_footings]
+
+
+def _wall_details(project: Project, basis: Basis, results: dict[str, Any]) -> list[Detail]:
+    """Lo mismo de los muros en voladizo (D-175)."""
+    retaining = project.retaining_soil
+    if retaining is None or "retaining_walls" not in results:
+        return []
+    return [(wall, wall_runs(basis, wall, retaining), wall_concrete(wall), wall_views) for wall in project.retaining_walls]
+
+
+def _built(detail: Detail, stock: float) -> tuple[Member, float, Draw]:
+    """La cartilla del elemento con las marcas de su tipo (typology o, sin él, id), su concreto y cómo dibujar su tipo."""
+    element, runs, concrete, views = detail
+    typology = element.typology or element.id
+    member = Member(element.id, typology, element.quantity, tuple(schedule(typology, runs, stock)))
+
+    def draw(target: Drawing, unit: str, rows: list[ScheduleRow], quantity: int) -> list[View]:
+        return views(target, element.model_copy(update={"id": unit}), runs, (rows, stock), quantity)
+
+    return member, concrete, draw
+
+
 def _detailing(
     project: Project | None, results: dict[str, Any], given: tuple[str, Analyses, StmAnalyses]
 ) -> tuple[list[Unit], list[str], Drawing | None]:
@@ -340,42 +427,9 @@ def _detailing(
     stock = project.detailing.stock_length
     drawing = None if project.drawing is None else Drawing(name, project.drawing.scale)
     entries = {entry["id"]: entry for key in kinds for entry in results.get(key, [])}
-    built: list[tuple[Member, float, Draw]] = []
-
-    def add(element: Footing | PileCap | CombinedFooting | RetainingWall | StmRegion, runs: list[BarRun], concrete: float,
-            views: Callable[..., list[View]]) -> None:
-        """La cartilla del elemento con las marcas de su tipo (typology o, sin él, id) y cómo dibujar su tipo."""
-        typology = element.typology or element.id
-        member = Member(element.id, typology, element.quantity, tuple(schedule(typology, runs, stock)))
-
-        def draw(target: Drawing, unit: str, rows: list[ScheduleRow], quantity: int) -> list[View]:
-            return views(target, element.model_copy(update={"id": unit}), runs, (rows, stock), quantity)
-
-        built.append((member, concrete, draw))
-
-    pile_soil = project.pile_soil
-    if pile_soil is not None:  # cabezales (D-138), con su análisis
-        for declared in project.pile_caps:
-            model = analyses[declared.id].stm
-            cap = model.cap if model is not None and model.cap is not None else declared  # con el STM, su armado (D-201)
-            spans = (lambda direction, position, cap=cap: bar_span(cap, direction, position)) if cap.clipped_corners else None
-            add(cap, footing_runs(basis, cap, moment_envelope(list(analyses[cap.id].moments)), spans),
-                sum(cap.weights(pile_soil)[:2]) / pile_soil.unit_weight_concrete / 1e9, pile_cap_views)
-    soil = project.soil
-    for footing in project.footings if soil is not None else ():
-        assert soil is not None
-        add(footing, footing_runs(basis, footing, face_envelope(footing, soil)),
-            sum(footing.weights(soil)[:2]) / soil.unit_weight_concrete / 1e9, footing_views)
-    for combined in project.combined_footings if soil is not None else ():
-        assert soil is not None
-        add(combined, combined_runs(basis, combined, soil), sum(combined.weights(soil)[:2]) / soil.unit_weight_concrete / 1e9,
-            combined_views)
-    retaining = project.retaining_soil
-    for wall in project.retaining_walls if retaining is not None and "retaining_walls" in results else ():  # D-175
-        assert retaining is not None
-        add(wall, wall_runs(basis, wall, retaining), wall_concrete(wall), wall_views)
-    for region, runs, concrete, views in _region_details(project, entries, regions, basis):  # D-196
-        add(region, runs, concrete, views)
+    details: list[Detail] = [*_cap_details(project, basis, analyses), *_footing_details(project, basis),
+                             *_wall_details(project, basis, results), *_region_details(project, entries, regions, basis)]  # D-196
+    built = [_built(detail, stock) for detail in details]
     found, warnings = units([member for member, _, _ in built])
     unit_of = {member: unit for unit in found for member in unit.members}
     for member, concrete, draw in built:

@@ -320,7 +320,7 @@ def wall_loads_svg(geometry: dict[str, Any], own: dict[str, Any], surcharge: flo
     las presiones en kPa (el empuje sobre el plano de la estabilidad, AB o AC según el talón, con el suelo que cuenta como
     peso, el peso propio del concreto, la sobrecarga y la presión del suelo bajo la base); a la derecha la resultante de
     cada una como flecha en su punto de aplicación, con sus cotas y su valor en kN por metro. Una resultante nula (el
-    empuje en un caso de construcción sin relleno, D-177) no se dibuja (decisión del usuario, 2026-12-19)."""
+    empuje en un caso de construcción sin relleno, D-177) no se dibuja (decisión del usuario, D-208)."""
     own = {**own, "forces": [force for force in own["forces"] if force["Fx [kN]"] or force["Fz [kN]"]]}
     width = geometry["base_width"]
     soil, plane = own["soil"], own["plane"]

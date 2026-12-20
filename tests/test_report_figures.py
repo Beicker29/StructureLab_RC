@@ -53,7 +53,7 @@ def wall(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactor
 
 def _case_figures(result: dict[str, Any], folder: Path) -> list[tuple[dict[str, Any], ET.Element]]:
     """Cada caso con su figura; del caso, solo las resultantes no nulas, las que se dibujan (el empuje de un caso de
-    construcción sin relleno es nulo y no se dibuja, decisión del usuario del 2026-12-19)."""
+    construcción sin relleno es nulo y no se dibuja, D-208)."""
     paths = sorted(folder.glob(f"cargas_{result['id']}_*.svg"))
     assert len(paths) == len(result["case_pressures"])
     cases = [{**own, "forces": [force for force in own["forces"] if force["Fx [kN]"] or force["Fz [kN]"]]}

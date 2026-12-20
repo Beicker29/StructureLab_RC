@@ -4,7 +4,7 @@ Generado por `tools/make_decisions_index.py` a partir de [decisions.md](decision
 actualizarlo: `python tools/make_decisions_index.py`. El tema sale de palabras clave del título: es una guía para
 buscar, no una clasificación oficial. La línea es la del encabezado en decisions.md.
 
-207 decisiones y 2 consultas abiertas.
+208 decisiones y 2 consultas abiertas.
 
 ## Decisiones por número
 
@@ -217,6 +217,7 @@ buscar, no una clasificación oficial. La línea es la del encabezado en decisio
 | [D-205](decisions.md#d-205-oráculo-de-cabezales-la-tracción-de-servicio-del-pilote) | Oráculo de cabezales: la tracción de servicio del pilote | Cabezal sobre pilotes | 6743 |
 | [D-206](decisions.md#d-206-el-contacto-estático-cita-el-numeral-del-perfil-aci-13261-nsr-10-d-052) | el contacto estático cita el numeral del perfil (ACI 13.2.6.1; NSR-10, D-052) | General y arquitectura | 6762 |
 | [D-207](decisions.md#d-207-los-ganchos-del-muro-se-revisan-con-la-pata-de-la-cartilla-y-también-los-de-la-base) | los ganchos del muro se revisan con la pata de la cartilla, y también los de la base | Muro de contención | 6781 |
+| [D-208](decisions.md#d-208-aserciones-de-geometría-de-dibujos-figuras-y-memoria-división-de-los-módulos-grandes) | aserciones de geometría de dibujos, figuras y memoria; división de los módulos grandes | Despiece y dibujo | 6831 |
 
 ## Decisiones por tema
 
@@ -225,7 +226,7 @@ buscar, no una clasificación oficial. La línea es la del encabezado en decisio
 - **Diseño por tipologías** (12): D-069, D-074, D-075, D-077, D-078, D-111, D-146, D-153, D-155, D-157, D-171, D-172
 - **Zapata combinada y T invertida** (43): D-080, D-081, D-082, D-084, D-085, D-088, D-091, D-093, D-094, D-095, D-099, D-101, D-103, D-104, D-106, D-107, D-108, D-109, D-110, D-112, D-113, D-114, D-115, D-116, D-117, D-118, D-119, D-120, D-122, D-136, D-142, D-148, D-149, D-151, D-154, D-156, D-158, D-163, D-164, D-165, D-167, D-169, D-170
 - **Zapata aislada y suelo** (20): D-052, D-053, D-054, D-055, D-056, D-059, D-061, D-063, D-065, D-070, D-072, D-079, D-083, D-086, D-092, D-125, D-126, D-128, D-130, D-168
-- **Despiece y dibujo** (20): D-035, D-037, D-040, D-045, D-048, D-066, D-097, D-127, D-129, D-132, D-133, D-134, D-147, D-150, D-159, D-160, D-161, D-162, D-194, D-196
+- **Despiece y dibujo** (21): D-035, D-037, D-040, D-045, D-048, D-066, D-097, D-127, D-129, D-132, D-133, D-134, D-147, D-150, D-159, D-160, D-161, D-162, D-194, D-196, D-208
 - **Memoria y resultados** (7): D-050, D-058, D-068, D-100, D-102, D-105, D-195
 - **Vigas** (27): D-005, D-009, D-015, D-019, D-020, D-021, D-022, D-024, D-025, D-026, D-027, D-032, D-033, D-034, D-036, D-038, D-046, D-047, D-060, D-062, D-064, D-087, D-089, D-090, D-123, D-124, D-131
 - **Entrada, ETABS y ejemplos** (15): D-003, D-013, D-018, D-023, D-042, D-044, D-051, D-073, D-096, D-098, D-135, D-137, D-139, D-144, D-182
@@ -235,5 +236,5 @@ buscar, no una clasificación oficial. La línea es la del encabezado en decisio
 
 | Consulta | Título | Elemento o tema | Línea |
 | --- | --- | --- | --- |
-| [C-017](decisions.md#c-017-presión-del-suelo-bajo-una-combinada-trapezoidal-o-en-planta-t-fase-b-de-d-163) | presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163) | Zapata combinada y T invertida | 6833 |
-| [C-016](decisions.md#c-016-páginas-restantes-de-la-fe-de-erratas-del-aci-318-25-si) | páginas restantes de la fe de erratas del ACI 318-25 (SI) | General y arquitectura | 6854 |
+| [C-017](decisions.md#c-017-presión-del-suelo-bajo-una-combinada-trapezoidal-o-en-planta-t-fase-b-de-d-163) | presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163) | Zapata combinada y T invertida | 6862 |
+| [C-016](decisions.md#c-016-páginas-restantes-de-la-fe-de-erratas-del-aci-318-25-si) | páginas restantes de la fe de erratas del ACI 318-25 (SI) | General y arquitectura | 6883 |

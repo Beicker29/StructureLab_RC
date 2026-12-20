@@ -16,6 +16,9 @@ from pydantic import ValidationError
 
 from structurelab_rc.codes.registry import PROFILES
 from structurelab_rc.design.footing import combined as design
+from structurelab_rc.design.footing.combined import geometry as design_geometry
+from structurelab_rc.design.footing.combined import reinforcement as design_reinforcement
+from structurelab_rc.design.footing.combined import search as design_search
 from structurelab_rc.domain.check import Check
 from structurelab_rc.domain.footing.base import combined_resultant
 from structurelab_rc.domain.footing.checks import combined_footing_checks
@@ -70,7 +73,8 @@ def test_centred_base_has_no_service_eccentricity() -> None:
     ctx = _context(case["project"])
     geometry = design.geometry_for(ctx, case["h_mm"], 0)
     assert geometry is not None
-    footing = CombinedFooting.model_validate(design._footing_data(ctx, replace(geometry, width=2000.0), design._placeholder(ctx)))
+    data = design_geometry._footing_data(ctx, replace(geometry, width=2000.0), design_geometry._placeholder(ctx))
+    footing = CombinedFooting.model_validate(data)
     loads = next(pair for pair in footing.cases() if pair[0].case == "D+L")
     resultant = combined_resultant(footing, ctx.project.soil, loads)
     assert abs(resultant.my) / resultant.n < 1e-6
@@ -186,7 +190,7 @@ def test_no_lighter_option_of_a_group_passes(designed: tuple[dict[str, Any], des
     best = result.best
     assert best is not None
     ctx = _context(json.loads(EXAMPLE.read_text(encoding="utf-8")))
-    groups = design._groups(ctx, best.fc, best.geometry)
+    groups = design_reinforcement._groups(ctx, best.fc, best.geometry)
     assert groups is not None
     basis = ctx.basis(best.fc)
     for name in ("bottom_x", "top_x", "stirrups", *(f"band:{column.id}" for column in ctx.project.columns)):
@@ -201,7 +205,7 @@ def test_no_lighter_option_of_a_group_passes(designed: tuple[dict[str, Any], des
                 trial["bands"][name[5:]] = option
             else:
                 trial[name] = option
-            footing = design._footing(ctx, best.geometry, trial)
+            footing = design_geometry._footing(ctx, best.geometry, trial)
             assert footing is not None
             checks = combined_footing_checks(basis, footing, ctx.project.soil)
             assert any(check.status is not Status.PASS for check in checks), (name, option)
@@ -232,11 +236,11 @@ def test_plate_torsion_is_taken_by_the_x_and_y_bars() -> None:
     for load in data["columns"][1]["loads"]:
         load["Mx_kNm"] = -300.0 * (1.6 if load["kind"] == "factored" else 1.0)
     ctx = _context(data)
-    solution = design._at_height(ctx, 28.0, 0, 800.0)
+    solution = design_search._at_height(ctx, 28.0, 0, 800.0)
     assert isinstance(solution, design.CombinedSolution)
     reinforcement = solution.reinforcement
     assert reinforcement["top_x"] is not None and reinforcement["top_y"] is not None
-    footing = design._footing(ctx, solution.geometry, reinforcement)
+    footing = design_geometry._footing(ctx, solution.geometry, reinforcement)
     assert footing is not None
     checks = combined_footing_checks(ctx.basis(28.0), footing, ctx.project.soil)
     assert all(check.status is Status.PASS for check in checks)
@@ -346,7 +350,7 @@ def test_no_lighter_beam_option_of_the_t_passes(designed_t: tuple[dict[str, Any]
     best = result.best
     assert best is not None
     ctx = _context(json.loads(EXAMPLE_T.read_text(encoding="utf-8")))
-    groups = design._groups(ctx, best.fc, best.geometry)
+    groups = design_reinforcement._groups(ctx, best.fc, best.geometry)
     assert groups is not None
     basis = ctx.basis(best.fc)
     for name in ("bottom_x", "top_x", "stirrups"):
@@ -355,7 +359,7 @@ def test_no_lighter_beam_option_of_the_t_passes(designed_t: tuple[dict[str, Any]
             continue
         options = [{key: value for key, value in option.items() if not key.startswith("_")} for option in groups[name].options]
         for option in options[: options.index(chosen)]:
-            footing = design._footing(ctx, best.geometry, {**best.reinforcement, name: option})
+            footing = design_geometry._footing(ctx, best.geometry, {**best.reinforcement, name: option})
             assert footing is not None
             checks = combined_footing_checks(basis, footing, ctx.project.soil)
             assert any(check.status is not Status.PASS for check in checks), (name, option)
@@ -370,10 +374,10 @@ def test_tall_t_beam_is_declared_deep_and_checked() -> None:
             load["Mx_kNm"], load["Vy_kN"] = 0.0, 0.0
     data["combined_design"]["beam_h_max"] = 1300.0
     ctx = _context(data)
-    solution = design._at_height(ctx, 28.0, 0, 1300.0)
+    solution = design_search._at_height(ctx, 28.0, 0, 1300.0)
     assert isinstance(solution, design.CombinedSolution)
     assert solution.data["deep_beam"] is True
-    footing = design._footing(ctx, solution.geometry, solution.reinforcement)
+    footing = design_geometry._footing(ctx, solution.geometry, solution.reinforcement)
     assert footing is not None and footing.deep_beam
     checks = combined_footing_checks(ctx.basis(28.0), footing, ctx.project.soil)
     assert all(check.status is Status.PASS for check in checks)
@@ -411,9 +415,9 @@ def test_without_detailing_the_cost_is_the_straight_bar_estimate(designed: tuple
     ctx = _context(data)
     assert design.cost_basis(ctx) == "estimado (barras rectas, sin ganchos ni traslapos)"
     solution = design.priced(ctx, best.fc, best.geometry, best.reinforcement)
-    footing = design._footing(ctx, best.geometry, best.reinforcement)
+    footing = design_geometry._footing(ctx, best.geometry, best.reinforcement)
     assert footing is not None
-    assert solution.steel == pytest.approx(design._estimated_steel(ctx, best.fc, best.geometry, best.reinforcement, footing))
+    assert solution.steel == pytest.approx(design_reinforcement._estimated_steel(ctx, best.fc, best.geometry, best.reinforcement, footing))
     assert solution.concrete == pytest.approx(best.concrete) and solution.steel < best.steel
 
 
@@ -432,15 +436,16 @@ def test_inverted_t_with_short_bars_is_the_cheapest_by_cartilla(monkeypatch: pyt
         seen.append(solution)
         return solution
 
-    monkeypatch.setattr(design, "priced", recorded)
+    monkeypatch.setattr(design_reinforcement, "priced", recorded)  # las candidatas de reinforce
+    monkeypatch.setattr(design_search, "priced", recorded)  # y las trasplantadas
     result = design.design_combined(ctx)
     assert result.best is not None and seen and result.cost_basis == "cartilla"
     assert result.best.cost == pytest.approx(min(solution.cost for solution in seen))
     best = result.best
-    footing = design._footing(ctx, best.geometry, best.reinforcement)
+    footing = design_geometry._footing(ctx, best.geometry, best.reinforcement)
     assert footing is not None
     # La cartilla con 6 m pesa más que el estimado: los traslapos y los ganchos cuentan.
-    assert best.steel > design._estimated_steel(ctx, best.fc, best.geometry, best.reinforcement, footing)
+    assert best.steel > design_reinforcement._estimated_steel(ctx, best.fc, best.geometry, best.reinforcement, footing)
 
 
 def _example_data() -> dict[str, Any]:
@@ -523,10 +528,10 @@ def test_several_shapes_keep_the_cheapest(monkeypatch: pytest.MonkeyPatch) -> No
         (shape,) = shape_ctx.design.shapes
         return design.FcOption(fc, _Solved(costs[shape], shape), None)  # type: ignore[arg-type]
 
-    monkeypatch.setattr(design, "_design_shape", single)
+    monkeypatch.setattr(design_search, "_design_shape", single)
     chosen = design.design_for_fc(ctx, 21.0)
     assert chosen.solution.shape == "trapezoid"  # type: ignore[union-attr]
-    monkeypatch.setattr(design, "_design_shape",
+    monkeypatch.setattr(design_search, "_design_shape",
                         lambda shape_ctx, fc: design.FcOption(fc, None, f"falla {shape_ctx.design.shapes[0]}"))
     failed = design.design_for_fc(ctx, 21.0)
     assert failed.solution is None
