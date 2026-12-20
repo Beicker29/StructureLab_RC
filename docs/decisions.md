@@ -6857,6 +6857,67 @@
 - **Control:** las huellas de todos los ejemplos, iguales sin regenerar; cada definición movida es idéntica a la
   original, comprobado con `ast`.
 
+### D-209: STM, fase F8b: búsqueda de costo del cabezal con el STM; sin solución en los ejemplos
+
+- **Fecha:** 2026-12-20
+- **Decisiones del usuario (plan de F8b, 2026-12-20):**
+  1. **Entrada:** `pile_cap_design.method` (`sections` por omisión, D-141, o `stm`) y `pile_cap_design.stm`, con las
+     opciones del STM del cabezal (`CapStmOptions`, D-200 a D-203) y `search_time_limit` (3600 s por omisión). Cada
+     candidata es un cabezal con `method = stm`: el STM propone su armado (D-201, D-203). Con `stm` el proyecto exige
+     `detailing` (el acero se cuesta con la cartilla del armado propuesto, no con un estimado) y `stm.combinations` (los
+     casos de un cabezal de diseño casi siempre forman varios escenarios, D-202).
+  2. **Orden y poda:** los arreglos, espesores y f'c de D-141, tomados por cabezal y f'c de menor a mayor cota inferior
+     del costo (pilotes, concreto y retracción mínima); la búsqueda para en la primera cuya cota no baja del mejor
+     costo, así que no pierde el óptimo. Un FAIL del STM no cierra el arreglo (los FAIL no bajan de forma monótona con
+     h, D-204).
+  3. **Filtro previo:** lo geotécnico y lo declarado se revisan con el cabezal provisional, sin el STM.
+  4. **Costo:** concreto + la cartilla del armado que propone el STM + pilotes.
+  5. **Tope de tiempo y paralelo:** las candidatas se evalúan en paralelo (`--workers`) y se toman en el orden de su
+     cota: el resultado no depende del número de procesos mientras no se alcance el tope. Al alcanzarlo queda la mejor
+     solución hallada, con un aviso y las candidatas sin evaluar cuya cota está bajo su costo; sin ninguna, no hay
+     solución.
+  6. **Reporte de descartes (D-204):** geotécnico, declarado, geometría, solo la cabida por cruces entre bielas (todas sus
+     fallas son «Biela: cabida» por superposición con otra biela) u otras fallas del STM, con la verificación que manda
+     (la de estado más severo y, entre ellas, la de mayor demanda/capacidad). Van en `resumen.json` y, como avisos, en
+     la salida de la CLI: el tope alcanzado y, si la mitad o más de las que corrieron el STM se descartó solo por cruces,
+     la señal de D-204.
+- **Criterios propios (sin norma que decidir, señalados al usuario):** sin declarar `stm.reinforcement.bars`, las
+  franjas y los pasadores usan `bars`; con `stm` no se usan `spacing_step`, `ends` ni `dowel_bars`.
+- **Medición (punto de control del plan):** los tres cabezales STM congelados (`cabezal_stm`,
+  `cabezal_stm_tres_pilotes` y `cabezal_stm_escenarios`) convertidos en diseño, con sus cargas, L = 1200 mm, E = 400 mm,
+  f'c = 28 MPa, h de 900 a 1800 cada 300, hasta 5 pilotes, las barras #5 a #10 del STM, 7 procesos y 2400 s de tope:
+
+  | Diseño | Corrieron el STM | Geotécnico (sin STM) | Solo cruces | Otras fallas del STM | Tiempo |
+  | --- | --- | --- | --- | --- | --- |
+  | ACI, cargas de `cabezal_stm` | 15 | 8 | 0 | 15 | 3040 s |
+  | ACI, `cabezal_stm_escenarios` | 25 | 8 | 0 | 25 | 2644 s |
+  | NSR-10, cargas de `cabezal_stm` | 11 | 12 | 0 | 11 | 2807 s |
+  | NSR-10, `cabezal_stm_escenarios` | 21 | 12 | 0 | 21 | 2650 s |
+
+  - **Ninguna de las 72 candidatas cumple.** Ninguna se descarta solo por cruces: la señal de D-204 no aparece.
+  - Verificación que manda: «Nudo» 35, «Angulo biela-tirante» 14, «Flexion malla superior (barras x)» 14 (casi todas
+    con escenarios: el STM no propone malla superior para el momento negativo del sismo), «Tirante: anclaje» 3,
+    «Biela: cabida» 3 (no solo por cruces), «Biela» 2, «Tirante: franja» 1.
+  - Las cargas de `cabezal_stm_tres_pilotes` no se evaluaron: compartían el tope con las de `cabezal_stm`, que lo
+    gastaron. **Corrección (decisión del usuario, la recomendación):** el tope se reparte; cada cabezal y f'c recibe el
+    tiempo que queda entre los pares que faltan.
+  - El tope se excedió hasta 640 s: las evaluaciones en curso (hasta una por proceso) no se interrumpen.
+- **Sin ejemplo ni huellas (decisión del usuario):** con el modelo actual no hay un cabezal de diseño con solución que
+  mostrar. Sigue un diagnóstico de los nudos y del ángulo biela–tirante (causas 3 a 6 de D-204) con el objetivo de un
+  ejemplo de diseño STM que cumpla.
+- **Implementación:** `design/pile_cap/stm_search.py` (búsqueda, filtro, clasificador y evaluación en procesos);
+  `design/pile_cap/search.py` (`priced` con el análisis ya calculado y el cabezal con el armado propuesto, `screened`,
+  `design_caps` con el diseñador inyectable, los datos y el resumen de la búsqueda y `warnings`); `engine` y `cli`
+  (`design-pile-caps --workers`). Con `method = sections` la búsqueda no cambia (las huellas de los diseños de
+  cabezales, sin cambio).
+- **Oráculo** (`tests/oracles/derive_pile_cap_stm_cost.py` → `tests/oracles/aci_318_25/derived_pile_cap_stm_cost.json`,
+  sin el paquete): el costo de una candidata de dos pilotes (2200 × 1000 × 900, f'c = 28 MPa) con su concreto, sus
+  pilotes y el acero de la cartilla del armado propuesto (filas transcritas de su corrida, masas nominales de ASTM A615).
+- **Pruebas** (`tests/test_pile_cap_stm_search.py`, fallaban antes de implementar): entrada; clasificador con
+  verificaciones fabricadas; con una evaluación de costo conocido, la búsqueda podada da el óptimo de la exhaustiva, el
+  paralelo da lo mismo que el secuencial, el tope (con su aviso, sin solución y repartido entre cabezales) y el aviso de
+  cruces; el costo contra el oráculo con el STM real.
+
 ## Consultas abiertas
 
 ### C-017: presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163)

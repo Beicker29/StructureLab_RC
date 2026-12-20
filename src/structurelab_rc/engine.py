@@ -20,6 +20,7 @@ from structurelab_rc.design.footing.profiling import DESIGN_STAGES, Stage, profi
 from structurelab_rc.design.footing.typologies import DesignResult, typology_curve
 from structurelab_rc.design.footing.typology import Context
 from structurelab_rc.design.pile_cap import search as pile_cap_design
+from structurelab_rc.design.pile_cap import stm_search as pile_cap_stm_design
 from structurelab_rc.design.retaining_wall import search as wall_design
 from structurelab_rc.design.strut_and_tie.ties import select_ties
 from structurelab_rc.detailing.schedule import BarRun, ScheduleRow, schedule
@@ -771,9 +772,10 @@ def _design_footings(
 
 
 
-def design_pile_caps_file(path: Path) -> tuple[dict[str, Any] | None, pile_cap_design.DesignResult | None, Check]:
+def design_pile_caps_file(path: Path, workers: int = 1) -> tuple[dict[str, Any] | None, pile_cap_design.DesignResult | None, Check]:
     """Diseño de cabezales (D-141): el proyecto de verificación con los cabezales de menor costo, el resultado de la
-    búsqueda (cada f'c, cada cabezal y sus arreglos probados) y la validación; sin solución, un Check con el motivo."""
+    búsqueda (cada f'c, cada cabezal y sus arreglos probados) y la validación; sin solución, un Check con el motivo. Con
+    method = stm (D-209), la búsqueda con el STM, con workers candidatas evaluadas a la vez."""
     try:
         design = load_pile_cap_design(path)
     except ProjectLoadError as error:
@@ -782,7 +784,8 @@ def design_pile_caps_file(path: Path) -> tuple[dict[str, Any] | None, pile_cap_d
     if validation.status is Status.FAIL:
         return None, None, validation
     ctx = pile_cap_design.Context(design, PROFILES[design.profile], load_engine().bars)
-    result = pile_cap_design.design_caps(ctx)
+    stm = design.pile_cap_design.method == "stm"
+    result = pile_cap_stm_design.design_caps(ctx, workers) if stm else pile_cap_design.design_caps(ctx)
     if result.fc is None:
         reasons = "; ".join(item.failure for _, designs in result.options for item in designs if item.failure)
         return None, result, check_from_errors(CHECK_NAME, [invalid_input(f"Sin solucion dentro de los limites: {reasons}")])

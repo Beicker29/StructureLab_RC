@@ -14,18 +14,20 @@ neutras que después reutilizan las vigas.
 **Prioridad actual (decisión del usuario, 2026-12-04): módulo de bielas y tirantes (STM)** (D-184; plan, fases y
 criterios en [docs/stm/SPEC.md](stm/SPEC.md)). Falta, en este orden:
 
-1. **F8b, búsqueda de costo sobre las dimensiones del cabezal con el STM** (arreglos, h y f′c del diseño de cabezales,
-   D-141), con tope de tiempo. Debe reportar cuántos candidatos se descartan solo por FAIL de cabida por cruces entre
-   bielas; si son la mayoría, se avisa al usuario antes de seguir (D-204).
+1. **Diagnóstico del STM del cabezal:** la búsqueda de F8b (D-209) no halló ningún cabezal con solución; mandan «Nudo»,
+   «Angulo biela-tirante» y la malla superior con escenarios. Objetivo: un ejemplo de diseño STM que cumpla, con su
+   huella.
 2. **F8c:** franjas concentradas declarables, choque entre la malla y los tirantes, cabida de la pata del gancho y el
    costo de las regiones 2D.
 3. **F5c, combinaciones desde cargas base:** diferida hasta después de F6 (decisión del usuario, 2026-12-09).
 
-Abiertos del STM 3D (D-203, D-204), a medir de nuevo con F8b:
+Abiertos del STM 3D (D-203, D-204), para el diagnóstico (medidos en D-209):
 
+- **Nudos que no cumplen:** la falla que más manda en la búsqueda de F8b.
+- **Malla superior:** el STM no la propone para el momento negativo de los escenarios con sismo.
 - **Cruces por ancho entre bielas:** quedan como FAIL de cabida. Ninguna vía medida (nudo en el cruce con reconexión,
   lazo externo de HG15, prohibir la biela más débil, subir `joint_fraction`) terminó sin cruces con el volumen ≤ 5 %.
-  Se retoman con otra estrategia si F8b muestra que son la causa de la mayoría de los descartes.
+  En F8b ninguna candidata se descartó solo por ellos.
 - **Ángulos biela–tirante menores de 25°** en los nudos de los pilotes, por geometría (D-203).
 - **Biela y tirante superpuestos** en la placa de la columna, **anclajes** de tirantes que terminan en nudos interiores y
   un **tirante vertical** a media altura bajo la columna (causas 4 a 6 de D-204).

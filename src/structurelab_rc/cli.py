@@ -17,6 +17,7 @@ from structurelab_rc.design.footing.combined import CombinedDesignResult
 from structurelab_rc.design.footing.profiling import stage_times
 from structurelab_rc.design.footing.typologies import DesignResult, Iteration, MilpInfo
 from structurelab_rc.design.pile_cap.search import summary as pile_cap_summary
+from structurelab_rc.design.pile_cap.search import warnings as pile_cap_warnings
 from structurelab_rc.design.retaining_wall.search import summary as wall_summary
 from structurelab_rc.domain.check import Check
 from structurelab_rc.domain.status import Status, aggregate
@@ -276,13 +277,15 @@ def _design_combined(path: Path, output: Path, workers: int | None) -> int:
     return 0
 
 
-def _design_pile_caps(path: Path, output: Path) -> int:
-    project, result, check = design_pile_caps_file(path)
+def _design_pile_caps(path: Path, output: Path, workers: int | None) -> int:
+    project, result, check = design_pile_caps_file(path, workers or os.cpu_count() or 1)
     print(f"{check.name}: {check.status}")
     _print_errors(check)
     if result is not None:
         output.mkdir(parents=True, exist_ok=True)
         (output / "resumen.json").write_text(json.dumps(pile_cap_summary(result), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        for warning in pile_cap_warnings(result):  # D-209: tope de tiempo y descartes por cruces (D-204)
+            print(f"Aviso: {warning}")
     if project is None or result is None:
         return 1
     (output / "proyecto.json").write_text(json.dumps(project, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -427,7 +430,7 @@ def _run_example(plan: RunPlan, workers: int | None, full: bool) -> int:
     designs: dict[str, Callable[[], int]] = {
         "design": lambda: _design_footings(path, out, workers, False, None),
         "combined_design": lambda: _design_combined(path, out, workers),
-        "pile_cap_design": lambda: _design_pile_caps(path, out),
+        "pile_cap_design": lambda: _design_pile_caps(path, out, workers),
         "retaining_wall_design": lambda: _design_retaining_walls(path, out),
     }
     if plan.kind in designs:  # diseña y verifica el proyecto diseñado (con las alertas del diseño por tipologías, D-172)
@@ -441,7 +444,7 @@ def _run_etabs(plan: RunPlan, workers: int | None, full: bool) -> int:
     designs: dict[str, Callable[[Path], int]] = {
         "etabs_design": lambda path: _design_footings(path, out, workers, False, None),
         "etabs_combined_design": lambda path: _design_combined(path, out, workers),
-        "etabs_pile_cap_design": lambda path: _design_pile_caps(path, out),
+        "etabs_pile_cap_design": lambda path: _design_pile_caps(path, out, workers),
     }
     imported = out / ("diseno.json" if plan.kind in designs or plan.kind == "etabs_curve" else "proyecto.json")
     if plan.kind == "etabs_beams":
@@ -539,6 +542,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     caps = commands.add_parser("design-pile-caps", help="disena cabezales sobre pilotes (D-141)")
     caps.add_argument("project", type=Path, help="proyecto de diseno en JSON (cabezales y bloque pile_cap_design)")
     caps.add_argument("--output", type=Path, required=True, help="carpeta donde escribir proyecto.json y resumen.json")
+    caps.add_argument("--workers", type=int, help="con method = stm, candidatas evaluadas en paralelo (por defecto, los nucleos del "
+                                                  "equipo; 1: sin paralelo; no cambia el resultado salvo con el tope de tiempo)")
     walls = commands.add_parser("design-retaining-walls", help="disena muros de contencion en voladizo (D-180)")
     walls.add_argument("project", type=Path, help="proyecto de diseno en JSON (muros y bloque retaining_wall_design)")
     walls.add_argument("--output", type=Path, required=True, help="carpeta donde escribir proyecto.json y resumen.json")
@@ -559,7 +564,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "run": lambda: _run(args.target, args.output, args.workers, args.full, args.profile),
         "design-footings": lambda: _design_footings(args.project, args.output, args.workers, args.profile, args.method),
         "design-combined": lambda: _design_combined(args.project, args.output, args.workers),
-        "design-pile-caps": lambda: _design_pile_caps(args.project, args.output),
+        "design-pile-caps": lambda: _design_pile_caps(args.project, args.output, args.workers),
         "design-retaining-walls": lambda: _design_retaining_walls(args.project, args.output),
         "typology-curve": lambda: _typology_curve(args.project, args.output, args.n, args.workers, args.method),
         "import-etabs-footings": lambda: _import_etabs_footings(args.service, args.factored, args.template, args.output,

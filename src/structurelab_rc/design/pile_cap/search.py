@@ -17,10 +17,11 @@ Orden de la búsqueda, por cabezal:
   luego la superior más liviana que completa el momento negativo y la retracción (D-140). Sin momento negativo ni falta
   de retracción, no hay malla superior.
 El costo es el del concreto, el acero (la cartilla si el proyecto declara detailing, D-127; si no, el estimado) y los
-pilotes.
+pilotes. Con method = stm, la búsqueda es la de design/pile_cap/stm_search.py (D-209); aquí quedan sus datos y su resumen.
 """
 
 import math
+from collections import Counter
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
@@ -30,7 +31,7 @@ from structurelab_rc.design.bars import Spread, band_options, bar_options
 from structurelab_rc.design.footing.typologies import COST_BASIS, design_outputs, load_input
 from structurelab_rc.design.footing.typology import dowel_choices
 from structurelab_rc.design.pile_cap.patterns import Arrangement, arrangements, declared
-from structurelab_rc.detailing.schedule import schedule
+from structurelab_rc.detailing.schedule import ScheduleRow, schedule
 from structurelab_rc.domain.basis import Basis
 from structurelab_rc.domain.check import Check
 from structurelab_rc.domain.footing.connection import Support
@@ -39,6 +40,7 @@ from structurelab_rc.domain.footing.flexure import PLAIN
 from structurelab_rc.domain.footing.mesh import mat_rows
 from structurelab_rc.domain.pile_cap.checks import EDGE, EMBEDMENT, MISLOCATION, cap_analysis, pile_cap_checks
 from structurelab_rc.domain.pile_cap.flexure import SHRINKAGE, cap_rules
+from structurelab_rc.domain.pile_cap.loads import CapAnalysis
 from structurelab_rc.domain.pile_cap.outline import bar_span
 from structurelab_rc.domain.pile_cap.service import ECCENTRICITY, GROUP, PILE_COMPRESSION, PILE_LATERAL, PILE_TENSION, UNRESISTED
 from structurelab_rc.domain.status import Status
@@ -58,6 +60,11 @@ _MAT_TRIES = 12
 _MM3_PER_M3 = 1e9
 _MAX_ASPECT = 2.5  # arreglos más alargados no se prueban (salvo los de dos y tres pilotes)
 Mats = tuple[dict[str, Any], dict[str, Any] | None]  # mallas inferior y superior en el formato de entrada
+Analyzed = tuple[PileCap, CapAnalysis]  # un cabezal ya analizado: con el STM, el que lleva el armado propuesto (D-201)
+SOLUTION, CROSSINGS, STM_FAILURE = "solution", "crossings", "stm"  # D-209: resultado de una candidata del STM
+_OUTCOMES = ("soil", "declared", "geometry", CROSSINGS, STM_FAILURE)
+_MAJORITY = 0.5  # D-204: con esta fracción de descartes solo por cruces, se avisa
+_LISTED = 20  # candidatas sin evaluar que lista el resumen cuando se alcanza el tope de tiempo
 
 
 @dataclass(frozen=True)
@@ -107,14 +114,53 @@ class Trial:
 
 
 @dataclass(frozen=True)
+class StmRecord:
+    """Una candidata del STM tomada en orden (D-209): arreglo, f'c, espesor, cota inferior del costo, resultado (SOLUTION,
+    soil, declared, geometry, CROSSINGS o STM_FAILURE), la verificación que manda si se descartó y el costo si cumple."""
+
+    arrangement: Arrangement
+    fc: float
+    h: float
+    bound: float
+    outcome: str
+    check: str = ""
+    cost: float | None = None
+
+
+@dataclass(frozen=True)
+class StmPending:
+    """Una candidata que el tope de tiempo dejó sin evaluar, con su cota inferior por debajo del mejor costo (D-209)."""
+
+    arrangement: Arrangement
+    h: float
+    bound: float
+
+
+@dataclass(frozen=True)
+class StmSearch:
+    """La búsqueda con el STM de un cabezal y un f'c (D-209): las candidatas tomadas en orden, si se alcanzó el tope de
+    tiempo y las que quedaron sin evaluar."""
+
+    records: tuple[StmRecord, ...]
+    timed_out: bool = False
+    unevaluated: tuple[StmPending, ...] = ()
+
+    @property
+    def evaluated(self) -> tuple[StmRecord, ...]:
+        """Las que corrieron el STM (las demás se descartaron antes, sin él)."""
+        return tuple(record for record in self.records if record.outcome in (SOLUTION, CROSSINGS, STM_FAILURE))
+
+
+@dataclass(frozen=True)
 class CapDesign:
-    """El diseño de un cabezal: la solución de menor costo (None si ninguna cumple), los arreglos probados y el motivo
-    si no hay solución."""
+    """El diseño de un cabezal: la solución de menor costo (None si ninguna cumple), los arreglos probados, el motivo
+    si no hay solución y, con el STM, su búsqueda (D-209)."""
 
     cap: DesignCap
     best: CapSolution | None
     trials: tuple[Trial, ...]
     failure: str = ""
+    stm: StmSearch | None = None
 
 
 @dataclass(frozen=True)
@@ -276,16 +322,26 @@ def _spans(cap: PileCap) -> Callable[[str, float], tuple[float, float] | None] |
     return lambda direction, position: bar_span(cap, direction, position)
 
 
-def priced(ctx: Context, candidate: _Candidate, data: dict[str, Any]) -> CapSolution:
+def cap_schedule(ctx: Context, candidate: _Candidate, analyzed: Analyzed) -> list[ScheduleRow]:
+    """La cartilla del cabezal analizado, como en el despiece del motor (con el STM, la del armado que propone)."""
+    assert ctx.project.detailing is not None
+    cap, analysis = analyzed
+    runs = footing_runs(ctx.basis(candidate.fc), cap, moment_envelope(list(analysis.moments)), _spans(cap))
+    return schedule(cap.id, runs, ctx.project.detailing.stock_length)
+
+
+def priced(ctx: Context, candidate: _Candidate, data: dict[str, Any], analyzed: Analyzed | None = None) -> CapSolution:
     """La solución aprobada (data, en el formato de entrada) con su costo: el acero de la cartilla si el proyecto declara
-    detailing; si no, el estimado (D-127)."""
+    detailing; si no, el estimado (D-127). analyzed: el cabezal y su análisis ya calculados; con el STM, el cabezal con el
+    armado que propone, que es el que se cuesta (D-209)."""
     design, detailing = ctx.design, ctx.project.detailing
-    cap = PileCap.model_validate(data)
-    if detailing is not None:
-        basis = ctx.basis(candidate.fc)
-        analysis = cap_analysis(basis, cap, ctx.project.soil)
-        runs = footing_runs(basis, cap, moment_envelope(list(analysis.moments)), _spans(cap))
-        steel = sum(row.mass for row in schedule(cap.id, runs, detailing.stock_length))
+    if analyzed is None:
+        cap = PileCap.model_validate(data)
+        analyzed = (cap, cap_analysis(ctx.basis(candidate.fc), cap, ctx.project.soil)) if detailing is not None else None
+    else:
+        cap = analyzed[0]
+    if analyzed is not None:
+        steel = sum(row.mass for row in cap_schedule(ctx, candidate, analyzed))
     else:
         steel = _mat_mass(ctx, cap, cap.bottom) + _mat_mass(ctx, cap, cap.top) + _dowel_mass(ctx, cap)
     concrete = _concrete(ctx, cap)
@@ -294,17 +350,27 @@ def priced(ctx: Context, candidate: _Candidate, data: dict[str, Any]) -> CapSolu
     return CapSolution(candidate.fc, candidate.arrangement, candidate.h, data, cost, concrete, steel, piles)
 
 
-def _at_height(ctx: Context, candidate: _Candidate) -> CapSolution | str:
-    """Solución de menor peso de acero con este espesor; "soil" si no cumple lo geotécnico, "declared" si falla un dato
-    declarado y "h" si falta espesor."""
+def screened(ctx: Context, candidate: _Candidate) -> tuple[str, PileCap, CapAnalysis]:
+    """El cabezal con la malla provisional, por secciones, su análisis y "declared" si falla un dato declarado, "soil" si no
+    cumple lo geotécnico o "" si no: no dependen del armado ni del método (D-141; con el STM, el filtro previo, D-209)."""
     basis = ctx.basis(candidate.fc)
     provisional = _build(ctx, candidate, (_provisional(ctx), None), None)
     analysis = cap_analysis(basis, provisional, ctx.project.soil)
     first = _failures(pile_cap_checks(basis, provisional, ctx.project.soil, analysis))
     if any(_starts(check, _DECLARED) for check in first):
-        return "declared"
+        return "declared", provisional, analysis
     if any(_starts(check, _GEOTECHNICAL) for check in first):
-        return "soil"
+        return "soil", provisional, analysis
+    return "", provisional, analysis
+
+
+def _at_height(ctx: Context, candidate: _Candidate) -> CapSolution | str:
+    """Solución de menor peso de acero con este espesor; "soil" si no cumple lo geotécnico, "declared" si falla un dato
+    declarado y "h" si falta espesor."""
+    basis = ctx.basis(candidate.fc)
+    failure, provisional, analysis = screened(ctx, candidate)
+    if failure:
+        return failure
     envelope = moment_envelope(list(analysis.moments)) or {"x": (0.0, 0.0), "y": (0.0, 0.0)}
     loads = [pu for item in analysis.factored if (pu := item.case.bearing[0]) is not None]
     positive = {direction: values[0] for direction, values in envelope.items()}
@@ -345,7 +411,7 @@ def _with_top(ctx: Context, candidate: _Candidate, chosen: tuple[list[Check], di
     return "h"
 
 
-def _heights(design: PileCapDesign) -> list[float]:
+def heights(design: PileCapDesign) -> list[float]:
     count = int(round((design.h_max - design.h_min) / design.h_step)) + 1
     return [design.h_min + index * design.h_step for index in range(max(count, 1))]
 
@@ -362,7 +428,7 @@ def _steel_floor(ctx: Context, arrangement: Arrangement, h: float) -> float:
     return ratio * h * (ly * (lx - 2 * cover) + lx * (ly - 2 * cover)) * unit / 1000
 
 
-def _lower_bound(ctx: Context, arrangement: Arrangement, fc: float, h: float) -> float:
+def lower_bound(ctx: Context, arrangement: Arrangement, fc: float, h: float) -> float:
     """Cota inferior del costo con este arreglo y espesor: pilotes, concreto (el rectángulo menos los recortes) y la
     retracción mínima; crece con h, así que la poda no pierde el óptimo."""
     design = ctx.design
@@ -383,9 +449,9 @@ def _for_arrangement(ctx: Context, cap: DesignCap, arrangement: Arrangement, fc:
     """La solución de menor costo con este arreglo y f'c (bound: el mejor costo ya hallado, para podar)."""
     best: CapSolution | None = None
     failure = "h"
-    for h in _heights(ctx.design):
+    for h in heights(ctx.design):
         limit = min(bound, best.cost if best is not None else math.inf)
-        if _lower_bound(ctx, arrangement, fc, h) >= limit:
+        if lower_bound(ctx, arrangement, fc, h) >= limit:
             failure = failure if best is not None else "pruned"
             break
         try:
@@ -431,7 +497,8 @@ def candidates(ctx: Context, count: int) -> list[Arrangement]:
     return sorted((item for item in found if item not in slender), key=lambda item: (item.lx * item.ly, item.name))
 
 
-def _arrangement_groups(ctx: Context, cap: DesignCap) -> Iterator[list[Arrangement]]:
+def arrangement_groups(ctx: Context, cap: DesignCap) -> Iterator[list[Arrangement]]:
+    """Los arreglos por número de pilotes (con las cargas de los pilotes, solo el declarado)."""
     if cap.loads_from == "piles":
         yield [declared(cap.piles, ctx.design.edge_distance, cap.clipped_corners)]
         return
@@ -444,8 +511,8 @@ def design_cap(ctx: Context, cap: DesignCap, fc: float) -> CapDesign:
     design = ctx.design
     best: CapSolution | None = None
     trials: list[Trial] = []
-    for group in _arrangement_groups(ctx, cap):
-        if best is not None and group and min(_lower_bound(ctx, item, fc, design.h_min) for item in group) >= best.cost:
+    for group in arrangement_groups(ctx, cap):
+        if best is not None and group and min(lower_bound(ctx, item, fc, design.h_min) for item in group) >= best.cost:
             break  # más pilotes ya no pueden ganar
         for arrangement in group:
             trial = _for_arrangement(ctx, cap, arrangement, fc, best.cost if best is not None else math.inf)
@@ -474,9 +541,10 @@ class DesignResult:
         return sum(design.best.cost for design in self.caps if design.best is not None)
 
 
-def design_caps(ctx: Context) -> DesignResult:
-    """Todos los cabezales con cada f'c; gana el de menor costo total."""
-    options = tuple((fc, tuple(design_cap(ctx, cap, fc) for cap in ctx.project.caps)) for fc in ctx.design.fc_options)
+def design_caps(ctx: Context, designer: Callable[[Context, DesignCap, float], CapDesign] = design_cap) -> DesignResult:
+    """Todos los cabezales con cada f'c; gana el de menor costo total. designer diseña un cabezal con un f'c: por secciones
+    (D-141) o con el STM (stm_search, D-209)."""
+    options = tuple((fc, tuple(designer(ctx, cap, fc) for cap in ctx.project.caps)) for fc in ctx.design.fc_options)
     feasible = [(sum(design.best.cost for design in designs if design.best is not None), fc) for fc, designs in options
                 if all(design.best is not None for design in designs)]
     return DesignResult(options, min(feasible)[1] if feasible else None)
@@ -501,9 +569,11 @@ def designed_project(ctx: Context, result: DesignResult) -> dict[str, Any]:
     assert result.fc is not None
     fc, cost = result.fc, result.cost
     solutions = [design.best for design in result.caps if design.best is not None]
+    method = ", con el STM, D-209" if ctx.design.method == "stm" else ""
+    alerts = "".join(f" {warning}." for warning in warnings(result))
     return public({
-        "description": f"{project.description} Diseño de cabezales (D-141): {len(solutions)} cabezales, f'c = {fc:g} MPa, costo total "
-                       f"{cost:.2f} (concreto, acero y pilotes; acero: {COST_BASIS[project.detailing is not None]}, D-127).",
+        "description": f"{project.description} Diseño de cabezales (D-141{method}): {len(solutions)} cabezales, f'c = {fc:g} MPa, costo "
+                       f"total {cost:.2f} (concreto, acero y pilotes; acero: {COST_BASIS[project.detailing is not None]}, D-127).{alerts}",
         "profile": project.profile,
         "seismic": project.seismic.model_dump(),
         "materials": {"fc": fc, "fy": materials.fy, "fyt": materials.fyt, "concrete": materials.concrete, "coating": materials.coating,
@@ -516,9 +586,49 @@ def designed_project(ctx: Context, result: DesignResult) -> dict[str, Any]:
 
 def summary(result: DesignResult) -> dict[str, Any]:
     """El f'c elegido y, por f'c, los arreglos probados de cada cabezal (resumen.json): su mejor solución o por qué no
-    tiene."""
-    return {"fc [MPa]": result.fc, "cost": None if result.fc is None else round(result.cost, 2),
-            "options": [{"fc [MPa]": fc, "caps": _caps_summary(designs)} for fc, designs in result.options]}
+    tiene; con el STM, la búsqueda de cada cabezal y los avisos (D-209)."""
+    out = {"fc [MPa]": result.fc, "cost": None if result.fc is None else round(result.cost, 2),
+           "options": [{"fc [MPa]": fc, "caps": _caps_summary(designs)} for fc, designs in result.options]}
+    found = warnings(result)
+    return out | {"warnings": found} if found else out
+
+
+def warnings(result: DesignResult) -> list[str]:
+    """Los avisos de la búsqueda con el STM (D-209): el tope de tiempo alcanzado y, si la mayoría de las candidatas que
+    corrieron el STM se descartó solo por cruces entre bielas, la señal de D-204."""
+    out = []
+    for fc, designs in result.options:
+        for design in designs:
+            report = design.stm
+            if report is None:
+                continue
+            owner = f"Cabezal {design.cap.id} con f'c = {fc:g} MPa"
+            if report.timed_out:
+                best = "sin solucion" if design.best is None else "la solucion hallada no es necesariamente la de menor costo"
+                out.append(f"{owner}: se alcanzo el tope de tiempo de la busqueda; {best}; {len(report.unevaluated)} candidatas "
+                           "sin evaluar con la cota inferior bajo el mejor costo")
+            ran = report.evaluated
+            crossings = sum(1 for record in ran if record.outcome == CROSSINGS)
+            if ran and crossings / len(ran) >= _MAJORITY:
+                out.append(f"{owner}: {crossings} de {len(ran)} candidatas que corrieron el STM se descartaron solo por la cabida por "
+                           "cruces entre bielas; retomar los cruces 3D (D-204)")
+    return out
+
+
+def _stm_summary(report: StmSearch) -> dict[str, Any]:
+    """La búsqueda con el STM de un cabezal (D-209): cuántas corrieron el STM, los descartes por motivo, las verificaciones
+    que mandan en los descartes del STM, la fracción descartada solo por cruces (D-204), el tope de tiempo y las
+    candidatas en el orden en que se tomaron."""
+    ran = report.evaluated
+    discards = {outcome: sum(1 for record in report.records if record.outcome == outcome) for outcome in _OUTCOMES}
+    checks = Counter(record.check for record in report.records if record.outcome == STM_FAILURE)
+    pending = [{"arrangement": item.arrangement.name, "h [mm]": item.h, "bound": round(item.bound, 2)} for item in report.unevaluated]
+    return {"evaluated": len(ran), "discards": discards, "checks": dict(sorted(checks.items())),
+            "crossings_share": round(discards[CROSSINGS] / len(ran), 3) if ran else None,
+            "time_limit": {"reached": report.timed_out, "unevaluated": len(pending), "next": pending[:_LISTED]},
+            "candidates": [{"arrangement": record.arrangement.name, "piles": len(record.arrangement.piles), "h [mm]": record.h,
+                            "bound": round(record.bound, 2), "outcome": record.outcome, "check": record.check or None,
+                            "cost": None if record.cost is None else round(record.cost, 2)} for record in report.records]}
 
 
 def _caps_summary(designs: Sequence[CapDesign]) -> list[dict[str, Any]]:
@@ -538,6 +648,7 @@ def _caps_summary(designs: Sequence[CapDesign]) -> list[dict[str, Any]]:
         best = design.best
         chosen = None if best is None else {"arrangement": best.arrangement.name, "piles": len(best.arrangement.piles),
                                             "h [mm]": best.h, "cost": round(best.cost, 2)}
-        caps.append({"id": design.cap.id, "loads_from": design.cap.loads_from, "best": chosen, "failure": design.failure or None,
-                     "trials": trials})
+        entry = {"id": design.cap.id, "loads_from": design.cap.loads_from, "best": chosen, "failure": design.failure or None,
+                 "trials": trials}
+        caps.append(entry if design.stm is None else entry | {"stm": _stm_summary(design.stm)})
     return caps

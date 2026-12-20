@@ -224,6 +224,8 @@ tienen solución).
 | `bars`, `spacing_step` | | Barras de las mallas y paso de su separación (mm). |
 | `ends` | | Extremos de las barras: `bottom`, `top` y `dowels` (D-134). |
 | `dowel_bars` | | Barras de los pasadores. |
+| `method` | | `sections` (por omisión, la guía CRSI, D-141) o `stm`: cada candidata es un cabezal con el modelo de bielas y tirantes, que propone su armado (D-201, D-203; D-209). Con `stm` no se usan `spacing_step`, `ends` ni `dowel_bars`, y el proyecto exige `detailing` (el acero se cuesta con la cartilla del armado propuesto). |
+| `stm` | | Con `method = stm`: las opciones del STM del cabezal (`grid_spacing`, `joint_fraction`, `geometry`, `time_limit`, `chain_angle`, `reinforcement`), con `combinations` obligatorio, y `search_time_limit` (s, 3600 por omisión), el tope de tiempo de toda la búsqueda. Sin `reinforcement.bars`, las franjas y los pasadores usan `bars`. |
 
 | Campo de `caps[]` | Descripción |
 | --- | --- |
@@ -238,6 +240,17 @@ hacia arriba al milímetro): mallas nx × ny, el triángulo de tres pilotes con 
 paralelas a sus lados a E de ellos, mallas con un pilote en el centro de cada celda (a L·√2, cinco, ocho, trece…) y
 filas desplazadas (a L·√3/2, de k y k − 1 o todas de k), cada una también girada 90°; no se prueban las de relación de
 lados mayor que 2.5 con más de tres pilotes. El cabezal es el rectángulo que encierra los pilotes más E.
+
+Con `method = stm` (D-209) las candidatas (arreglo y espesor) se toman de menor a mayor cota inferior del costo (pilotes,
+concreto y retracción mínima) y la búsqueda para en la primera cuya cota no baja del mejor costo hallado. Lo geotécnico y
+lo declarado se revisan antes, sin el STM; un FAIL del STM con un espesor no cierra el arreglo. Con `--workers` (por
+omisión, los núcleos del equipo) las candidatas se evalúan en paralelo y se toman en orden: el resultado no cambia salvo
+que se alcance el tope de tiempo, que deja la mejor solución hallada con un aviso. `resumen.json` agrega, por cabezal,
+`stm`: cuántas candidatas corrieron el STM (`evaluated`), los descartes por motivo (`discards`: `soil`, `declared`,
+`geometry`, `crossings`, solo la cabida por cruces entre bielas, y `stm`, otras fallas del STM), las verificaciones que
+mandan en estos últimos (`checks`), la fracción descartada solo por cruces (`crossings_share`), el tope de tiempo
+(`time_limit`) y las candidatas en el orden en que se tomaron; y `warnings`, que la CLI imprime: el tope alcanzado y, si
+la mitad o más de las que corrieron el STM se descartó solo por cruces, el aviso de D-204.
 
 La búsqueda empieza en n0 = máx(2, ⌈máx P/(η·fs·Qa)⌉) pilotes con las cargas de servicio y sube hasta `max_piles`; se
 para cuando el costo de los pilotes y del concreto mínimo ya no puede ganar. Para cada arreglo, los espesores desde
