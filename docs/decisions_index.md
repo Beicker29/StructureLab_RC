@@ -218,7 +218,7 @@ buscar, no una clasificación oficial. La línea es la del encabezado en decisio
 | [D-206](decisions.md#d-206-el-contacto-estático-cita-el-numeral-del-perfil-aci-13261-nsr-10-d-052) | el contacto estático cita el numeral del perfil (ACI 13.2.6.1; NSR-10, D-052) | General y arquitectura | 6762 |
 | [D-207](decisions.md#d-207-los-ganchos-del-muro-se-revisan-con-la-pata-de-la-cartilla-y-también-los-de-la-base) | los ganchos del muro se revisan con la pata de la cartilla, y también los de la base | Muro de contención | 6781 |
 | [D-208](decisions.md#d-208-aserciones-de-geometría-de-dibujos-figuras-y-memoria-división-de-los-módulos-grandes) | aserciones de geometría de dibujos, figuras y memoria; división de los módulos grandes | Despiece y dibujo | 6831 |
-| [D-209](decisions.md#d-209-stm-fase-f8b-búsqueda-de-costo-del-cabezal-con-el-stm-sin-solución-en-los-ejemplos) | STM, fase F8b: búsqueda de costo del cabezal con el STM; sin solución en los ejemplos | Cabezal sobre pilotes | 6860 |
+| [D-209](decisions.md#d-209-stm-fase-f8b-búsqueda-de-costo-del-cabezal-con-el-stm-diagnóstico-y-ejemplo-con-sismo-moderado) | STM, fase F8b: búsqueda de costo del cabezal con el STM; diagnóstico y ejemplo con sismo moderado | Cabezal sobre pilotes | 6860 |
 
 ## Decisiones por tema
 
@@ -237,5 +237,5 @@ buscar, no una clasificación oficial. La línea es la del encabezado en decisio
 
 | Consulta | Título | Elemento o tema | Línea |
 | --- | --- | --- | --- |
-| [C-017](decisions.md#c-017-presión-del-suelo-bajo-una-combinada-trapezoidal-o-en-planta-t-fase-b-de-d-163) | presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163) | Zapata combinada y T invertida | 6923 |
-| [C-016](decisions.md#c-016-páginas-restantes-de-la-fe-de-erratas-del-aci-318-25-si) | páginas restantes de la fe de erratas del ACI 318-25 (SI) | General y arquitectura | 6944 |
+| [C-017](decisions.md#c-017-presión-del-suelo-bajo-una-combinada-trapezoidal-o-en-planta-t-fase-b-de-d-163) | presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163) | Zapata combinada y T invertida | 6956 |
+| [C-016](decisions.md#c-016-páginas-restantes-de-la-fe-de-erratas-del-aci-318-25-si) | páginas restantes de la fe de erratas del ACI 318-25 (SI) | General y arquitectura | 6977 |

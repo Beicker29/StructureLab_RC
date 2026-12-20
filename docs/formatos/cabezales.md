@@ -224,7 +224,7 @@ tienen solución).
 | `bars`, `spacing_step` | | Barras de las mallas y paso de su separación (mm). |
 | `ends` | | Extremos de las barras: `bottom`, `top` y `dowels` (D-134). |
 | `dowel_bars` | | Barras de los pasadores. |
-| `method` | | `sections` (por omisión, la guía CRSI, D-141) o `stm`: cada candidata es un cabezal con el modelo de bielas y tirantes, que propone su armado (D-201, D-203; D-209). Con `stm` no se usan `spacing_step`, `ends` ni `dowel_bars`, y el proyecto exige `detailing` (el acero se cuesta con la cartilla del armado propuesto). |
+| `method` | | `sections` (por omisión, la guía CRSI, D-141) o `stm`: cada candidata es un cabezal con el modelo de bielas y tirantes, que propone su armado (D-201, D-203; D-209). Con `stm` no se usan `spacing_step` ni `ends.bottom` y `ends.top`; `dowel_bars` y `ends.dowels` dan los pasadores mínimos de partida (0.005·Ag y el aplastamiento), que el STM aumenta si un tirante vertical lo pide. El proyecto exige `detailing` (el acero se cuesta con la cartilla del armado propuesto). Con sismo, use `combinations = scenarios`: con `joint` el modelo de varios casos no proporcionales sale difuso y no cumple (D-209). |
 | `stm` | | Con `method = stm`: las opciones del STM del cabezal (`grid_spacing`, `joint_fraction`, `geometry`, `time_limit`, `chain_angle`, `reinforcement`), con `combinations` obligatorio, y `search_time_limit` (s, 3600 por omisión), el tope de tiempo de toda la búsqueda. Sin `reinforcement.bars`, las franjas y los pasadores usan `bars`. |
 
 | Campo de `caps[]` | Descripción |

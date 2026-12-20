@@ -1,0 +1,173 @@
+{
+  "description": "Ejemplo de diseño de cabezales con el modelo de bielas y tirantes 3D (method = stm, D-209): el diseño elige el número y el arreglo de los pilotes (separación 1200 mm y borde 400 mm declarados) y el espesor, y el STM de cada candidata propone su armado (franjas, malla de fondo, pasadores y anclaje del pilote, D-201 y D-203); gana la de menor costo (concreto, la cartilla del armado y pilotes). Cargas de cabezal_stm con el sismo moderado (el 25 % de sus cortantes y momentos): con el momento sísmico completo, el caso 0.9D+EX deja un pilote casi descargado y el STM no halla un cabezal que cumpla (D-209). Columna de 700 × 700 mm: con 500, en NSR-10 las bielas interiores (βs = 0.60 de C-A.3.2.2(b), sin el 23.4.4 de ACI) no alcanzan. Un modelo por escenario (combinations = scenarios). Datos ilustrativos; precios en la moneda del usuario. Unidades: mm, MPa, kN/m2, kN/m3, kN y kN-m.",
+  "profile": "nsr-10",
+  "seismic": {
+    "level": "DMI",
+    "justification": "Capacidad mínima de disipación de energía (DMI) declarada para el ejemplo, la equivalente al pórtico ordinario del perfil ACI."
+  },
+  "concrete": {
+    "type": "normalweight",
+    "max_aggregate": 19.0,
+    "unit_weight_kNm3": 24.0
+  },
+  "reinforcement_steel": {
+    "fy": 420.0,
+    "fyt": 420.0,
+    "coating": "uncoated"
+  },
+  "soil": {
+    "unit_weight_fill_kNm3": 18.0,
+    "pile_capacity_compression_kN": 850.0,
+    "pile_capacity_tension_kN": 250.0,
+    "pile_capacity_lateral_kN": 80.0,
+    "seismic_capacity_factor": 1.33,
+    "group_efficiency": 0.85,
+    "max_eccentricity_mm": 150.0
+  },
+  "pile_cap_design": {
+    "fc_options": [
+      28.0
+    ],
+    "prices": {
+      "concrete_per_m3": {
+        "21": 711357.0,
+        "28": 747582.0,
+        "35": 779082.0
+      },
+      "steel_per_kg": 4385.0,
+      "pile_each": 9500000.0
+    },
+    "pile": {
+      "shape": "circular",
+      "size": 400.0,
+      "embedment": 75.0
+    },
+    "pile_spacing": 1200.0,
+    "edge_distance": 400.0,
+    "max_piles": 4,
+    "h_min": 1200.0,
+    "h_step": 300.0,
+    "h_max": 1500.0,
+    "cover": 75.0,
+    "bottom_cover": 150.0,
+    "fill_height": 600.0,
+    "pedestal_height": 0.0,
+    "surcharge_dead_kNm2": 2.0,
+    "surcharge_live_kNm2": 5.0,
+    "bars": [
+      "#5",
+      "#6",
+      "#7",
+      "#8",
+      "#9",
+      "#10"
+    ],
+    "spacing_step": 10.0,
+    "ends": {
+      "bottom": "hook90",
+      "top": "hook90",
+      "dowels": "hook90"
+    },
+    "dowel_bars": [
+      "#5",
+      "#6",
+      "#7"
+    ],
+    "mislocation_mm": 75.0,
+    "method": "stm",
+    "stm": {
+      "combinations": "scenarios",
+      "grid_spacing": 300.0,
+      "joint_fraction": 0.06
+    }
+  },
+  "caps": [
+    {
+      "id": "CP1",
+      "quantity": 1,
+      "loads_from": "column",
+      "column": {
+        "cx": 700.0,
+        "cy": 700.0
+      },
+      "loads": [
+        {
+          "case": "D+L",
+          "kind": "service",
+          "dead_factor": 1.0,
+          "live_factor": 1.0,
+          "P_kN": 2000.0,
+          "Vx_kN": 6.0,
+          "Vy_kN": 4.0,
+          "Mx_kNm": -10.0,
+          "My_kNm": 15.0
+        },
+        {
+          "case": "D+L+0.7EX",
+          "kind": "service",
+          "dead_factor": 1.0,
+          "live_factor": 1.0,
+          "seismic": true,
+          "P_kN": 2100.0,
+          "Vx_kN": 20.0,
+          "Vy_kN": 2.5,
+          "Mx_kNm": -5.0,
+          "My_kNm": 62.5
+        },
+        {
+          "case": "0.6D+0.7EX",
+          "kind": "service",
+          "dead_factor": 0.6,
+          "live_factor": 0.0,
+          "seismic": true,
+          "P_kN": 900.0,
+          "Vx_kN": 20.0,
+          "Vy_kN": 2.5,
+          "Mx_kNm": -5.0,
+          "My_kNm": 62.5
+        },
+        {
+          "case": "1.2D+1.6L",
+          "kind": "factored",
+          "dead_factor": 1.2,
+          "live_factor": 1.6,
+          "P_kN": 2900.0,
+          "Vx_kN": 9.0,
+          "Vy_kN": 6.0,
+          "Mx_kNm": -14.0,
+          "My_kNm": 22.0
+        },
+        {
+          "case": "1.2D+L+EX",
+          "kind": "factored",
+          "dead_factor": 1.2,
+          "live_factor": 1.0,
+          "seismic": true,
+          "P_kN": 2600.0,
+          "Vx_kN": 30.0,
+          "Vy_kN": 3.75,
+          "Mx_kNm": -7.5,
+          "My_kNm": 100.0
+        },
+        {
+          "case": "0.9D+EX",
+          "kind": "factored",
+          "dead_factor": 0.9,
+          "live_factor": 0.0,
+          "seismic": true,
+          "P_kN": 1100.0,
+          "Vx_kN": 30.0,
+          "Vy_kN": 3.75,
+          "Mx_kNm": -7.5,
+          "My_kNm": 100.0
+        }
+      ]
+    }
+  ],
+  "detailing": {
+    "stock_length_mm": 12000.0
+  },
+  "drawing": {
+    "scale": 50.0
+  }
+}

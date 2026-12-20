@@ -16,6 +16,7 @@ Cabezales de una columna sobre pilotes: verificación (D-138, D-141) y diseño (
 | `diseno_cabezal_columna_etabs.json` | Diseño (D-141) desde `etabs/cabezales/columna/`: las reacciones del nudo 1600 como fuerzas de la columna; el diseño elige pilotes de 500 mm (L = 1500 mm, E = 750 mm) y el cabezal, ubicado con `Joint Location.xlsx`. **Pilote, suelo y precios supuestos.** |
 | `diseno_cabezal_pilotes.json` | Diseño (D-141) con la acción de cada pilote de `cabezal_pilotes`: arreglo declarado; se diseña solo el cabezal. Precios ilustrativos. |
 | `diseno_cabezal_pilotes_etabs.json` | Diseño (D-141) desde `etabs/cabezales/pilotes/`: los pilotes 1799 y 1725 en la estación 0.002 m, arreglo declarado y borde de 900 mm; se diseña solo el cabezal. **Pilote, suelo y precios supuestos; se supone que las reacciones no incluyen el peso del cabezal.** |
+| `diseno_cabezal_stm.json` | Diseño con el STM (`method: stm`, D-209): las cargas de `cabezal_stm` con el sismo moderado (el 25 % de sus cortantes y momentos) y una columna de 700 × 700, con un modelo por escenario; el diseño elige pilotes (L = 1200 mm, E = 400 mm) y espesor, y el STM de cada candidata propone su armado. Con el sismo completo el STM no halla un cabezal que cumpla (el caso 0.9D+EX deja un pilote casi descargado, D-209); con una columna de 500, en NSR-10 no alcanzan las bielas. Precios ilustrativos. |
 
 Estos archivos son **para iterar**: se pueden cambiar libremente para probar parámetros. Las pruebas, las huellas y la CI
 leen solo la copia congelada de [`pruebas/`](pruebas/LEEME.md) (D-098). Nombres: `<tipo>.json` con las cargas
@@ -40,6 +41,7 @@ structurelab-rc run examples/nsr_10/cabezales/una_columna/diseno_cabezal_columna
 structurelab-rc run examples/nsr_10/cabezales/una_columna/diseno_cabezal_columna_etabs.json
 structurelab-rc run examples/nsr_10/cabezales/una_columna/diseno_cabezal_pilotes.json
 structurelab-rc run examples/nsr_10/cabezales/una_columna/diseno_cabezal_pilotes_etabs.json
+structurelab-rc run examples/nsr_10/cabezales/una_columna/diseno_cabezal_stm.json
 ```
 
 Todos los de esta carpeta (salta `pruebas/`), o su copia congelada:

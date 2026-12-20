@@ -38,7 +38,8 @@ class PileCapDesign(_Input):
     espesor (h_min, h_step, h_max), los recubrimientos, el relleno, el pedestal y las sobrecargas; las barras permitidas,
     el paso de su separación, cómo terminan (ends) y las barras de los pasadores; la tolerancia de mala ubicación; el método
     (sections por omisión, D-141, o stm, D-209) y las opciones del STM. Con stm, el STM propone las franjas, la malla de
-    fondo, los pasadores y el anclaje del pilote: spacing_step, ends y dowel_bars no se usan."""
+    fondo y el anclaje del pilote: spacing_step, ends.bottom y ends.top no se usan; dowel_bars y ends.dowels dan los
+    pasadores mínimos de partida, que el STM aumenta si un tirante vertical lo pide."""
 
     fc_options: tuple[float, ...] = Field(min_length=1)
     prices: PileCapPrices

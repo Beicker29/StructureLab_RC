@@ -74,7 +74,8 @@ def test_stm_data_lets_the_stm_propose_the_reinforcement() -> None:
     arrangement = search.candidates(ctx, 4)[0]
     data = stm_search.stm_data(ctx, search._Candidate(ctx.project.caps[0], arrangement, 28.0, 900.0))
     assert data["method"] == "stm" and "bottom" not in data and "top" not in data
-    assert data["columns"][0]["dowels"] is None
+    dowels = data["columns"][0]["dowels"]  # los mínimos del diseño por secciones; el STM los aumenta si un tirante lo pide
+    assert dowels is not None and dowels["designation"] in ctx.design.dowel_bars and dowels["end"] == ctx.design.ends.dowels
     assert "search_time_limit" not in data["stm"]
     assert data["stm"]["reinforcement"]["bars"] == list(ctx.design.bars)  # sin declararlas, las barras del diseño
     cap = PileCap.model_validate(data)

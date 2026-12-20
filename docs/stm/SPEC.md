@@ -82,9 +82,10 @@ NSR-10, Apéndice C-A, leídas de los PDF de `references/` en la fase F5.
     débil, subir `joint_fraction`) terminó sin cruces con el volumen ≤ 5 %; la verificación los muestra como FAIL de
     cabida (2026-12-19).
   - [x] F8b: búsqueda de costo sobre las dimensiones con el STM (arreglos, h y f′c del diseño de cabezales, D-141), con
-    tope de tiempo repartido entre cabezales y el reporte de los descartes (D-209). Medida en los tres cabezales STM: ninguna
-    candidata cumple y ninguna se descarta solo por cruces; sin ejemplo ni huella hasta el diagnóstico de los nudos, el
-    ángulo biela–tirante y la malla superior (2026-12-20).
+    tope de tiempo repartido entre cabezales y el reporte de los descartes (D-209). Con el sismo completo de los ejemplos
+    STM ninguna candidata cumple (ninguna se descarta solo por cruces): el modelo se vuelve difuso con `joint` y con un
+    pilote casi descargado. Ejemplo `diseno_cabezal_stm` con sismo moderado, `scenarios` y columna de 700 mm, que
+    cumple en los dos perfiles (2026-12-20).
   - [ ] F8c: franjas concentradas declarables, choque entre la malla y los tirantes, cabida de la pata del gancho y el
     costo de las regiones 2D.
 

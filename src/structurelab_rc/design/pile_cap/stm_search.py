@@ -109,10 +109,11 @@ class _Screened:
 
 
 def stm_data(ctx: Context, candidate: _Candidate) -> dict[str, Any]:
-    """La candidata en el formato de entrada del cabezal con method = "stm" (D-200): sin mallas ni pasadores, que propone el
-    STM (D-201, D-203), y con las opciones del STM del diseño sin su tope de tiempo; sin declarar reinforcement.bars, las
-    barras de bars (D-209)."""
-    data = search.cap_data(ctx, candidate, (search._provisional(ctx), None), None)
+    """La candidata en el formato de entrada del cabezal con method = "stm" (D-200): sin mallas, que propone el STM (D-201);
+    con los pasadores mínimos del diseño por secciones (0.005·Ag y el aplastamiento, con dowel_bars y ends.dowels), que el
+    STM aumenta si un tirante vertical lo pide (D-203): sin tirante vertical bajo la columna el STM no los propone; y con
+    las opciones del STM del diseño sin su tope de tiempo; sin declarar reinforcement.bars, las barras de bars (D-209)."""
+    data = search.cap_data(ctx, candidate, (search._provisional(ctx), None), search.least_dowels(ctx, candidate))
     del data["bottom"], data["top"]
     options = ctx.design.stm.model_dump(mode="json", exclude={"search_time_limit"})
     if "bars" not in ctx.design.stm.reinforcement.model_fields_set:

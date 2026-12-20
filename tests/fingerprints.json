@@ -61,6 +61,12 @@
     "memoria.txt": "fd9dfa1cfb4cf37eae0c0f42ce492268f99e06a97dd9d9f95f2a46831b9ba605",
     "diseno_cabezal_pilotes_etabs_drawing.json": "43d50c1707ce719a895b78c9031326157fd93712b4bf83f701e7e9bcfe4aad5e"
   },
+  "examples/aci_318_25/cabezales/una_columna/pruebas/diseno_cabezal_stm.json": {
+    "proyecto.json": "5949da2935abfe9897a970407127323ffa30592af75a9428eccc57b1d848f216",
+    "resultado.json": "153f8bb48fefd414d42c04724534e95cb567f8345a09940bf305c7649914f85e",
+    "memoria.txt": "97330f9d35d9474d774f248e2092acbf753fa8d8866f3a95ac3c7e548db09458",
+    "diseno_cabezal_stm_drawing.json": "c38f6ebadcc15d324e55b431b748db5287b319a3c26543d01756119d26790604"
+  },
   "examples/aci_318_25/cabezales/varias_columnas/pruebas/cabezal_cuatro_columnas.json": {
     "resultado.json": "66133dc4a626992638cd46afd263ca203b097f7ae57051bb59495f8dc93d2283",
     "memoria.txt": "abbdc2c382eb3aa5e33ddd4adf11c18f1991b6a97131f762894fc161c7a5fbf7",
@@ -307,6 +313,12 @@
     "resultado.json": "1614264c6638805fc61bf74bd63185ab4d18fc1dde646e4f7a42c384c19ac2ee",
     "memoria.txt": "f837a3870eeeddbd30f3948589495e55bfd0b654079e9b83196cd5de0671f7b7",
     "diseno_cabezal_pilotes_etabs_drawing.json": "43d50c1707ce719a895b78c9031326157fd93712b4bf83f701e7e9bcfe4aad5e"
+  },
+  "examples/nsr_10/cabezales/una_columna/pruebas/diseno_cabezal_stm.json": {
+    "proyecto.json": "f6b6ff6075de7a6eef3b3c7c872d6688fc4f001d06c284e8804a8d7af6dcf081",
+    "resultado.json": "783329c66fa08e729b01f32872512f3cf5cd63797b77785bc6a1b55188d82041",
+    "memoria.txt": "aaa7a855c807ea3f8dd382fc8d25b2418f1b14d38e2539227622ae3adaf518ee",
+    "diseno_cabezal_stm_drawing.json": "c38f6ebadcc15d324e55b431b748db5287b319a3c26543d01756119d26790604"
   },
   "examples/nsr_10/cabezales/varias_columnas/pruebas/cabezal_cuatro_columnas.json": {
     "resultado.json": "1405c6986cb5a577bce74ff09d0cd22050fe092927560fda8debf73c5171420b",

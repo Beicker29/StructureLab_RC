@@ -14,16 +14,16 @@ neutras que después reutilizan las vigas.
 **Prioridad actual (decisión del usuario, 2026-12-04): módulo de bielas y tirantes (STM)** (D-184; plan, fases y
 criterios en [docs/stm/SPEC.md](stm/SPEC.md)). Falta, en este orden:
 
-1. **Diagnóstico del STM del cabezal:** la búsqueda de F8b (D-209) no halló ningún cabezal con solución; mandan «Nudo»,
-   «Angulo biela-tirante» y la malla superior con escenarios. Objetivo: un ejemplo de diseño STM que cumpla, con su
-   huella.
+1. **STM del cabezal con excentricidad grande** (D-209): con el sismo completo de los ejemplos, el caso `0.9D+EX` deja un
+   pilote casi descargado y el LP da un modelo difuso (15 a 20 nudos: zonas nodales superpuestas, ángulos biela–tirante,
+   anclajes cortos y cruces); sin malla superior para el momento negativo. Hoy el diseño STM solo halla solución con
+   sismo moderado.
 2. **F8c:** franjas concentradas declarables, choque entre la malla y los tirantes, cabida de la pata del gancho y el
    costo de las regiones 2D.
 3. **F5c, combinaciones desde cargas base:** diferida hasta después de F6 (decisión del usuario, 2026-12-09).
 
 Abiertos del STM 3D (D-203, D-204), para el diagnóstico (medidos en D-209):
 
-- **Nudos que no cumplen:** la falla que más manda en la búsqueda de F8b.
 - **Malla superior:** el STM no la propone para el momento negativo de los escenarios con sismo.
 - **Cruces por ancho entre bielas:** quedan como FAIL de cabida. Ninguna vía medida (nudo en el cruce con reconexión,
   lazo externo de HG15, prohibir la biela más débil, subir `joint_fraction`) terminó sin cruces con el volumen ≤ 5 %.

@@ -6857,7 +6857,7 @@
 - **Control:** las huellas de todos los ejemplos, iguales sin regenerar; cada definición movida es idéntica a la
   original, comprobado con `ast`.
 
-### D-209: STM, fase F8b: búsqueda de costo del cabezal con el STM; sin solución en los ejemplos
+### D-209: STM, fase F8b: búsqueda de costo del cabezal con el STM; diagnóstico y ejemplo con sismo moderado
 
 - **Fecha:** 2026-12-20
 - **Decisiones del usuario (plan de F8b, 2026-12-20):**
@@ -6882,7 +6882,12 @@
      la salida de la CLI: el tope alcanzado y, si la mitad o más de las que corrieron el STM se descartó solo por cruces,
      la señal de D-204.
 - **Criterios propios (sin norma que decidir, señalados al usuario):** sin declarar `stm.reinforcement.bars`, las
-  franjas y los pasadores usan `bars`; con `stm` no se usan `spacing_step`, `ends` ni `dowel_bars`.
+  franjas y los pasadores que propone el STM usan `bars`; con `stm` no se usan `spacing_step` ni `ends.bottom` y
+  `ends.top`.
+- **Pasadores de partida (hallado en el diagnóstico):** el STM propone pasadores solo para un tirante vertical bajo la
+  columna (D-203); sin él (compresión pura) la candidata quedaba sin pasadores y «Pasadores: area minima» en INCOMPLETE.
+  Cada candidata parte con los pasadores mínimos del diseño por secciones (`dowel_choices`: 0.005·Ag y el aplastamiento,
+  con `dowel_bars` y `ends.dowels`, D-065), que el STM aumenta si un tirante vertical lo pide.
 - **Medición (punto de control del plan):** los tres cabezales STM congelados (`cabezal_stm`,
   `cabezal_stm_tres_pilotes` y `cabezal_stm_escenarios`) convertidos en diseño, con sus cargas, L = 1200 mm, E = 400 mm,
   f'c = 28 MPa, h de 900 a 1800 cada 300, hasta 5 pilotes, las barras #5 a #10 del STM, 7 procesos y 2400 s de tope:
@@ -6902,11 +6907,37 @@
     gastaron. **Corrección (decisión del usuario, la recomendación):** el tope se reparte; cada cabezal y f'c recibe el
     tiempo que queda entre los pares que faltan.
   - El tope se excedió hasta 640 s: las evaluaciones en curso (hasta una por proceso) no se interrumpen.
-- **Sin ejemplo ni huellas (decisión del usuario):** con el modelo actual no hay un cabezal de diseño con solución que
-  mostrar. Sigue un diagnóstico de los nudos y del ángulo biela–tirante (causas 3 a 6 de D-204) con el objetivo de un
-  ejemplo de diseño STM que cumpla.
+- **Diagnóstico** (`cabezal_stm` con h = 1200, ACI; FAIL por variante):
+
+  | Variante | Nudos del modelo | FAIL |
+  | --- | --- | --- |
+  | Solo gravedad (`1.2D+1.6L`) | 9 | 0 |
+  | Solo `1.2D+L+EX` | 14 | 1 |
+  | `1.2D+L+EX` con el 25 % del momento | 9 | 0 |
+  | Gravedad y sismo en un solo modelo (`joint`) | 23 | 22 |
+  | Todos los casos, un modelo por escenario | 9, 15 y 20 | 9 |
+  | Ídem con el 25 % del sismo, h = 1200 y 1500 | 9, 9 y 9 | 0 |
+  | Ídem con el 50 % del sismo, h = 1200 / 1500 | 9, 9 y 20 / 9, 9 y 13 | 6 / 0 |
+
+  - Las «Nudo» que mandan en la medición no son de resistencia: son zonas nodales que se superponen (la causa 3 de
+    D-204), en modelos de 15 a 23 nudos.
+  - Dos causas del modelo difuso: (1) un solo modelo (`joint`) para casos no proporcionales: el LP suma barras por caso;
+    (2) en un escenario, el caso `0.9D+EX` con el momento sísmico completo (excentricidad 0.36 m), que deja un pilote casi
+    descargado: el LP cambia de topología (15 a 20 nudos) y aparecen los ángulos biela–tirante, los anclajes cortos y
+    los cruces. Con el sismo moderado el STM da el modelo clásico (9 nudos: la columna, los cuatro pilotes y los nudos
+    de la placa) y cumple.
+  - En NSR-10, con la columna de 500 mm, las bielas interiores (βs = 0.60, C-A.3.2.2(b): NSR-10 no tiene el 23.4.4 de
+    ACI, D-200) no alcanzan (1.45 a 1.48) con ningún h; con la columna de 700 mm cumplen.
+- **Ejemplo (decisión del usuario, 2026-12-20):** `diseno_cabezal_stm.json` en los dos perfiles (copia congelada en
+  `pruebas/`): las cargas de `cabezal_stm` con el 25 % de los cortantes y momentos sísmicos, columna de 700 × 700,
+  `combinations = scenarios`, L = 1200 mm, E = 400 mm, f'c = 28 MPa, h = 1200 y 1500, hasta 4 pilotes. Gana la malla
+  2 × 2 de 2000 × 2000 × 1200 mm con costo 42 891 487.51 en los dos perfiles; el proyecto diseñado cumple la
+  verificación. Unos 25 s con 4 procesos.
+- **Pendiente (hoja de ruta):** el caso de excentricidad grande (un pilote casi descargado o en tracción) con su malla
+  superior, que hoy impide diseñar con el sismo completo; y recomendar `scenarios` con sismo (en el formato).
 - **Implementación:** `design/pile_cap/stm_search.py` (búsqueda, filtro, clasificador y evaluación en procesos);
   `design/pile_cap/search.py` (`priced` con el análisis ya calculado y el cabezal con el armado propuesto, `screened`,
+  `least_dowels`,
   `design_caps` con el diseñador inyectable, los datos y el resumen de la búsqueda y `warnings`); `engine` y `cli`
   (`design-pile-caps --workers`). Con `method = sections` la búsqueda no cambia (las huellas de los diseños de
   cabezales, sin cambio).
@@ -6916,7 +6947,9 @@
 - **Pruebas** (`tests/test_pile_cap_stm_search.py`, fallaban antes de implementar): entrada; clasificador con
   verificaciones fabricadas; con una evaluación de costo conocido, la búsqueda podada da el óptimo de la exhaustiva, el
   paralelo da lo mismo que el secuencial, el tope (con su aviso, sin solución y repartido entre cabezales) y el aviso de
-  cruces; el costo contra el oráculo con el STM real.
+  cruces; el costo contra el oráculo con el STM real. El ejemplo entra en `tests/test_pile_cap_design.py` (diseño,
+  verificación del proyecto diseñado y la candidata más barata).
+- **Huellas (cambio registrado):** se agregan `diseno_cabezal_stm` de los dos perfiles; las demás no cambian.
 
 ## Consultas abiertas
 

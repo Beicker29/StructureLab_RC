@@ -279,9 +279,7 @@ def _verify(ctx: Context, candidate: _Candidate, mats: Mats,
     basis = ctx.basis(candidate.fc)
     first: tuple[list[Check], dict[str, Any], PileCap] | None = None
     provisional = _build(ctx, candidate, mats, None)
-    column = provisional.columns[0]
-    support = Support(column.cx, column.cy, column.offset_x, column.offset_y, None, "")
-    for dowels in dowel_choices(basis, provisional, support, loads, (ctx.design.dowel_bars, ctx.design.ends.dowels)):
+    for dowels in _dowel_options(ctx, basis, provisional, loads):
         data = cap_data(ctx, candidate, mats, dowels)
         cap = PileCap.model_validate(data)
         failures = _failures(pile_cap_checks(basis, cap, ctx.project.soil))
@@ -290,6 +288,25 @@ def _verify(ctx: Context, candidate: _Candidate, mats: Mats,
         first = first or (failures, data, cap)
     assert first is not None
     return first
+
+
+def _dowel_options(ctx: Context, basis: Basis, cap: PileCap, loads: list[float]) -> list[dict[str, Any]]:
+    """Los pasadores candidatos de la columna del cabezal, de menor a mayor área (0.005·Ag y el aplastamiento, D-065)."""
+    column = cap.columns[0]
+    support = Support(column.cx, column.cy, column.offset_x, column.offset_y, None, "")
+    return dowel_choices(basis, cap, support, loads, (ctx.design.dowel_bars, ctx.design.ends.dowels))
+
+
+def _bearing_loads(analysis: CapAnalysis) -> list[float]:
+    """La compresión mayorada de la columna en cada caso (N), para el aplastamiento."""
+    return [pu for item in analysis.factored if (pu := item.case.bearing[0]) is not None]
+
+
+def least_dowels(ctx: Context, candidate: _Candidate) -> dict[str, Any]:
+    """Los pasadores de menor área que cubren 0.005·Ag y el aplastamiento, con el cabezal provisional: con el STM, los de
+    partida de cada candidata, que el STM aumenta si un tirante vertical lo pide (D-203, D-209)."""
+    _, provisional, analysis = screened(ctx, candidate)
+    return _dowel_options(ctx, ctx.basis(candidate.fc), provisional, _bearing_loads(analysis))[0]
 
 
 def _mat_mass(ctx: Context, cap: PileCap, mat: Mat | None) -> float:
@@ -372,7 +389,7 @@ def _at_height(ctx: Context, candidate: _Candidate) -> CapSolution | str:
     if failure:
         return failure
     envelope = moment_envelope(list(analysis.moments)) or {"x": (0.0, 0.0), "y": (0.0, 0.0)}
-    loads = [pu for item in analysis.factored if (pu := item.case.bearing[0]) is not None]
+    loads = _bearing_loads(analysis)
     positive = {direction: values[0] for direction, values in envelope.items()}
     negative = {direction: values[1] for direction, values in envelope.items()}
     bottoms = _mat_candidates(ctx, (provisional, basis), _needs(basis, provisional, positive, "bottom", {}), top=False)
