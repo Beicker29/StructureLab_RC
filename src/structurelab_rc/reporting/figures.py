@@ -292,7 +292,7 @@ def _force_parts(point: Frame, own: dict[str, Any], given: tuple[float, float, f
     for below, force in enumerate(own["forces"]):
         short, color = _FORCES.get(force["name"], (force["name"], _INK))
         fx, fz = force["Fx [kN]"], force["Fz [kN]"]
-        size = math.hypot(fx, fz) or 1.0
+        size = math.hypot(fx, fz)  # no nula: wall_loads_svg deja fuera las nulas
         head = point(force["x [mm]"], force["z [mm]"])
         tail = (head[0] - fx / size * _ARROW_PX, head[1] + fz / size * _ARROW_PX)
         parts += [*_arrow(tail, head, color), f'<circle cx="{head[0]:.1f}" cy="{head[1]:.1f}" r="2.5" fill="{color}"/>',
@@ -319,7 +319,9 @@ def wall_loads_svg(geometry: dict[str, Any], own: dict[str, Any], surcharge: flo
     """Las presiones de un caso sobre el muro, con sus factores (D-175, D-176), en dos esquemas lado a lado: a la izquierda
     las presiones en kPa (el empuje sobre el plano de la estabilidad, AB o AC según el talón, con el suelo que cuenta como
     peso, el peso propio del concreto, la sobrecarga y la presión del suelo bajo la base); a la derecha la resultante de
-    cada una como flecha en su punto de aplicación, con sus cotas y su valor en kN por metro."""
+    cada una como flecha en su punto de aplicación, con sus cotas y su valor en kN por metro. Una resultante nula (el
+    empuje en un caso de construcción sin relleno, D-177) no se dibuja (decisión del usuario, 2026-12-19)."""
+    own = {**own, "forces": [force for force in own["forces"] if force["Fx [kN]"] or force["Fz [kN]"]]}
     width = geometry["base_width"]
     soil, plane = own["soil"], own["plane"]
     peak = max([plane["p soil [kPa]"] + plane["p surcharge [kPa]"], own["concrete"]["stem [kPa]"], own["concrete"]["base [kPa]"],
