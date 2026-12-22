@@ -101,6 +101,7 @@ class CapSolution:
     concrete: float
     steel: float
     piles: float
+    cut: int = 0  # D-214: los modelos del STM que cortó el tope de la optimización geométrica
 
 
 @dataclass(frozen=True)
@@ -116,7 +117,8 @@ class Trial:
 @dataclass(frozen=True)
 class StmRecord:
     """Una candidata del STM tomada en orden (D-209): arreglo, f'c, espesor, cota inferior del costo, resultado (SOLUTION,
-    soil, declared, geometry, CROSSINGS o STM_FAILURE), la verificación que manda si se descartó y el costo si cumple."""
+    soil, declared, geometry, CROSSINGS o STM_FAILURE), la verificación que manda si se descartó, el costo si cumple y los
+    modelos que cortó el tope de la optimización geométrica (D-214)."""
 
     arrangement: Arrangement
     fc: float
@@ -125,6 +127,7 @@ class StmRecord:
     outcome: str
     check: str = ""
     cost: float | None = None
+    cut: int = 0
 
 
 @dataclass(frozen=True)
@@ -545,6 +548,7 @@ class DesignResult:
 
     options: tuple[tuple[float, tuple[CapDesign, ...]], ...]
     fc: float | None
+    notices: tuple[str, ...] = ()  # avisos de toda la búsqueda (D-214)
 
     @property
     def caps(self) -> tuple[CapDesign, ...]:
@@ -609,8 +613,9 @@ def summary(result: DesignResult) -> dict[str, Any]:
 
 def warnings(result: DesignResult) -> list[str]:
     """Los avisos de la búsqueda con el STM (D-209): el tope de tiempo alcanzado y, si la mayoría de las candidatas que
-    corrieron el STM se descartó solo por cruces entre bielas, la señal de D-204."""
-    out = []
+    corrieron el STM se descartó solo por cruces entre bielas, la señal de D-204; los modelos cortados por el tope de la
+    optimización geométrica y los procesos que murieron (D-214)."""
+    out = list(result.notices)
     for fc, designs in result.options:
         for design in designs:
             report = design.stm
@@ -621,6 +626,10 @@ def warnings(result: DesignResult) -> list[str]:
                 best = "sin solucion" if design.best is None else "la solucion hallada no es necesariamente la de menor costo"
                 out.append(f"{owner}: se alcanzo el tope de tiempo de la busqueda; {best}; {len(report.unevaluated)} candidatas "
                            "sin evaluar con la cota inferior bajo el mejor costo")
+            cut = [record for record in report.records if record.cut]
+            if cut:
+                out.append(f"{owner}: el tope de tiempo de la optimizacion geometrica (stm.time_limit) corto modelos en {len(cut)} "
+                           "candidatas; con mas tiempo el resultado podria ser otro (D-214)")
             ran = report.evaluated
             crossings = sum(1 for record in ran if record.outcome == CROSSINGS)
             if ran and crossings / len(ran) >= _MAJORITY:

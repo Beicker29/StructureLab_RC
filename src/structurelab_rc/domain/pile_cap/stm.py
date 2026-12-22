@@ -40,7 +40,8 @@ Hipótesis del módulo (la norma no las fija):
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Generator, Sequence
+from contextlib import closing
 from dataclasses import dataclass, replace
 from typing import Literal
 
@@ -50,6 +51,7 @@ from structurelab_rc.domain.check import Check
 from structurelab_rc.domain.footing.connection import Support, bearing_area
 from structurelab_rc.domain.pile_cap.column_entry import SIGNS, ColumnEntry, column_bar_line, enter
 from structurelab_rc.domain.pile_cap.flexure import flexure_checks
+from structurelab_rc.domain.pile_cap.layouts import Built, Entries, Layouts, LayoutTask, Run
 from structurelab_rc.domain.pile_cap.loads import CapAnalysis, FactoredCap, column_faces_along
 from structurelab_rc.domain.pile_cap.outline import chord
 from structurelab_rc.domain.pile_cap.shear import CapStrength, cap_strength
@@ -147,6 +149,7 @@ class CapStm:
     scenarios: tuple[CapScenario, ...] = ()  # D-202: un modelo por escenario (vacío con un solo modelo)
     tension: tuple[str, ...] = ()  # D-210: los casos con alguna esquina de la columna en tracción
     layer: float | None = None  # D-210: la cota de la capa intermedia, si el modelo la admite (mm sobre la cara inferior)
+    cut: int = 0  # D-214: los modelos, de todos los intentos, que cortó el tope de la optimización geométrica
 
     @property
     def has_model(self) -> bool:
@@ -181,9 +184,6 @@ class _Dowelling:
         if self.layer is not None and other.layer is not None:
             pairs.append((self.layer, other.layer))
         return all(abs(a - b) <= _EXACT for a, b in pairs)
-
-
-Entries = tuple[tuple[ColumnEntry, ...], ...]  # por combinación, la entrada de cada columna
 
 
 def initial_starters(basis: Basis, cap: PileCap, alone: bool) -> Starters:
@@ -240,8 +240,20 @@ def _allowed(basis: Basis, cap: PileCap, analysis: CapAnalysis) -> CapStrength |
     return strength
 
 
-def cap_stm(basis: Basis, cap: PileCap, analysis: CapAnalysis) -> CapStm:
-    """El STM del cabezal (D-200): permiso del perfil, 23.4.4 por dirección, layout 3D y verificaciones de F7b."""
+def cap_stm(basis: Basis, cap: PileCap, analysis: CapAnalysis, run: Run | None = None) -> CapStm:
+    """El STM del cabezal (D-200): permiso del perfil, 23.4.4 por dirección, layout 3D y verificaciones de F7b. run resuelve los
+    modelos de los escenarios (por omisión, en este proceso); ninguno se resuelve dos veces (D-214)."""
+    layouts = Layouts(basis, run or solve_layouts)
+    built = _searched(basis, cap, replace(analysis, layouts=layouts))
+    if not layouts.cut:
+        return built
+    notice = (f"El tope de tiempo de la optimización geométrica (stm.time_limit) cortó {layouts.cut} modelos de los probados: con más "
+              "tiempo el resultado podría ser otro (D-214)")
+    return replace(built, cut=layouts.cut, warnings=(*built.warnings, notice))
+
+
+def _searched(basis: Basis, cap: PileCap, analysis: CapAnalysis) -> CapStm:
+    """El STM sin la capa intermedia y, si hace falta, con ella (D-210)."""
     strength = _allowed(basis, cap, analysis)
     if isinstance(strength, CapStm):
         return strength
@@ -364,6 +376,7 @@ def _cap_model(basis: Basis, cap: PileCap, analysis: CapAnalysis, strength: CapS
         assumed = _dowelling(basis, cap, initial_starters(basis, cap, False), None)
         assert isinstance(assumed, _Dowelling)
         dowels = assumed
+    declared = cap
     cap = cap.model_copy(update={"columns": tuple(
         column.model_copy(update={"starters": own}) for column, own in zip(cap.columns, dowels.starters, strict=True))})
     clauses = basis.profile.pile_cap.clauses()
@@ -386,15 +399,11 @@ def _cap_model(basis: Basis, cap: PileCap, analysis: CapAnalysis, strength: CapS
     if problem:
         return replace(_stop(cap, Status.INCOMPLETE, incomplete(problem, member=cap.id)), tension=pulled)
     share = cap.stm.model_copy(update={"time_limit": cap.stm.time_limit / len(parts)})  # D-202: el tope de la GO, repartido
-    own = cap if len(parts) == 1 else cap.model_copy(update={"stm": share})
-    models: list[tuple[str, tuple[FactoredCap, ...], Built]] = []
-    for (label, items), entries in zip(parts, entered, strict=True):
-        built = _layout(basis, own, items, ((bottom, top), row, dowels), entries)
-        if isinstance(built, CapStm):
-            stopped = tuple(replace(check, note=f"{label}: {check.note}" if label else check.note) for check in built.checks)
-            return replace(built, checks=(head, *_diagonal_checks(cap, diagonal, clauses), *stopped), levels=(bottom, top), row=row,
-                           diagonal=tuple(diagonal), tension=pulled)
-        models.append((label, items, built))
+    own = declared if len(parts) == 1 else declared.model_copy(update={"stm": share})
+    models = _models(analysis.layouts or Layouts(basis, solve_layouts), own, (parts, entered), ((bottom, top), row, dowels.layer))
+    if isinstance(models, CapStm):
+        return replace(models, checks=(head, *_diagonal_checks(cap, diagonal, clauses), *models.checks), levels=(bottom, top), row=row,
+                       diagonal=tuple(diagonal), tension=pulled)
     stresses = lp_stresses(basis.profile, basis.materials.fc, basis.materials.fy, category=row or None,
                            concrete=basis.materials.concrete)
     layouts = [built[0] for _, _, built in models]
@@ -433,6 +442,28 @@ def _cap_model(basis: Basis, cap: PileCap, analysis: CapAnalysis, strength: CapS
     layout, loads, plates, _ = models[0][2]
     return CapStm(status, checks, (bottom, top), row, layout, loads, tuple(item.case.case for item in analysis.factored), plates,
                   tuple(diagonal), tuple(warnings), reinforcement=proposal, cap=designed, tension=pulled, layer=dowels.layer)
+
+
+Models = list[tuple[str, tuple[FactoredCap, ...], Built]]  # por escenario: su rótulo, sus casos y su modelo
+
+
+def _models(layouts: Layouts, cap: PileCap, scenarios: tuple[Sequence[tuple[str, tuple[FactoredCap, ...]]], Sequence[Entries]],
+            given: tuple[tuple[float, float], str, float | None]) -> Models | CapStm:
+    """El modelo de cada escenario, o el primero que no se pudo armar con su rótulo en las notas. scenarios = (rótulo y casos,
+    entrada de las columnas); given = (cotas de los nudos inferiores y superiores, fila, cota de la capa intermedia, que solo
+    cambia los escenarios con la columna en tracción, D-210)."""
+    parts, entered = scenarios
+    levels, row, layer = given
+    tasks = [LayoutTask(cap, items, levels, row, layer if any(entry.moved for own in entries for entry in own) else None, entries)
+             for (_, items), entries in zip(parts, entered, strict=True)]
+    models: Models = []
+    with closing(layouts.solve(tasks)) as solved:
+        for (label, items), built in zip(parts, solved, strict=True):
+            if isinstance(built, CapStm):
+                return replace(built, checks=tuple(replace(check, note=f"{label}: {check.note}" if label else check.note)
+                                                   for check in built.checks))
+            models.append((label, items, built))
+    return models
 
 
 def _entered(cap: PileCap, parts: Sequence[tuple[str, tuple[FactoredCap, ...]]], levels: tuple[float, float],
@@ -491,7 +522,7 @@ def _bearing_checks(basis: Basis, cap: PileCap, cases: Sequence[tuple[FactoredCa
     return out
 
 
-def _reach(basis: Basis, cap: PileCap, models: Sequence[tuple[str, tuple[FactoredCap, ...], Built]], proposal: CapReinforcement,
+def _reach(basis: Basis, cap: PileCap, models: Models, proposal: CapReinforcement,
            given: tuple[PrismDomain, bool]) -> dict[tuple[int, int], float]:
     """El largo disponible para anclar cada tirante (escenario, barra), el que mide la verificación (D-203): se corren las
     verificaciones con el armado provisional y se lee la capacidad de cada «Tirante: anclaje» (el menor de sus extremos;
@@ -635,9 +666,6 @@ def _diagonal_checks(cap: PileCap, items: Sequence[DiagonalShear], clauses: dict
 # --- Layout ---
 
 
-Built = tuple[LayoutResult, tuple[tuple[float, ...], ...], tuple[tuple[str, AreaPlate], ...], list[str]]
-
-
 def _entries(cap: PileCap, factored: Sequence[FactoredCap], levels: tuple[float, float], lines: Sequence[tuple[float, float]]) -> Entries:
     """La entrada de cada columna en cada combinación (column_entry.enter), con la carga y los momentos que le deja el
     equilibrio del cabezal con los cinco puntos a ±c/4 (_loads)."""
@@ -689,14 +717,17 @@ def _tension_loads(cap: PileCap, item: FactoredCap, entries: tuple[ColumnEntry, 
     return tuple(vector)
 
 
-def _layout(basis: Basis, cap: PileCap, factored: Sequence[FactoredCap],  # noqa: C901, PLR0914
-            given: tuple[tuple[float, float], str, _Dowelling], entries: Entries) -> Built | CapStm:
-    """El layout 3D del cabezal (F7a) con las cargas de cada caso mayorado; given = (cotas de los nudos inferiores y
-    superiores, fila de las bielas interiores, barras verticales supuestas). El armado construible (D-210): el acero horizontal, solo
+def solve_layouts(basis: Basis, tasks: Sequence[LayoutTask]) -> Generator[Built | CapStm, None, None]:
+    """Los modelos de tasks, uno tras otro en este proceso (layouts.Run, D-214)."""
+    for task in tasks:
+        yield solve_layout(basis, task)
+
+
+def solve_layout(basis: Basis, task: LayoutTask) -> Built | CapStm:  # noqa: C901, PLR0914
+    """El layout 3D del cabezal (F7a) con las cargas de cada caso mayorado. El armado construible (D-210): el acero horizontal, solo
     en las cotas de sus capas (los nudos de una capa no cambian de cota); con la capa intermedia, el vertical bajo la
     columna, solo por encima de ella."""
-    (bottom, top), row, dowels = given
-    layer = dowels.layer if any(entry.moved for own in entries for entry in own) else None
+    cap, factored, (bottom, top), row, layer, entries = task.cap, task.factored, task.levels, task.row, task.layer, task.entries
     materials = basis.materials
     stresses = lp_stresses(basis.profile, materials.fc, materials.fy, category=row or None, concrete=materials.concrete)
     if stresses.status is not Status.PASS:

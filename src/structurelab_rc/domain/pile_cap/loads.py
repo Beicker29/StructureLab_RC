@@ -32,6 +32,7 @@ from structurelab_rc.model.footing import FootingLoad, UnitWeighted
 from structurelab_rc.model.pile_cap import CapColumn, PileCap
 
 if TYPE_CHECKING:
+    from structurelab_rc.domain.pile_cap.layouts import Layouts
     from structurelab_rc.domain.pile_cap.stm import CapStm
 
 _SINGULAR = 1e-9
@@ -390,13 +391,15 @@ class CapAnalysis:
     mayorados con la mala ubicación del lado de la compresión (cortante y punzonamiento) y los momentos de sus secciones
     de cada caso mayorado; con las cargas de las columnas, cada caso da dos, con +ΔR (malla inferior) y −ΔR (momento
     negativo). unresolved: (caso, sección) sin ningún lado calculable (D-143). stm: el modelo de bielas y tirantes del
-    cabezal con method = "stm" (domain/pile_cap/stm.py, D-200), calculado una vez con el análisis."""
+    cabezal con method = "stm" (domain/pile_cap/stm.py, D-200), calculado una vez con el análisis. layouts: los modelos ya
+    resueltos, solo mientras se calcula stm (D-214)."""
 
     cases: tuple[CapCase, ...]
     factored: tuple[FactoredCap, ...]
     moments: tuple[FaceMoments, ...]
     unresolved: tuple[tuple[str, str], ...] = ()
     stm: CapStm | None = None
+    layouts: Layouts | None = None
 
 
 def analyze(cap: PileCap, weights: UnitWeighted, share: Callable[[float, float], float]) -> CapAnalysis:

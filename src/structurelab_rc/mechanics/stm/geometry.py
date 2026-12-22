@@ -72,6 +72,7 @@ STALL_STEPS = 3  # iteraciones seguidas sin progreso que terminan el lazo intern
 START_LP, START_JOINT, START_MILP = "lp", "joint", "milp"
 STRUTS_ONLY, EVERY_CROSSING, NO_CROSSING = "struts", "all", "none"  # final_crossings (D-191)
 STOP_CONVERGED, STOP_ITERATIONS, STOP_TIME = "converged", "iterations", "time_limit"  # motivo de parada de la GO (D-191)
+TIME_NOTICE = "La optimización geométrica llegó al tope de tiempo"
 ZONE_SIDE = math.cos(math.pi / 8)  # medio lado del octógono inscrito en la zona circular, en radios
 ZONE_DIAGONAL = math.cos(math.pi / 8) + math.sin(math.pi / 8)  # ±Δx ± Δy del octógono inscrito, en radios
 SLP_ITERATIONS = 200  # tope de iteraciones de la SLP en una zona
@@ -939,7 +940,7 @@ def optimize_geometry(gs: GroundStructure, restraints: Mapping[int, tuple[bool, 
     procedure.deadline = deadline
     inner, outer = procedure.run(state)
     if state.stop == STOP_TIME:
-        state.warnings.append(f"La optimización geométrica llegó al tope de tiempo ({options.time_limit:g} s): se devuelve el "
+        state.warnings.append(f"{TIME_NOTICE} ({options.time_limit:g} s): se devuelve el "
                               "mejor layout aceptado")
     found, resolved, remaining = _final_crossings(state, layout_options, options.final_crossings)
     final = state.truss

@@ -5,6 +5,7 @@ import os
 import sys
 import time
 from collections.abc import Callable, Sequence
+from contextlib import nullcontext
 from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
@@ -21,6 +22,7 @@ from structurelab_rc.design.footing.typologies import DesignResult, typology_cur
 from structurelab_rc.design.footing.typology import Context
 from structurelab_rc.design.pile_cap import search as pile_cap_design
 from structurelab_rc.design.pile_cap import stm_search as pile_cap_stm_design
+from structurelab_rc.design.pile_cap.stm_pool import LayoutPool
 from structurelab_rc.design.retaining_wall import search as wall_design
 from structurelab_rc.design.strut_and_tie.ties import select_ties
 from structurelab_rc.detailing.schedule import BarRun, ScheduleRow, schedule
@@ -36,6 +38,7 @@ from structurelab_rc.domain.footing.loads import combined_factored_cases
 from structurelab_rc.domain.footing.neighbors import close_neighbors, footprints, neighbor_text
 from structurelab_rc.domain.pile_cap.checks import cap_analysis, pile_cap_checks
 from structurelab_rc.domain.pile_cap.drawing import pile_cap_views
+from structurelab_rc.domain.pile_cap.layouts import ProcessDied
 from structurelab_rc.domain.pile_cap.loads import CapAnalysis
 from structurelab_rc.domain.pile_cap.outline import bar_span
 from structurelab_rc.domain.retaining_wall.checks import retaining_wall_checks
@@ -52,7 +55,7 @@ from structurelab_rc.domain.validation import CHECK_NAME, validate_project
 from structurelab_rc.drawing.dxf import write_dxf
 from structurelab_rc.drawing.model import Drawing, View
 from structurelab_rc.drawing.svg import view_svg
-from structurelab_rc.errors import invalid_input
+from structurelab_rc.errors import blocked, invalid_input
 from structurelab_rc.io.dlnet import TEMPLATE_PATH, TEMPLATE_VARIABLE, DliError, find_template, schedule_dli
 from structurelab_rc.io.etabs import footings as etabs_footings
 from structurelab_rc.io.etabs.combinations import read_combinations
@@ -230,9 +233,10 @@ def run_project(path: Path) -> tuple[Project | None, tuple[Check, ...]]:
     return project, checks
 
 
-def _run(path: Path) -> tuple[Project | None, tuple[Check, ...], Analyses, StmAnalyses]:
+def _run(path: Path, workers: int = 1) -> tuple[Project | None, tuple[Check, ...], Analyses, StmAnalyses]:
     """run_project con el análisis de cada cabezal, que el resultado y el despiece reutilizan, y el flujo de cada región
-    de bielas y tirantes con la selección de sus tirantes (D-194), que el resultado reutiliza."""
+    de bielas y tirantes con la selección de sus tirantes (D-194), que el resultado reutiliza; workers, los procesos de los
+    escenarios del STM de los cabezales (D-214)."""
     analyses: Analyses = {}
     regions: StmAnalyses = {}
     try:
@@ -245,7 +249,11 @@ def _run(path: Path) -> tuple[Project | None, tuple[Check, ...], Analyses, StmAn
         return project, (validation,), analyses, regions
     profile = PROFILES[project.profile]
     basis = Basis(profile, project.materials, bars, project.seismic.level)
-    checks = [validation, *_beam_checks(project, basis), *_footing_checks(project, basis), *_cap_checks(project, basis, analyses),
+    try:
+        caps = _cap_checks(project, basis, analyses, workers)
+    except ProcessDied as error:  # sin el modelo no hay resultado que armar
+        return None, (check_from_errors(CHECK_NAME, [blocked(str(error))]),), {}, regions
+    checks = [validation, *_beam_checks(project, basis), *_footing_checks(project, basis), *caps,
               *_wall_checks(project, basis), *_region_checks(project, basis, regions)]
     return project, tuple(checks), analyses, regions
 
@@ -264,15 +272,23 @@ def _footing_checks(project: Project, basis: Basis) -> list[Check]:
     return checks + [check for combined in project.combined_footings for check in combined_footing_checks(basis, combined, soil)]
 
 
-def _cap_checks(project: Project, basis: Basis, analyses: Analyses) -> list[Check]:
-    """Los cabezales (D-138); guarda en analyses el análisis de cada uno, que el resultado y el despiece reutilizan."""
+def _cap_checks(project: Project, basis: Basis, analyses: Analyses, workers: int = 1) -> list[Check]:
+    """Los cabezales (D-138); guarda en analyses el análisis de cada uno, que el resultado y el despiece reutilizan. Con workers > 1,
+    los escenarios del STM se reparten entre procesos (D-214); no cambia el resultado."""
     pile_soil = project.pile_soil
     if pile_soil is None:
         return []
     checks: list[Check] = []
-    for cap in project.pile_caps:
-        analyses[cap.id] = cap_analysis(basis, cap, pile_soil)
-        checks.extend(pile_cap_checks(basis, cap, pile_soil, analyses[cap.id]))
+    count = max((len(cap.scenario_cases()) for cap in project.pile_caps if cap.method == "stm" and cap.stm.combinations == "scenarios"),
+                default=1)
+    processes = min(workers, count)
+    with LayoutPool(project.profile, basis.bars, processes) if processes > 1 else nullcontext() as pool:
+        for cap in project.pile_caps:
+            found = cap_analysis(basis, cap, pile_soil, None if pool is None else pool.runner())
+            if pool is not None and pool.notice and found.stm is not None:
+                found = replace(found, stm=replace(found.stm, warnings=(*found.stm.warnings, pool.notice)))
+            analyses[cap.id] = found
+            checks.extend(pile_cap_checks(basis, cap, pile_soil, analyses[cap.id]))
     return checks
 
 
@@ -515,11 +531,12 @@ def run_stages() -> tuple[Stage, ...]:
             (own, "_dli_file", ".dli de DL-NET"))
 
 
-def report_file(path: Path, output: Path, *, full: bool = False, alerts: dict[str, Any] | None = None) -> Report:
+def report_file(path: Path, output: Path, *, full: bool = False, alerts: dict[str, Any] | None = None, workers: int = 1) -> Report:
     """Escribe resultado.json, memoria.txt y, si fpdf2 está instalado, memoria.pdf en la carpeta de salida (D-050), con
     las figuras de presión y los diagramas de momento y cortante de las zapatas combinadas (D-095). alerts: las alertas de
-    tipologías atípicas del diseño (D-172, alerts_data), que van al final de la memoria; no cambian resultado.json."""
-    project, checks, analyses, regions = _run(path)
+    tipologías atípicas del diseño (D-172, alerts_data), que van al final de la memoria; no cambian resultado.json. workers: los
+    procesos del STM de los cabezales (D-214); no cambian el resultado."""
+    project, checks, analyses, regions = _run(path, workers)
     results = build_results(project, checks, __version__,
                             (_combined_diagrams(project, checks), analyses, _wall_analyses(project, checks), regions))
     close = _close_footings(project)  # D-156: zapatas más cercanas que la mínima o traslapadas
@@ -775,7 +792,7 @@ def _design_footings(
 def design_pile_caps_file(path: Path, workers: int = 1) -> tuple[dict[str, Any] | None, pile_cap_design.DesignResult | None, Check]:
     """Diseño de cabezales (D-141): el proyecto de verificación con los cabezales de menor costo, el resultado de la
     búsqueda (cada f'c, cada cabezal y sus arreglos probados) y la validación; sin solución, un Check con el motivo. Con
-    method = stm (D-209), la búsqueda con el STM, con workers candidatas evaluadas a la vez."""
+    method = stm (D-209), la búsqueda con el STM, con workers procesos (D-214)."""
     try:
         design = load_pile_cap_design(path)
     except ProjectLoadError as error:
@@ -785,7 +802,10 @@ def design_pile_caps_file(path: Path, workers: int = 1) -> tuple[dict[str, Any] 
         return None, None, validation
     ctx = pile_cap_design.Context(design, PROFILES[design.profile], load_engine().bars)
     stm = design.pile_cap_design.method == "stm"
-    result = pile_cap_stm_design.design_caps(ctx, workers) if stm else pile_cap_design.design_caps(ctx)
+    try:
+        result = pile_cap_stm_design.design_caps(ctx, workers) if stm else pile_cap_design.design_caps(ctx)
+    except ProcessDied as error:
+        return None, None, check_from_errors(CHECK_NAME, [blocked(str(error))])
     if result.fc is None:
         reasons = "; ".join(item.failure for _, designs in result.options for item in designs if item.failure)
         return None, result, check_from_errors(CHECK_NAME, [invalid_input(f"Sin solucion dentro de los limites: {reasons}")])

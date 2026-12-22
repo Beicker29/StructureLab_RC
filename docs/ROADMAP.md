@@ -20,7 +20,8 @@ criterios en [docs/stm/SPEC.md](stm/SPEC.md)). Falta, en este orden:
    - el paso al LP completo cuando el conjunto inicial de barras no tiene solución (de 15 a 25 s por pasada);
    - el tope de tiempo de la búsqueda, que se excede en lo que tardan las evaluaciones en curso.
 
-   El usuario decide si se sigue.
+   **En curso (D-214):** escenarios sin repetir y repartidos entre procesos, con resultados idénticos. El código está escrito y falta
+   medirlo, compararlo con la base y cerrarlo; estado en [stm/D-214-en-curso.md](stm/D-214-en-curso.md).
 2. **Entrada de la columna por el bloque de compresión** (D-210, opción 1b): con excentricidad grande, las barras verticales se
    dimensionan hoy para más tracción que la del bloque (852 frente a 237 kN con e = 395 mm).
 3. **F5c, combinaciones desde cargas base:** diferida hasta después de F6 (decisión del usuario, 2026-12-09).

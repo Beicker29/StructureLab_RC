@@ -277,8 +277,14 @@ def _design_combined(path: Path, output: Path, workers: int | None) -> int:
     return 0
 
 
+def _stm_workers(workers: int | None) -> int:
+    """Los procesos del STM de los cabezales (D-214): --workers o la mitad de los núcleos lógicos (los físicos con dos hilos por
+    núcleo); con uno por núcleo lógico el equipo rinde menos que con la mitad."""
+    return workers or max((os.cpu_count() or 1) // 2, 1)
+
+
 def _design_pile_caps(path: Path, output: Path, workers: int | None) -> int:
-    project, result, check = design_pile_caps_file(path, workers or os.cpu_count() or 1)
+    project, result, check = design_pile_caps_file(path, _stm_workers(workers))
     print(f"{check.name}: {check.status}")
     _print_errors(check)
     if result is not None:
@@ -349,8 +355,8 @@ def _git_sha() -> str:
     return "desconocido"
 
 
-def _report(project: Path, output: Path, full: bool, alerts: dict[str, Any] | None = None) -> int:
-    report = report_file(project, output, full=full, alerts=alerts)
+def _report(project: Path, output: Path, full: bool, workers: int | None, alerts: dict[str, Any] | None = None) -> int:
+    report = report_file(project, output, full=full, alerts=alerts, workers=_stm_workers(workers))
     print(f"Resultado: {report.status}")
     for path in report.files:
         print(f"  {path}")
@@ -424,7 +430,7 @@ def _run_example(plan: RunPlan, workers: int | None, full: bool) -> int:
     """El ejemplo de un plan de run: verifica, diseña y verifica, corre la curva o importa de ETABS."""
     path, out = plan.path, plan.output
     if plan.kind == "project":
-        return _report(path, out, full)
+        return _report(path, out, full, workers)
     if plan.kind == "curve":
         return _typology_curve(path, out, None, workers, None)
     designs: dict[str, Callable[[], int]] = {
@@ -434,7 +440,8 @@ def _run_example(plan: RunPlan, workers: int | None, full: bool) -> int:
         "retaining_wall_design": lambda: _design_retaining_walls(path, out),
     }
     if plan.kind in designs:  # diseña y verifica el proyecto diseñado (con las alertas del diseño por tipologías, D-172)
-        return designs[plan.kind]() or _report(out / "proyecto.json", out, full, _alerts(out) if plan.kind == "design" else None)
+        return designs[plan.kind]() or _report(out / "proyecto.json", out, full, workers,
+                                                  _alerts(out) if plan.kind == "design" else None)
     return _run_etabs(plan, workers, full)
 
 
@@ -459,8 +466,8 @@ def _run_etabs(plan: RunPlan, workers: int | None, full: bool) -> int:
         return _typology_curve(imported, out, None, workers, None)
     if plan.kind in designs:  # diseña y verifica el proyecto diseñado (con las alertas del diseño por tipologías, D-172)
         alerts = (lambda: _alerts(out)) if plan.kind == "etabs_design" else (lambda: None)
-        return designs[plan.kind](imported) or _report(out / "proyecto.json", out, full, alerts())
-    return _report(imported, out, full)
+        return designs[plan.kind](imported) or _report(out / "proyecto.json", out, full, workers, alerts())
+    return _report(imported, out, full, workers)
 
 
 def _run(target: Path, output: Path | None, workers: int | None, full: bool, profile: bool = False) -> int:
@@ -495,7 +502,7 @@ def _add_run(commands: Any) -> None:
                                              "memorias PDF y TXT y figuras (D-096)")
     runner.add_argument("target", type=Path, help="ejemplo JSON (proyecto, diseno, curva o plantilla de ETABS) o carpeta")
     runner.add_argument("--output", type=Path, help="carpeta de salida (por defecto results/<perfil>/<elemento>/<nombre>)")
-    runner.add_argument("--workers", type=int, help="procesos en paralelo para el diseno y la curva")
+    runner.add_argument("--workers", type=int, help="procesos en paralelo para el diseno, la curva y el STM de los cabezales")
     runner.add_argument("--full", action="store_true", help="incluye en la memoria el detalle de todas las estaciones")
     runner.add_argument("--profile", action="store_true",
                         help="escribe ademas medicion.json con el tiempo de cada etapa (D-171; no cambia los resultados)")
@@ -542,8 +549,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     caps = commands.add_parser("design-pile-caps", help="disena cabezales sobre pilotes (D-141)")
     caps.add_argument("project", type=Path, help="proyecto de diseno en JSON (cabezales y bloque pile_cap_design)")
     caps.add_argument("--output", type=Path, required=True, help="carpeta donde escribir proyecto.json y resumen.json")
-    caps.add_argument("--workers", type=int, help="con method = stm, candidatas evaluadas en paralelo (por defecto, los nucleos del "
-                                                  "equipo; 1: sin paralelo; no cambia el resultado salvo con el tope de tiempo)")
+    caps.add_argument("--workers", type=int, help="con method = stm, procesos en paralelo (por defecto, la mitad de los nucleos "
+                                                  "logicos; 1: sin paralelo; no cambia el resultado salvo con el tope de tiempo)")
     walls = commands.add_parser("design-retaining-walls", help="disena muros de contencion en voladizo (D-180)")
     walls.add_argument("project", type=Path, help="proyecto de diseno en JSON (muros y bloque retaining_wall_design)")
     walls.add_argument("--output", type=Path, required=True, help="carpeta donde escribir proyecto.json y resumen.json")
@@ -560,7 +567,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     reporter.add_argument("--full", action="store_true", help="incluye en la memoria el detalle de todas las estaciones")
     args = parser.parse_args(argv)
     commands_by_name: dict[str, Callable[[], int]] = {
-        "report": lambda: _report(args.project, args.output, args.full),
+        "report": lambda: _report(args.project, args.output, args.full, None),
         "run": lambda: _run(args.target, args.output, args.workers, args.full, args.profile),
         "design-footings": lambda: _design_footings(args.project, args.output, args.workers, args.profile, args.method),
         "design-combined": lambda: _design_combined(args.project, args.output, args.workers),

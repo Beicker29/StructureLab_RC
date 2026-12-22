@@ -17,6 +17,7 @@ from structurelab_rc.domain.check import Check
 from structurelab_rc.domain.footing.connection import BEARING, Support, column_connection_checks
 from structurelab_rc.domain.footing.spacing import footing_min_spacing_checks
 from structurelab_rc.domain.pile_cap.flexure import cap_rules, flexure_checks
+from structurelab_rc.domain.pile_cap.layouts import Run
 from structurelab_rc.domain.pile_cap.loads import CapAnalysis, analyze
 from structurelab_rc.domain.pile_cap.outline import edge_distance
 from structurelab_rc.domain.pile_cap.service import service_checks
@@ -58,12 +59,13 @@ def _geometry_checks(basis: Basis, cap: PileCap) -> list[Check]:
     return checks
 
 
-def cap_analysis(basis: Basis, cap: PileCap, soil: PileCapSoil) -> CapAnalysis:
+def cap_analysis(basis: Basis, cap: PileCap, soil: PileCapSoil, run: Run | None = None) -> CapAnalysis:
     """El análisis del cabezal con la interpolación de las reacciones del perfil y, con method = "stm", su modelo de bielas
-    y tirantes (D-200), calculado una vez para las verificaciones, el resultado y la memoria."""
+    y tirantes (D-200), calculado una vez para las verificaciones, el resultado y la memoria; run resuelve sus escenarios
+    (stm.cap_stm, D-214)."""
     analysis = analyze(cap, soil, basis.profile.pile_cap.reaction_share)
     if cap.method == "stm" and analysis.factored:
-        return replace(analysis, stm=cap_stm(basis, cap, analysis))
+        return replace(analysis, stm=cap_stm(basis, cap, analysis, run))
     return analysis
 
 
