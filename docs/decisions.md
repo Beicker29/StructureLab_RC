@@ -6962,6 +6962,10 @@
   - **Huellas:** cambian solo las dos de `cabezal_stm_tres_pilotes`, que ya daba FAIL y sigue en FAIL. En ACI, de 12
     nudos y 39 barras a 11 y 36, y el volumen baja 1.1 %; en NSR-10, de 12 y 38 a 11 y 36, y baja 0.7 %.
   - **Prueba:** `tests/test_stm_solid.py` (la zona y las coordenadas, en la misma escala en todos los LP de la GO).
+- **Corrección 2, la malla de fondo con sus barras reales.** La separación salía del área por metro, pero entre los
+  recubrimientos laterales caben menos barras: con h = 1500 quedaban 19 #6 (5396 mm²) para un mínimo de 5400, y con h = 1200
+  sin franjas, 4260 para 4320. Ahora la separación baja de 25 en 25 mm hasta que las barras que caben, con las franjas,
+  cubren el mínimo en el ancho (`design/pile_cap/stm._mesh`). Ninguna huella cambia.
 
 ## Consultas abiertas
 

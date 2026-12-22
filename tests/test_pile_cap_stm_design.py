@@ -14,7 +14,9 @@ import pytest
 from frozen_examples import frozen
 
 from structurelab_rc.codes.registry import PROFILES
+from structurelab_rc.design.pile_cap.stm import _mesh
 from structurelab_rc.domain.basis import Basis
+from structurelab_rc.domain.footing.mesh import mat_rows
 from structurelab_rc.domain.pile_cap.checks import cap_analysis, pile_cap_checks
 from structurelab_rc.domain.status import Status
 from structurelab_rc.engine import report_file
@@ -260,3 +262,18 @@ def test_the_schedule_and_the_drawing_carry_the_bands(tmp_path: Path) -> None:
     assert cap["stm"]["reinforcement"]["bands"]
     model = json.loads((output / "salida_drawing.json").read_text(encoding="utf-8"))
     assert "franja" in json.dumps(model, ensure_ascii=False)
+
+
+@pytest.mark.parametrize("height", [1200.0, 1300.0, 1400.0, 1500.0])
+def test_the_background_mesh_covers_the_minimum_with_its_real_bars(height: float) -> None:
+    """D-210: la malla de fondo cumple su mínimo con las barras que caben entre los recubrimientos laterales, no con las que
+    saldrían por metro (con h = 1500 daba 19 #6 = 5396 mm² para 5400 mm²)."""
+    data = _cap(_grid((-600.0, 600.0), (-600.0, 600.0)), (2000.0, 2000.0, height), 500.0, (1000.0, 500.0))
+    project = validate_input(data, Project)
+    basis = Basis(PROFILES[project.profile], project.materials, BARS, project.seismic.level)
+    cap = project.pile_caps[0]
+    mesh = _mesh(basis, cap, ())
+    ratio = basis.profile.footing.shrinkage_temperature_ratio(basis.materials.fy)
+    for row in mat_rows(cap.model_copy(update={"bottom": mesh}), mesh, BARS).values():
+        minimum = basis.profile.flexure.min_flexural_reinforcement(basis.materials.fc, basis.materials.fy, row.width, row.depth)
+        assert row.area >= min(minimum, ratio * row.width * cap.h)

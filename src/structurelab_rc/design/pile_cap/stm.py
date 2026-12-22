@@ -26,6 +26,7 @@ from structurelab_rc.design.strut_and_tie.anchorage import ENDS, Anchored, Optio
 from structurelab_rc.design.strut_and_tie.ties import choose_bars
 from structurelab_rc.domain.basis import Basis
 from structurelab_rc.domain.footing.connection import Support
+from structurelab_rc.domain.footing.mesh import mat_rows
 from structurelab_rc.domain.strut_and_tie.chains import tie_chains
 from structurelab_rc.domain.strut_and_tie.checks import tie_development
 from structurelab_rc.domain.strut_and_tie.details import TieBars, TieChain
@@ -232,24 +233,34 @@ def _levels(chains: list[_Chain]) -> list[int]:
 
 def _mesh(basis: Basis, cap: PileCap, bands: tuple[Band, ...]) -> Mat:
     """La malla de fondo (D-140, decisión del usuario): As = mín(As,min, ρt·b·h) por metro, separación ≤ la máxima del
-    perfil, la menor barra permitida; con las franjas de la cara."""
+    perfil, la menor barra permitida; con las franjas de la cara. La separación baja de 25 en 25 mm hasta que las barras que
+    caben entre los recubrimientos laterales, con las franjas, cubren ese mínimo en el ancho (D-210)."""
     profile, materials = basis.profile, basis.materials
     specs = {spec.designation: spec for spec in basis.bars}
     options = sorted((specs[name] for name in cap.stm.reinforcement.bars if name in specs), key=lambda spec: spec.diameter_mm)
     limit = min(profile.footing.max_bar_spacing(cap.h), profile.footing.shrinkage_temperature_max_spacing(cap.h))
     ratio = profile.footing.shrinkage_temperature_ratio(materials.fy)
-    chosen = options[-1], _MIN_SPACING
+    end = cap.stm.reinforcement.end or "hook90"
+
+    def mesh(spec: RebarSpec, spacing: float) -> Mat:
+        bar_set = BarSet(designation=spec.designation, spacing=spacing, end=end)
+        return Mat(first="x", x=bar_set, y=bar_set, bands=bands)
+
+    def covers(mat: Mat) -> bool:
+        rows = mat_rows(cap.model_copy(update={"bottom": mat}), mat, basis.bars).values()
+        return all(row.area >= min(profile.flexure.min_flexural_reinforcement(materials.fc, materials.fy, row.width, row.depth),
+                                   ratio * row.width * cap.h) for row in rows)
+
     for spec in options:
         depth = cap.h - cap.bottom_face_cover - spec.diameter_mm / 2
         required = min(profile.flexure.min_flexural_reinforcement(materials.fc, materials.fy, _PER_METRE, depth),
                        ratio * _PER_METRE * cap.h)
         spacing = min(limit, math.floor(spec.area_mm2 * _PER_METRE / required / _SPACING_STEP) * _SPACING_STEP)
-        if spacing >= _MIN_SPACING:
-            chosen = spec, spacing
-            break
-    spec, spacing = chosen
-    bar_set = BarSet(designation=spec.designation, spacing=spacing, end=cap.stm.reinforcement.end or "hook90")
-    return Mat(first="x", x=bar_set, y=bar_set, bands=bands)
+        while spacing >= _MIN_SPACING:
+            if covers(found := mesh(spec, spacing)):
+                return found
+            spacing -= _SPACING_STEP
+    return mesh(options[-1], _MIN_SPACING)
 
 
 def _depths(cap: PileCap, bands: list[ProposedBand], specs: dict[str, RebarSpec], layer_spacing: float) -> list[ProposedBand]:
