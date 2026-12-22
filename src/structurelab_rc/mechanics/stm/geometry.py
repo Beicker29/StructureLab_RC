@@ -552,6 +552,15 @@ def _scaled_domain(domain: Domain | PrismDomain, size: float) -> Domain | PrismD
     return PrismDomain(scaled, domain.z0 / size, domain.z1 / size) if isinstance(domain, PrismDomain) else scaled
 
 
+def _scaled_options(options: LayoutOptions, size: float) -> LayoutOptions:
+    """Las opciones del LP para la armadura dividida por la escala de longitudes: las zonas de acero vertical (D-201), que
+    van en mm, con la misma escala (D-210)."""
+    if options.vertical_steel_zones is None:
+        return options
+    zones = tuple((zone[0] / size, zone[1] / size, zone[2] / size, zone[3] / size) for zone in options.vertical_steel_zones)
+    return replace(options, vertical_steel_zones=zones)
+
+
 def _rows_matrix(rows: list[dict[int, float]], size: int) -> Any:
     from scipy import sparse
 
@@ -725,12 +734,14 @@ class _Procedure:
         radii = self.radii(truss)
         domain = None if self.domain is None else _scaled_domain(self.domain, self.length)
         scaled = self.scaled(truss)
-        start = self.checked(optimize_layout(scaled.ground(), scaled.restraint_map(), scaled.loads, self.timed()))
+        start = self.checked(optimize_layout(scaled.ground(), scaled.restraint_map(), scaled.loads,
+                                             _scaled_options(self.timed(), self.length)))
         if start.status != solver.OPTIMAL:  # p. ej., time_limit: el paso no se da
             return 0.0
         stop = self.options.move_tolerance * self.options.spacing / self.length
         for attempt in range(DOMAIN_RETRIES + 1):
-            coords, timed_out = _slp(scaled, start, radii / self.length, domain, self.lp_options, stop, self.deadline)
+            coords, timed_out = _slp(scaled, start, radii / self.length, domain, _scaled_options(self.lp_options, self.length), stop,
+                                     self.deadline)
             coords = coords * self.length
             self.timed_out = self.timed_out or timed_out
             moved = truss.with_nodes([tuple(float(c) for c in row) for row in coords])

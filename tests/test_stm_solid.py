@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 
 from structurelab_rc.mechanics.stm import geometry, milp, solid
+from structurelab_rc.mechanics.stm import layout as layout_module
 from structurelab_rc.mechanics.stm.geometry import GeometryOptions, optimize_geometry
 from structurelab_rc.mechanics.stm.ground import GroundStructure, equilibrium_matrix, ground_structure
 from structurelab_rc.mechanics.stm.layout import LayoutOptions, LayoutResult, optimize_layout
@@ -256,3 +257,22 @@ def test_geometry_optimization_in_3d() -> None:
         assert domain.contains_point(node, 1e-6)
     for a, b in result.ground.bars:
         assert domain.contains_segment(result.ground.nodes[a], result.ground.nodes[b], 1e-6)
+
+
+def test_the_geometry_optimization_scales_the_vertical_steel_zones(monkeypatch: pytest.MonkeyPatch) -> None:
+    """D-210: la GO divide las coordenadas por la escala de longitudes; las zonas de acero vertical (D-201), en mm, van con
+    la misma escala. Sin eso, toda la armadura escalada caía dentro de cualquier zona y ninguna vertical quedaba prohibida."""
+    gs, restraints, loads, domain = _dense()
+    half = 100.0
+    real, ratios = layout_module.steel_forbidden, []
+
+    def recorded(ground: GroundStructure, cosines: object, options: LayoutOptions) -> object:
+        assert options.vertical_steel_zones is not None
+        ratios.append(options.vertical_steel_zones[0][2] / max(abs(node[0]) for node in ground.nodes))
+        return real(ground, cosines, options)
+
+    monkeypatch.setattr(layout_module, "steel_forbidden", recorded)
+    options = LayoutOptions(PYRAMID["sigma"], PYRAMID["sigma"], initial_length=math.sqrt(3) * 300.0,
+                            vertical_steel_zones=((0.0, 0.0, half, half),), vertical_angle=math.radians(15.0))
+    optimize_geometry(gs, restraints, loads, options, GeometryOptions(spacing=300.0), domain)
+    assert ratios == pytest.approx([half / PYRAMID["a"]] * len(ratios))

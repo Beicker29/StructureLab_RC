@@ -6951,6 +6951,18 @@
   verificación del proyecto diseñado y la candidata más barata).
 - **Huellas (cambio registrado):** se agregan `diseno_cabezal_stm` de los dos perfiles; las demás no cambian.
 
+### D-210: STM del cabezal con la columna en tracción: armado construible y capa intermedia
+
+- **Fecha:** 2026-12-21
+- **Corrección 1, unidades de las zonas de acero vertical en la GO.** La optimización geométrica (D-189, D-198) divide las
+  coordenadas de la armadura por la separación de la malla, pero las zonas donde una vertical puede llevar acero (D-201)
+  seguían en mm: en la armadura escalada todo caía dentro de cualquier zona y casi ninguna vertical quedaba prohibida. El LP
+  final, en mm, sí las aplicaba, así que los modelos reportados eran válidos; se perdían pasos de la GO. Ahora las zonas
+  van con la misma escala (`geometry._scaled_options`).
+  - **Huellas:** cambian solo las dos de `cabezal_stm_tres_pilotes`, que ya daba FAIL y sigue en FAIL. En ACI, de 12
+    nudos y 39 barras a 11 y 36, y el volumen baja 1.1 %; en NSR-10, de 12 y 38 a 11 y 36, y baja 0.7 %.
+  - **Prueba:** `tests/test_stm_solid.py` (la zona y las coordenadas, en la misma escala en todos los LP de la GO).
+
 ## Consultas abiertas
 
 ### C-017: presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163)
