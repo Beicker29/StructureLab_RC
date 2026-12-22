@@ -7075,6 +7075,17 @@
     acero transcrito pasa de 347.48 a 294.54 kg y el costo de 22 003 911.02 a 21 771 776.57. El concreto y los pilotes no
     cambian.
 - **Pruebas:** `tests/test_pile_cap_stm_tension.py` y las de `tests/test_stm_solid.py`.
+- **Suite completa, en dos partes (2026-12-22, aprobado por el usuario):** la corrida única se detuvo con 2795 de 2831 pruebas
+  terminadas (2782 pasan y 13 se omiten; incluye las 104 de huellas y la de conformidad), porque
+  `test_row_e_when_both_directions_pass` llevaba más de una hora y retenía el resto. Las 36 que faltaban se corrieron
+  aparte y pasan, junto con todo `tests/test_pile_cap_stm.py`. Entre las dos partes solo cambió ese archivo de pruebas; el
+  código del paquete es el mismo.
+  - **Causa:** con h = 1100 el modelo sin capa no cumple y se prueban sus seis niveles. En los dos medidos, la mayoría de los
+    LP iniciales del member adding terminan en Unknown y se repiten sin presolve (D-191), de 10 a 16 s cada uno.
+  - **Cambio:** la prueba usa una sola pasada del STM con las mismas comprobaciones (la fila de la Tabla 23.4.3(a) no
+    depende de la capa). La versión completa queda como prueba lenta, `test_row_e_with_the_whole_layer_search`.
+  - **La condición para buscar la capa, revisada en ese caso:** sin la capa fallan cuatro ángulos biela–tirante y cuatro nudos,
+    en los extremos de los pasadores traccionados. Sin los dos casos con la columna en tracción, el mismo cabezal cumple todo.
 - **Huellas (cambio registrado):** cambian las seis de `cabezal_stm`, `cabezal_stm_escenarios` y `cabezal_stm_tres_pilotes`
   en los dos perfiles, que llevan el sismo completo y tienen la columna en tracción: la entrada de la columna, los
   pasadores, la malla superior y los avisos. Ya daban FAIL y siguen en FAIL: con h = 900 fallan las bielas, y en el de

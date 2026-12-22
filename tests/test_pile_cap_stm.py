@@ -6,6 +6,7 @@ Oráculo: tests/oracles/derive_pile_cap_stm.py (cabezal CP1 del ejemplo congelad
 import copy
 import json
 import math
+import os
 from pathlib import Path
 from typing import Any
 
@@ -15,8 +16,9 @@ from frozen_examples import frozen
 from structurelab_rc.codes.registry import PROFILES
 from structurelab_rc.domain.basis import Basis
 from structurelab_rc.domain.pile_cap.checks import cap_analysis, pile_cap_checks
+from structurelab_rc.domain.pile_cap.loads import analyze
 from structurelab_rc.domain.pile_cap.shear import CapStrength, cap_strength
-from structurelab_rc.domain.pile_cap.stm import CAP_STM, DIAGONAL_TENSION, _cap_model, cap_stm
+from structurelab_rc.domain.pile_cap.stm import CAP_STM, DIAGONAL_TENSION, CapStm, _cap_model, cap_stm
 from structurelab_rc.domain.status import Status
 from structurelab_rc.engine import report_file
 from structurelab_rc.model.loader import validate_input
@@ -46,13 +48,17 @@ def _data(profile: str = "aci-318-25", method: str = "stm", **cap_changes: Any) 
     return data
 
 
-def _model(data: dict[str, Any]) -> tuple[Basis, Any, Any, Any]:
+def _parts(data: dict[str, Any]) -> tuple[Basis, Any, Any]:
     project = validate_input(data, Project)
     basis = Basis(PROFILES[project.profile], project.materials, BARS, project.seismic.level)
     cap, soil = project.pile_caps[0], project.pile_soil
     assert soil is not None
-    analysis = cap_analysis(basis, cap, soil)
-    return basis, cap, soil, analysis
+    return basis, cap, soil
+
+
+def _model(data: dict[str, Any]) -> tuple[Basis, Any, Any, Any]:
+    basis, cap, soil = _parts(data)
+    return basis, cap, soil, cap_analysis(basis, cap, soil)
 
 
 @pytest.fixture(scope="module")
@@ -176,8 +182,20 @@ def test_diagonal_tension_per_direction_matches_the_oracle(aci: tuple[Basis, Any
 
 
 def test_row_e_when_both_directions_pass() -> None:
+    """En una sola pasada del STM, sin buscar la capa intermedia (D-210): la fila no depende de ella."""
+    basis, cap, soil = _parts(_data(h=1100.0))
+    _assert_row_e(_first_pass(basis, cap, analyze(cap, soil, basis.profile.pile_cap.reaction_share)))
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(not os.environ.get("STRUCTURELAB_SLOW"), reason="seis niveles de la capa, más de una hora: con STRUCTURELAB_SLOW=1")
+def test_row_e_with_the_whole_layer_search() -> None:
+    """Lo mismo con el STM completo: sin la capa no cumple y se prueban sus niveles (D-210)."""
     basis, cap, _, analysis = _model(_data(h=1100.0))
-    model = cap_stm(basis, cap, analysis)
+    _assert_row_e(cap_stm(basis, cap, analysis))
+
+
+def _assert_row_e(model: CapStm) -> None:
     checks = [check for check in model.checks if check.name == DIAGONAL_TENSION]
     assert len(checks) == 2 and all(check.status is Status.PASS for check in checks)
     assert model.row == "diagonal_tension_checked"
