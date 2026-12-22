@@ -12,10 +12,12 @@ import json
 import math
 from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import Any
 
+import numpy as np
 import pytest
 
-from structurelab_rc.mechanics.stm import geometry, milp, solid
+from structurelab_rc.mechanics.stm import geometry, milp, solid, solver
 from structurelab_rc.mechanics.stm import layout as layout_module
 from structurelab_rc.mechanics.stm.geometry import GeometryOptions, optimize_geometry
 from structurelab_rc.mechanics.stm.ground import GroundStructure, equilibrium_matrix, ground_structure
@@ -314,6 +316,68 @@ def test_horizontal_steel_only_at_the_declared_levels() -> None:
     tilted = ((0.0, 0.0, 200.0), (900.0, 0.0, 230.0))  # casi horizontal, pero sale de su capa
     assert _steel(tilted) == {(0, 1): True}
     assert _steel(tilted, horizontal_steel_levels=levels) == {(0, 1): False}
+
+
+def _recorded_lps(monkeypatch: pytest.MonkeyPatch) -> list[tuple[Any, ...]]:
+    """Los argumentos posicionales de cada LP que recibe el solver: costos, matriz, cotas de las filas y de las columnas."""
+    real, seen = solver.solve_lp, []
+
+    def recorded(*args: Any, **kwargs: Any) -> solver.LpSolution:
+        seen.append(args)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(solver, "solve_lp", recorded)
+    return seen
+
+
+def _zoned(**changes: Any) -> LayoutOptions:
+    """Acero vertical solo bajo la carga y horizontal solo en la cara inferior."""
+    return LayoutOptions(PYRAMID["sigma"], PYRAMID["sigma"], vertical_steel_zones=((0.0, 0.0, 100.0, 100.0),),
+                         vertical_angle=math.radians(5.0), horizontal_steel_levels=((0.0, False),), **changes)
+
+
+@pytest.mark.parametrize("initial", [None, 1200.0])
+def test_bars_without_steel_have_no_steel_column_in_the_lp(monkeypatch: pytest.MonkeyPatch, initial: float | None) -> None:
+    """D-212: el área de acero de una barra que no puede llevarlo no entra al LP (con la columna fija en cero, HiGHS terminaba
+    en Unknown); en el resultado sigue con acero cero."""
+    gs, restraints, loads, _ = _dense()
+    seen = _recorded_lps(monkeypatch)
+    result = optimize_layout(gs, restraints, loads, _zoned(initial_length=initial))
+    assert result.status == "optimal" and seen
+    for cost, matrix, _, (lower, upper) in seen:
+        assert not [i for i, bounds in enumerate(zip(lower, upper, strict=True)) if bounds == (0.0, 0.0)]
+        assert len(cost) == len(lower) == len(upper) == matrix.shape[1] == max(matrix.cols) + 1
+    problem = layout_module._problem(gs, restraints)
+    forbidden = layout_module.steel_forbidden(gs, problem.cosines, _zoned())
+    assert forbidden.any() and result.steel_areas is not None
+    assert all(area == 0.0 for area, none in zip(result.steel_areas, forbidden, strict=True) if none)
+    assert _residual(result, gs, restraints, loads) < 1e-6 * PYRAMID["P"]
+
+
+def test_the_lp_without_the_steel_columns_has_the_same_optimum() -> None:
+    """D-212: el mismo óptimo que el LP con esas columnas fijas en cero (el modelo de D-201, armado aquí)."""
+    gs, restraints, loads, _ = _dense()
+    options = _zoned()
+    problem, forces, scaled = layout_module._scaled(gs, restraints, loads, options)
+    s = len(gs.bars)
+    every = np.arange(s)
+    matrix = layout_module._lp_matrix(problem, every, 1, options)
+    equilibrium = scaled[:, problem.free_dofs].ravel().tolist()
+    cost = [*problem.costs.tolist(), *problem.costs.tolist(), *([0.0] * s)]
+    steel = [0.0 if none else math.inf for none in problem.no_steel]
+    rows = ([*equilibrium, *([-math.inf] * (2 * s))], [*equilibrium, *([0.0] * (2 * s))])
+    cols = ([*([0.0] * (2 * s)), *([-math.inf] * s)], [*steel, *([math.inf] * (2 * s))])
+    fixed = solver.solve_lp(cost, matrix, rows, cols)
+    assert fixed.status == "optimal" and forces.shape[0] == 1
+    result = optimize_layout(gs, restraints, loads, options)
+    assert result.objective == pytest.approx(fixed.objective * problem.force_scale * problem.length_scale, rel=REL)
+
+
+def test_without_steel_zones_the_lp_keeps_every_column(monkeypatch: pytest.MonkeyPatch) -> None:
+    gs, restraints, loads, _ = _dense()
+    seen = _recorded_lps(monkeypatch)
+    optimize_layout(gs, restraints, loads, LayoutOptions(PYRAMID["sigma"], PYRAMID["sigma"]))
+    assert [matrix.shape[1] for _, matrix, *_ in seen] == [3 * len(gs.bars)]
 
 
 def test_the_geometry_optimization_scales_the_steel_levels_and_floors() -> None:

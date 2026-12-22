@@ -7109,6 +7109,38 @@
 - **Orden:** primero el tiempo del STM del cabezal, porque F8c necesita muchas corridas; después F8c.
 - **Huellas:** ninguna cambia; es una decisión de alcance.
 
+### D-212: tiempo del STM del cabezal: sin columnas de acero nulo en el LP
+
+- **Fecha:** 2026-12-22
+- **Causa:** las barras que no pueden llevar acero (D-201, D-210) entraban al LP con la columna de su área de acero fija en
+  cero. Con la capa intermedia, HiGHS terminaba en Unknown en la mayoría de los LP iniciales y los repetía sin presolve
+  (D-191). En el LP medido (35133 × 26900, 4500 columnas nulas), 2.7 s sin esas columnas contra 15 a 26 s con ellas, con el
+  mismo objetivo.
+- **Cambio** (`mechanics/stm/layout._solve`): esas columnas no entran al LP y su área se devuelve en cero. El modelo matemático
+  y los duales son los mismos. No afecta las regiones 2D ni el MILP, que no tienen barras sin acero. El reintento de D-191 se
+  mantiene.
+- **Los resultados pueden cambiar:** entre soluciones de igual volumen del LP, el solver puede elegir otra, y de ahí salen otra
+  optimización geométrica y otro armado.
+- **Mediciones** (este PC; código anterior y nuevo):
+
+  | Caso | Antes (s) | Después (s) | Resultado |
+  | --- | --- | --- | --- |
+  | `diseno_cabezal_stm_sismo` ACI (los dos perfiles a la vez) | 1972 | 720 | la misma solución y el mismo costo |
+  | `diseno_cabezal_stm_sismo` NSR-10 | 1189 | 703 | idéntico |
+  | `cabezal_stm_sismo` ACI y NSR-10 | 320 y 341 | 206 y 218 | idéntico |
+
+- **Lo que sigue lento:** si el conjunto inicial del member adding no tiene solución, se pasa al LP completo (D-201), de 15 a
+  25 s en cada pasada; es lo que domina en `cabezal_stm_tres_pilotes` de ACI, que casi no mejora. Algún LP todavía termina en
+  Unknown también en el reintento, menos que antes.
+- **Precisión sobre D-191:** el LP de partida de la GO y el del posproceso de cruces no llevan tope de tiempo por decisión de
+  D-191. Se corrigió el docstring de `optimize_geometry`, que decía lo contrario; el comportamiento no cambia.
+- **Pruebas:** `tests/test_stm_solid.py` (el LP sin columnas nulas, el mismo óptimo que con ellas y el LP sin zonas intacto).
+  Suite completa en una sola corrida: 2822 pasan y 14 se omiten (30 min). Aparte, la prueba lenta
+  `test_row_e_with_the_whole_layer_search` (D-210) terminó por primera vez: pasa en 30 min, con la suite corriendo a la vez.
+- **Huellas (cambio registrado, aprobado por el usuario):** cambian `cabezal_stm` y `cabezal_stm_tres_pilotes` en los dos
+  perfiles. Ya daban FAIL y siguen en FAIL, con otra cercha y otro acero: 842.5 a 648.7 kg y 477.6 a 524.5 kg en ACI; 601.7 a
+  624.5 kg y 462.4 a 496.5 kg en NSR-10. Las demás no cambian; las que daban PASS son idénticas.
+
 ## Consultas abiertas
 
 ### C-017: presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163)

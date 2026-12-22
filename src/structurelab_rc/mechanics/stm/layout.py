@@ -252,10 +252,29 @@ def _solve(problem: _Problem, active: Any, loads: Any, options: LayoutOptions, c
     col_upper = np.full(blocks * s + combinations * s, math.inf)
     if area_upper is not None:  # cotas de las áreas (blocks × s): el LP con las binarias del MILP fijadas (F4c, D-190)
         col_upper[: blocks * s] = np.asarray(area_upper, dtype=np.float64).ravel()
-    if problem.no_steel is not None and options.formulation == TWO_AREAS:  # a_t = 0 en las verticales fuera de sus zonas (D-201)
-        col_upper[:s][problem.no_steel[active]] = 0.0
-    return solver.solve_lp(cost.tolist(), matrix, (lower.tolist(), upper.tolist()), (col_lower.tolist(), col_upper.tolist()),
-                           backend=options.backend, crossover=crossover, time_limit=time_limit)
+    keep = np.ones(cost.size, dtype=bool)
+    if problem.no_steel is not None and options.formulation == TWO_AREAS:  # a_t = 0 en las barras sin acero posible (D-201)
+        keep[:s] = ~problem.no_steel[active]
+    solution = solver.solve_lp(cost[keep].tolist(), matrix if keep.all() else _columns(matrix, keep), (lower.tolist(), upper.tolist()),
+                               (col_lower[keep].tolist(), col_upper[keep].tolist()), backend=options.backend, crossover=crossover,
+                               time_limit=time_limit)
+    if keep.all() or solution.status != solver.OPTIMAL:
+        return solution
+    x = np.zeros(cost.size)
+    x[keep] = solution.x
+    return replace(solution, x=tuple(x.tolist()))
+
+
+def _columns(matrix: SparseMatrix, keep: Any) -> SparseMatrix:
+    """La matriz solo con las columnas de keep, renumeradas. Las áreas de acero nulas (D-201) no entran al LP: con la columna
+    fija en cero, HiGHS terminaba en Unknown y repetía el LP sin presolve (D-191, D-212). Las filas no cambian."""
+    import numpy as np
+
+    cols = np.asarray(matrix.cols, dtype=np.int64)
+    entries = keep[cols]
+    index = np.cumsum(keep) - 1
+    return SparseMatrix(tuple(np.asarray(matrix.rows)[entries].tolist()), tuple(index[cols[entries]].tolist()),
+                        tuple(np.asarray(matrix.values)[entries].tolist()), (matrix.shape[0], int(keep.sum())))
 
 
 def _elongations(problem: _Problem, displacements: Any) -> Any:

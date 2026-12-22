@@ -901,8 +901,9 @@ def optimize_geometry(gs: GroundStructure, restraints: Mapping[int, tuple[bool, 
     """Optimización geométrica (HG15, sección 3.4) del layout del LP de la ground structure con las restricciones y las
     cargas dadas: start = "lp" parte del LP sin longitud de nudo (como HG15), "joint" del de F4a (layout_options con
     joint_fraction > 0) y "milp" del layout sin cruces de bielas de F4c (options.milp, D-190). El volumen de la
-    optimización geométrica siempre va sin longitud de nudo (D-189). options.time_limit es el plazo total, desde aquí
-    (D-191). ValueError si start no existe, si "joint" no trae joint_fraction > 0 o si time_limit < 0; SolverUnavailable
+    optimización geométrica siempre va sin longitud de nudo (D-189). options.time_limit es el plazo desde aquí del
+    MILP de partida y de los lazos; el LP de partida y el del posproceso de cruces no llevan tope (D-191).
+    ValueError si start no existe, si "joint" no trae joint_fraction > 0 o si time_limit < 0; SolverUnavailable
     si falta el extra opt."""
     deadline = time.monotonic() + options.time_limit
     if options.start not in {START_LP, START_JOINT, START_MILP}:

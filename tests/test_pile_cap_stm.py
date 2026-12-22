@@ -188,7 +188,7 @@ def test_row_e_when_both_directions_pass() -> None:
 
 
 @pytest.mark.slow
-@pytest.mark.skipif(not os.environ.get("STRUCTURELAB_SLOW"), reason="seis niveles de la capa, más de una hora: con STRUCTURELAB_SLOW=1")
+@pytest.mark.skipif(not os.environ.get("STRUCTURELAB_SLOW"), reason="seis niveles de la capa, media hora: con STRUCTURELAB_SLOW=1")
 def test_row_e_with_the_whole_layer_search() -> None:
     """Lo mismo con el STM completo: sin la capa no cumple y se prueban sus niveles (D-210)."""
     basis, cap, _, analysis = _model(_data(h=1100.0))
