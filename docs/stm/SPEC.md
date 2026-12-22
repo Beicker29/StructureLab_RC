@@ -83,9 +83,13 @@ NSR-10, Apéndice C-A, leídas de los PDF de `references/` en la fase F5.
     cabida (2026-12-19).
   - [x] F8b: búsqueda de costo sobre las dimensiones con el STM (arreglos, h y f′c del diseño de cabezales, D-141), con
     tope de tiempo repartido entre cabezales y el reporte de los descartes (D-209). Con el sismo completo de los ejemplos
-    STM ninguna candidata cumple (ninguna se descarta solo por cruces): el modelo se vuelve difuso con `joint` y con un
-    pilote casi descargado. Ejemplo `diseno_cabezal_stm` con sismo moderado, `scenarios` y columna de 700 mm, que
+    STM ninguna candidata cumplía (ninguna se descarta solo por cruces): el modelo se vuelve difuso con `joint` y cuando
+    la columna tira del cabezal (resuelto en D-210). Ejemplo `diseno_cabezal_stm` con sismo moderado, `scenarios` y columna de 700 mm, que
     cumple en los dos perfiles (2026-12-20).
+  - [x] Columna en tracción (D-210): las esquinas traccionadas entran por la línea de pasadores, el pasador se ancla con la
+    zona nodal extendida, una capa intermedia de franjas en x y en y (solo si el modelo la necesita, en el nivel más bajo
+    que cumple) y la malla superior por el momento negativo. Ejemplos `cabezal_stm_sismo` y `diseno_cabezal_stm_sismo`
+    (2026-12-22).
   - [ ] F8c: franjas concentradas declarables, choque entre la malla y los tirantes, cabida de la pata del gancho y el
     costo de las regiones 2D.
 

@@ -433,11 +433,13 @@ def _check_one_source(caps: tuple[Any, ...]) -> None:
 class TemplateCapColumn(Column):
     """Una columna del cabezal en la plantilla (D-143): id, sección y ubicación como en el cabezal, column_unique_name
     (obligatorio), el Unique Name declarado de la columna en ETABS, y angle, el del eje local 2 respecto a X global
-    (grados; con las cargas de los pilotes, para leer sus fuerzas en "Element Forces - Columns")."""
+    (grados; con las cargas de los pilotes, para leer sus fuerzas en "Element Forces - Columns"); cover, opcional, su
+    recubrimiento hasta el estribo (mm, D-210)."""
 
     id: str = Field(min_length=1)
     column_unique_name: str = Field(min_length=1)
     angle: float = 0.0
+    cover: PositiveFloat | None = None
 
 
 class TemplatePileCap(_Input):

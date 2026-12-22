@@ -186,6 +186,8 @@ def cap_data(ctx: Context, candidate: _Candidate, mats: Mats, dowels: dict[str, 
     bottom, top = mats
     column = {"id": "C1", "cx": cap.column.cx, "cy": cap.column.cy, "offset_x": arrangement.column[0],
               "offset_y": arrangement.column[1], "dowels": dowels}
+    if cap.column.cover is not None:  # D-210
+        column["cover"] = cap.column.cover
     data: dict[str, Any] = {
         "id": cap.id, "quantity": cap.quantity, "loads_from": cap.loads_from, "lx": arrangement.lx, "ly": arrangement.ly, "h": candidate.h,
         "cover": design.cover, "bottom_cover": design.bottom_cover, "fill_height": design.fill_height,

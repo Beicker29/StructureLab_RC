@@ -28,7 +28,7 @@ Tiene los campos de la zapata aislada ([zapatas](zapatas.md)): `id`, `quantity` 
 | --- | --- | --- |
 | `cover` | mm | Recubrimiento libre de las caras laterales y la superior. |
 | `clipped_corners` | mm | Opcional (D-141): esquinas recortadas, cada una `{corner, along_x, along_y}` con `corner` = `+x+y`, `-x+y`, `-x-y` o `+x-y` y lo que el recorte quita de cada borde. El contorno es el rectángulo menos esos triángulos; la columna y los pilotes deben quedar dentro. |
-| `columns[]` | | Una o varias columnas: `id`, `cx`, `cy`, `offset_x`, `offset_y` (mm, respecto al centroide del cabezal), `dowels`, `loads` y `bars` (opcional, D-203: `{designation, count}`, las barras longitudinales de la columna; con `method: stm` se revisa con ellas que los pasadores propuestos sean compatibles en área y diámetro). Dentro del contorno y sin traslaparse. `pedestal_height` vale para todas. |
+| `columns[]` | | Una o varias columnas: `id`, `cx`, `cy`, `offset_x`, `offset_y` (mm, respecto al centroide del cabezal), `dowels`, `loads`, `cover` (mm, opcional, D-210: el recubrimiento de la columna hasta el estribo; con `method: stm` ubica los pasadores cuando la columna tira del cabezal, y sin él se toma el mínimo del perfil con aviso) y `bars` (opcional, D-203: `{designation, count}`, las barras longitudinales de la columna; con `method: stm` se revisa con ellas que los pasadores propuestos sean compatibles en área y diámetro). Dentro del contorno y sin traslaparse. `pedestal_height` vale para todas. |
 | `loads_from` | | Obligatorio: de dónde llegan las cargas, `column` (las de cada columna, `columns[].loads`) o `piles` (las de cada pilote, `piles[].loads`; desde ETABS, el Unique Name de cada pilote y `etabs_station`). Lo demás debe ser coherente con él. |
 | `bottom_cover` | mm | Recubrimiento libre de la cara inferior a la malla inferior, mayor que el empotramiento: la malla va sobre la cabeza de los pilotes. |
 | `pile.shape` | | `circular` o `square`. |
@@ -148,7 +148,18 @@ se mantienen sobre el cabezal con el armado propuesto.
   la cadena termina en pilotes; si no, wt = 2·(h − d). Las que se cruzan en planta van en niveles distintos, apilados
   desde el recubrimiento; si una no cabe, «Tirante: franja» FAIL.
 - **Malla de fondo:** fuera de las franjas paralelas, la menor barra permitida con As = mín(As,mín, ρt·b·h) por metro y
-  la separación máxima del perfil (D-140); la superior, solo si el modelo pide tirantes arriba.
+  la separación máxima del perfil (D-140); la superior, solo si el modelo pide tirantes arriba o si la pide el momento
+  negativo por secciones, descontando las franjas superiores (D-210).
+- **Columna en tracción (D-210):** si algún caso deja una esquina de la columna en tracción, esa esquina entra por la línea de
+  pasadores, a c/2 − `cover` − estribo mínimo − db/2 del eje, y las comprimidas siguen en ±c/4, con su aplastamiento
+  («Cabezal: aplastamiento en la columna»). Con toda la columna en tracción neta, INCOMPLETE.
+  - Si el modelo no cumple con acero solo abajo y arriba, se agrega una **capa intermedia** de franjas en x y en y, en dos
+    niveles de barras: en el nivel más bajo donde el pasador ya está desarrollado sobre su gancho y, si ahí no cumple, cada
+    50 mm más arriba (hasta cinco veces). Entra en el despiece («franja intermedia N»), la cartilla y el plano (vista de la
+    capa). No se declara como entrada.
+  - Un tirante a más de 5 mm de la capa que lo arma no cumple («Tirante: franja»).
+  - En la salida, `stm.column_tension`: `cases` (los casos con tracción) y `middle_layer [mm]` (la cota de la capa sobre la cara inferior,
+    o nulo sin ella).
 - **Flexión por secciones:** cada franja aporta As·cos²θ en la dirección de cada sección (θ entre la franja y la
   dirección de las barras de la sección; hipótesis de Wood–Armer), más la malla de fondo que cruza la sección.
 - **Salida:** `stm` en el cabezal (fila, niveles, casos, nudos, barras con sus fuerzas, placas, 23.4.4, avisos y
@@ -232,7 +243,7 @@ tienen solución).
 | `id` | Identificador único. |
 | `quantity` | Obligatorio (D-159): las veces que se construye; pasa al cabezal diseñado. |
 | `loads_from` | `column`: `loads` de la columna; el diseño elige el número y el arreglo de los pilotes y el cabezal. `piles`: `piles[]` con `id`, `x`, `y` (mm, desde el eje de la columna) y `loads`, y `reactions_include_weight`; el arreglo queda declarado y se diseña solo el cabezal. |
-| `column` | `cx`, `cy` (mm). Con cargas de la columna va en el centroide del grupo. El diseño es de una columna (D-141): por eso `column` y no `columns`; el cabezal diseñado sale con `columns` de una columna, `C1`. Los cabezales de varias columnas se verifican (D-143) y su diseño queda para una fase siguiente. |
+| `column` | `cx`, `cy` (mm) y `cover` (opcional, D-210, como `columns[].cover`). Con cargas de la columna va en el centroide del grupo. El diseño es de una columna (D-141): por eso `column` y no `columns`; el cabezal diseñado sale con `columns` de una columna, `C1`. Los cabezales de varias columnas se verifican (D-143) y su diseño queda para una fase siguiente. |
 | `clipped_corners` | Solo con cargas de los pilotes: los recortes declarados (D-141). |
 
 Arreglos que se prueban con cargas de la columna (familias generadas con L y E; las distancias irracionales se redondean
@@ -266,7 +277,7 @@ los cabezales de una plantilla toman las cargas de la misma fuente, la que decla
 
 | Campo | Descripción |
 | --- | --- |
-| `pile_caps[].columns[]` | Las columnas como en el cabezal, sin `loads`, con `column_unique_name` (obligatorio) y `angle` (eje local 2 respecto a X, grados; 0 por omisión). |
+| `pile_caps[].columns[]` | Las columnas como en el cabezal, sin `loads`, con `column_unique_name` (obligatorio), `angle` (eje local 2 respecto a X, grados; 0 por omisión) y `cover` (opcional, D-210). |
 | `pile_caps[].columns[].column_unique_name` | Obligatorio: el Unique Name declarado de cada columna. Con cargas de las columnas, de él se leen sus reacciones en "Joint Reactions" (P = FZ, Vx = −FX, Vy = −FY, Mx = −MX, My = −MY). Con `etabs_files.locations`, la primera columna se busca en esa tabla ("Joint Location", la ubicación de las columnas) para la planta de localización. |
 | `pile_caps[].column_station` | Opcional, con cargas de los pilotes (D-143): la estación (m) de la base de las columnas en "Element Forces - Columns"; sus fuerzas mayoradas pasan a `columns[].loads` (P = −P; V y M, las de ETABS en la cara positiva, la del cabezal, sin cambiar el signo). Convención validada por el usuario (D-144). |
 | `pile_caps[].etabs_station` | Cargas de los pilotes: la estación (m, como la escribe ETABS) de "Element Forces - Columns" de la que se toman. Debe existir en la tabla para cada pilote. |

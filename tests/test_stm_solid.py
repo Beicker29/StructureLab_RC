@@ -276,3 +276,50 @@ def test_the_geometry_optimization_scales_the_vertical_steel_zones(monkeypatch: 
                             vertical_steel_zones=((0.0, 0.0, half, half),), vertical_angle=math.radians(15.0))
     optimize_geometry(gs, restraints, loads, options, GeometryOptions(spacing=300.0), domain)
     assert ratios == pytest.approx([half / PYRAMID["a"]] * len(ratios))
+
+
+# --- Armado construible (D-210) ---
+
+
+def _frame(*nodes: tuple[float, float, float]) -> tuple[GroundStructure, list[tuple[float, ...]]]:
+    """Las barras entre todos los nudos dados y sus cosenos."""
+    bars = tuple((a, b) for a in range(len(nodes)) for b in range(a + 1, len(nodes)))
+    lengths = tuple(math.dist(nodes[a], nodes[b]) for a, b in bars)
+    cosines = [tuple((nodes[b][i] - nodes[a][i]) / length for i in range(3)) for (a, b), length in zip(bars, lengths, strict=True)]
+    return GroundStructure(3, nodes, bars, lengths), cosines
+
+
+def _steel(nodes: Sequence[tuple[float, float, float]], **changes: object) -> dict[tuple[int, int], bool]:
+    """Barra → si puede llevar acero, con las zonas y los niveles dados."""
+    gs, cosines = _frame(*nodes)
+    options = LayoutOptions(1.0, 1.0, vertical_steel_zones=((0.0, 0.0, 100.0, 100.0),), vertical_angle=math.radians(5.0),
+                            preferred_axes=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0)), **changes)  # type: ignore[arg-type]
+    forbidden = layout_module.steel_forbidden(gs, cosines, options)
+    return {bar: not bool(value) for bar, value in zip(gs.bars, forbidden, strict=True)}
+
+
+def test_vertical_steel_only_above_the_floor_of_its_zone() -> None:
+    """D-210: bajo la columna, el pasador es tirante solo por encima de z_min; lo de abajo es longitud de desarrollo."""
+    nodes = ((0.0, 0.0, 200.0), (0.0, 0.0, 530.0), (0.0, 0.0, 1000.0))
+    assert _steel(nodes) == {(0, 1): True, (0, 2): True, (1, 2): True}
+    assert _steel(nodes, vertical_steel_floors=(530.0,)) == {(0, 1): False, (0, 2): False, (1, 2): True}
+
+
+def test_horizontal_steel_only_at_the_declared_levels() -> None:
+    """D-210: el acero horizontal, solo en los niveles del armado construible; en la capa intermedia, solo en x e y."""
+    levels = ((200.0, False), (530.0, True))
+    for z, diagonal, straight in ((200.0, True, True), (530.0, False, True), (700.0, False, False)):
+        nodes = ((0.0, 0.0, z), (300.0, 0.0, z), (300.0, 300.0, z))
+        assert _steel(nodes, horizontal_steel_levels=levels) == {(0, 1): straight, (0, 2): diagonal, (1, 2): straight}
+    tilted = ((0.0, 0.0, 200.0), (900.0, 0.0, 230.0))  # casi horizontal, pero sale de su capa
+    assert _steel(tilted) == {(0, 1): True}
+    assert _steel(tilted, horizontal_steel_levels=levels) == {(0, 1): False}
+
+
+def test_the_geometry_optimization_scales_the_steel_levels_and_floors() -> None:
+    options = LayoutOptions(1.0, 1.0, vertical_steel_zones=((30.0, 60.0, 90.0, 120.0),), vertical_steel_floors=(300.0,),
+                            horizontal_steel_levels=((600.0, True),))
+    scaled = geometry._scaled_options(options, 30.0)
+    assert scaled.vertical_steel_zones == ((1.0, 2.0, 3.0, 4.0),)
+    assert scaled.vertical_steel_floors == (10.0,)
+    assert scaled.horizontal_steel_levels == ((20.0, True),)

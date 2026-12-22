@@ -53,7 +53,8 @@ from structurelab_rc.domain.footing.mesh import BarRow, mat_rows, positions_with
 from structurelab_rc.errors import StructuredError
 from structurelab_rc.model.catalog import RebarSpec
 from structurelab_rc.model.combined import CombinedColumn, CombinedFooting
-from structurelab_rc.model.footing import Column, Dowels, Footing, FootingBody, Mat, Soil
+from structurelab_rc.model.footing import Band, Column, Dowels, Footing, FootingBody, Soil
+from structurelab_rc.model.pile_cap import PileCap
 from structurelab_rc.model.project import Section
 from structurelab_rc.model.reinforcement import ReinforcementLayout, Stirrups
 
@@ -126,15 +127,18 @@ def _row_run(basis: Basis, row: BarRow, given: tuple[str, float, tuple[Hook | No
 _BAND_STEEP = 1e6  # pendiente en planta por encima de la cual la franja va como barras paralelas a Y
 
 
-def _band_runs(basis: Basis, footing: FootingBody, mat: Mat, name: str) -> list[BarRun]:
+def _band_runs(basis: Basis, footing: FootingBody, bands: Sequence[Band], name: str, middle: float = 0.0) -> list[BarRun]:
     """Las franjas que propone el STM del cabezal (D-201): una corrida por franja, recta u oblicua en planta (el Placement
     inclinado de D-167: barras x con pendiente; casi paralela a Y, barras y), de extremo a extremo de su eje, con el
-    extremo y las capas de la franja y el empalme por traslapo con la clase B (sin demanda por análisis en la corrida)."""
+    extremo y las capas de la franja y el empalme por traslapo con la clase B (sin demanda por análisis en la corrida). Las de
+    la capa intermedia (D-210) van a los dos lados de su cota middle: el nivel 0 debajo y el 1 encima."""
     runs = []
-    for number, band in enumerate(mat.bands, start=1):
+    for number, band in enumerate(bands, start=1):
         spec = _spec(basis.bars, band.designation)
         (x0, y0), (x1, y1) = band.start, band.end
         z = footing.bottom_face_cover + spec.diameter_mm / 2 if name == "inferior" else footing.h - footing.cover - spec.diameter_mm / 2
+        if name == "intermedia":
+            z = middle + (spec.diameter_mm / 2 if band.level else -spec.diameter_mm / 2)
         if abs(x1 - x0) * _BAND_STEEP > abs(y1 - y0):
             slope = (y1 - y0) / (x1 - x0)
             place = Placement("x", ((y0 + y1) / 2,), z, (min(x0, x1), max(x0, x1)), slope=slope)
@@ -310,7 +314,9 @@ def footing_runs(basis: Basis, footing: FootingBody, envelope: Envelope | None, 
                                (spacing, name == "inferior", (h, cover), ratio), span)
                 if run is not None:
                     runs.append(run)
-        runs += _band_runs(basis, footing, mat, name)
+        runs += _band_runs(basis, footing, mat.bands, name)
+    if isinstance(footing, PileCap) and footing.middle is not None:  # la capa intermedia del STM (D-210)
+        runs += _band_runs(basis, footing, footing.middle.bands, "intermedia", footing.middle.level)
     rows = mat_rows(footing, footing.bottom, basis.bars)
     embed = h - footing.bottom_face_cover - rows["x"].diameter - rows["y"].diameter
     labels = column_labels(footing)

@@ -98,6 +98,7 @@ CHECKS: tuple[tuple[str, str, str, str], ...] = (
     ("Refuerzo distribuido", "requirements", "ρ,mín", "ρ"),
     ("Cabezal: verificacion estructural", "flexure", "", ""),
     ("Cabezal: bielas y tirantes", "strut_and_tie", "", ""),  # D-200: el STM del cabezal
+    ("Cabezal: aplastamiento en la columna", "bearing", "Pu", "φBn"),
     ("Cabezal: cortante de las bielas", "strut_and_tie", "Vu", "φ0.42·tanθ·λ·λs·√f'c·bw·d"),
     ("Tirante: franja", "strut_and_tie", "", ""),
     ("Cabezal:", "requirements", "mínimo", "declarado"),

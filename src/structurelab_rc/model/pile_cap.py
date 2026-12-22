@@ -15,9 +15,18 @@ pilote (empuja el cabezal hacia arriba), Vx y Vy la fuerza horizontal y Mx, My e
 import math
 from typing import Any, ClassVar, Literal, Self
 
-from pydantic import Field, NonNegativeFloat, PositiveFloat, PositiveInt, field_validator, model_validator
+from pydantic import (
+    Field,
+    NonNegativeFloat,
+    PositiveFloat,
+    PositiveInt,
+    SerializerFunctionWrapHandler,
+    field_validator,
+    model_serializer,
+    model_validator,
+)
 
-from structurelab_rc.model.footing import N_MM3_PER_KN_M3, N_PER_KN, Column, FootingBody, FootingLoad, _Input
+from structurelab_rc.model.footing import N_MM3_PER_KN_M3, N_PER_KN, BandLayer, Column, FootingBody, FootingLoad, _Input
 from structurelab_rc.model.reinforcement import BarEnd
 from structurelab_rc.model.scenarios import proportional_groups, required_method
 
@@ -114,10 +123,21 @@ class CapColumn(Column):
     """Una columna del cabezal (D-143): id, sección cx × cy centrada en (offset_x, offset_y) respecto al centroide del
     cabezal, sus pasadores y sus cargas (loads). Con loads_from = column son las fuerzas de la columna en su base; con
     loads_from = piles son opcionales y solo mayoradas: dan la carga de la columna para el aplastamiento, los pasadores y
-    las secciones que la necesitan (si faltan, esas revisiones quedan INCOMPLETE)."""
+    las secciones que la necesitan (si faltan, esas revisiones quedan INCOMPLETE). cover es el recubrimiento de la columna
+    hasta su estribo, en mm (D-210): ubica la línea de pasadores en el STM; sin él, el mínimo del perfil con aviso."""
 
     id: str = Field(min_length=1)
     loads: tuple[FootingLoad, ...] = ()
+    cover: PositiveFloat | None = None
+
+    @model_serializer(mode="wrap")
+    def _without_empty_cover(self, handler: SerializerFunctionWrapHandler) -> dict[str, object]:
+        """Sin recubrimiento ni barras declarados, los campos no se escriben (D-203, D-210)."""
+        data: dict[str, object] = handler(self)
+        for key in ("bars", "cover"):
+            if getattr(self, key) is None:
+                data.pop(key, None)
+        return data
 
     @property
     def area(self) -> float:
@@ -186,7 +206,16 @@ class PileCap(FootingBody):
     mislocation: NonNegativeFloat = Field(validation_alias="mislocation_mm")
     reactions_include_weight: bool | None = None
     clipped_corners: tuple[CornerClip, ...] = ()
+    middle: BandLayer | None = None  # la capa intermedia que propone el STM (D-210)
     allows_bands: ClassVar[bool] = True  # las franjas que propone el STM (D-201)
+
+    @model_serializer(mode="wrap")
+    def _without_empty_layer(self, handler: SerializerFunctionWrapHandler) -> dict[str, object]:
+        """Sin capa intermedia, el cabezal se escribe como antes de D-210."""
+        data: dict[str, object] = handler(self)
+        if self.middle is None:
+            data.pop("middle", None)
+        return data
 
     @model_validator(mode="before")
     @classmethod
@@ -195,8 +224,8 @@ class PileCap(FootingBody):
         cabezal lleva una malla provisional con la menor barra permitida a 300 mm, que el STM reemplaza."""
         if not isinstance(data, dict) or data.get("method") != "stm":
             return data
-        if "bottom" in data or "top" in data:
-            raise ValueError(f"el cabezal '{data.get('id', '')}' usa method = stm: la malla (bottom, top) no se declara, la "
+        if any(key in data for key in ("bottom", "top", "middle")):
+            raise ValueError(f"el cabezal '{data.get('id', '')}' usa method = stm: la malla (bottom, top, middle) no se declara, la "
                              "propone el STM (D-201)")
         options = data.get("stm") or {}
         bars = (options.get("reinforcement") or {}).get("bars") or CapStmReinforcement().bars
@@ -224,6 +253,8 @@ class PileCap(FootingBody):
         self._check_loads()
         if self.method != "stm" and (self.bottom.bands or (self.top is not None and self.top.bands)):
             raise ValueError(f"el cabezal '{self.id}' declara franjas (bands): solo las propone el STM (method = stm, D-201)")
+        if self.method != "stm" and self.middle is not None:
+            raise ValueError(f"el cabezal '{self.id}' declara la capa intermedia (middle): solo la propone el STM (D-210)")
         count = len(self.scenarios())
         if self.method == "stm" and count > 1 and self.stm.combinations is None:
             raise ValueError(required_method(f"el cabezal '{self.id}'", count))

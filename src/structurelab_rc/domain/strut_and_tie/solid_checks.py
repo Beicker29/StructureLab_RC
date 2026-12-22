@@ -600,19 +600,46 @@ def _ends_at(ctx: _Context, member: Member, node: int, k: int) -> bool:
 
 def _available(ctx: _Context, member: Member, node: int, bars: TieBars, k: int) -> float:
     """La longitud disponible para anclar: con placa, ℓanc = e + ℓb/2 + (wt/2)/tanθ con el menor ángulo entre el tirante y
-    las bielas de la zona (R23.8.4 / C-RA.4.3); sin placa, e más el tramo del eje dentro del cubo del nudo. e llega hasta
-    la salida del eje por el prisma menos el recubrimiento."""
+    las bielas de la zona (R23.8.4 / C-RA.4.3); sin placa, e más el tramo del eje dentro de la zona nodal extendida. e llega
+    hasta la salida del eje por el prisma menos el recubrimiento: el extremo físico de la barra."""
     away = ctx.away(member, node)
     outward = (-away[0], -away[1], -away[2])
     end = ctx.domain.ray_exit(ctx.point(node), outward) - bars.cover
     plate = ctx.plate_of(node)
     if plate is None:
-        return end + _cube(ctx, node) / 2 / max(abs(c) for c in away)
+        return end + _extended_reach(ctx, member, node, k)
     wt = 2 * bars.centroid_depth
     angles = [nodal.acute_angle(away, ctx.away(m, n)) for m, n in _entering(ctx, plate, k) if m.forces[k] < 0]
     length = plate.extent(away)
     return min((nodal.anchorage_length(end, length, wt, a) for a in angles if a > 0),
                default=nodal.anchorage_length(end, length, wt, math.pi / 2))
+
+
+def _extended_reach(ctx: _Context, member: Member, node: int, k: int) -> float:
+    """El tramo del eje del tirante, hacia el vano, dentro de la zona nodal extendida de un nudo sin placa (ACI 23.8.5 y
+    R23.8.4, NSR-10 C-RA.4.3; en 2D, D-193): el cubo del nudo unido a las bielas que llegan a él en la combinación k, cada una
+    un prisma de sección cuadrada del ancho que pide su fuerza (se toma el círculo inscrito, que no depende de cómo gire la
+    sección). Todas contienen el nudo y son convexas, así que el tramo es el mayor de los suyos; no pasa del otro nudo del
+    tirante (D-210)."""
+    away = ctx.away(member, node)
+    reach = _cube(ctx, node) / 2 / max(abs(c) for c in away)
+    for other in ctx.layout.members:
+        force = -other.forces[k]
+        if other.bar == member.bar or node not in other.nodes or force <= 0 or not ctx.works(force) or ctx.internal(other):
+            continue
+        width = math.sqrt(force / (ctx.phi * ctx.strut_fce(other.bar)))
+        reach = max(reach, _prism_reach(away, ctx.away(other, node), width, math.dist(*(ctx.point(n) for n in other.nodes))))
+    return min(reach, math.dist(*(ctx.point(n) for n in member.nodes)))
+
+
+def _prism_reach(axis: Sequence[float], strut: Sequence[float], width: float, length: float) -> float:
+    """Hasta dónde un eje que sale del extremo de una biela sigue dentro de ella: w/(2·senθ), con θ entre los dos, sin pasar
+    de su largo (length/cosθ); 0 si van en sentidos opuestos."""
+    cosine = sum(a * b for a, b in zip(axis, strut, strict=True))
+    if cosine <= 0:
+        return 0.0
+    sine = math.sqrt(max(0.0, 1.0 - cosine * cosine))
+    return min(width / 2 / sine if sine > 0 else math.inf, length / cosine)
 
 
 # --- Ángulos ---

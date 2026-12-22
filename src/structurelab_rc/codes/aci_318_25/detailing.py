@@ -13,6 +13,8 @@ _CLASS_A_RATIO = 2.0
 _CLASS_A_FRACTION = 0.5
 _FY_COMPRESSION, _FY_COMPRESSION_HIGH = 420.0, 550.0
 _FC_COMPRESSION = 21.0
+_COLUMN_COVER = 40.0  # mm
+_BAR_32 = 32.3 + 0.5  # mm: hasta la No. 32 (#10)
 
 
 def clauses() -> dict[str, str]:
@@ -24,6 +26,8 @@ def clauses() -> dict[str, str]:
         "tension_lap": "25.5.2.1 y Tabla 25.5.2.1",
         "lap_class": "Tabla 25.5.2.1",
         "compression_lap": "25.5.5.1",
+        "column_cover": "Tabla 20.5.1.3.1",
+        "column_tie": "25.7.2.2",
     }
 
 
@@ -81,3 +85,15 @@ def compression_lap_length(fy: float, fc: float, db: float) -> float | None:
         return None
     length = max((0.071 * fy if fy <= _FY_COMPRESSION else 0.13 * fy - 24.0) * db, _LAP_MIN)
     return length * 4.0 / 3.0 if fc < _FC_COMPRESSION else length
+
+
+def column_min_cover() -> float:
+    """Tabla 20.5.1.3.1: recubrimiento mínimo del refuerzo de una columna de concreto construido en sitio, no expuesta a la intemperie
+    ni en contacto con el suelo, medido hasta el estribo, en mm."""
+    return _COLUMN_COVER
+
+
+def min_column_tie(db: float) -> str:
+    """25.7.2.2: el estribo más pequeño que admite una barra longitudinal de diámetro db (mm):
+    No. 10 para barras hasta la No. 32 y No. 13 para las mayores (#3 y #4 del catálogo)."""
+    return "#3" if db <= _BAR_32 else "#4"

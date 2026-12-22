@@ -61,6 +61,9 @@ STRUT, TIE, MIXED = "strut", "tie", "mixed"
 TWO_AREAS, SINGLE_AREA = "two_areas", "single_area"
 
 
+_LEVEL = 1e-6  # tolerancia de las cotas y de la alineación del armado construible (D-210)
+
+
 @dataclass(frozen=True)
 class LayoutOptions:
     """σt y σc (tensiones límite de tirante y biela, números en F2), peso del acero en el objetivo, largo del conjunto
@@ -71,6 +74,9 @@ class LayoutOptions:
     que queda de su plazo, D-191; con tope, el estado puede ser time_limit). Del cabezal (D-201): vertical_steel_zones
     (rectángulos en planta: centro x, y y semilados), si se da, deja llevar acero a una barra casi vertical (a menos de
     vertical_angle de z, en rad) solo si sus dos extremos caen en planta dentro de una misma zona (las demás, a_t = 0);
+    vertical_steel_floors (D-210; en el orden de las zonas), la cota por debajo de la cual la vertical de esa zona no lleva
+    acero (el tramo de desarrollo de la barra); horizontal_steel_levels (D-210), las cotas de las capas de acero horizontal,
+    cada una con si solo admite barras alineadas con preferred_axes: fuera de ellas, a_t = 0 (None: en cualquier cota);
     preferred_axes y preference: el costo del acero de las barras no alineadas con esos ejes (a menos de vertical_angle)
     se multiplica por (1 + preference), un desempate entre soluciones de igual volumen, no una restricción."""
 
@@ -85,6 +91,8 @@ class LayoutOptions:
     joint_fraction: float = 0.0
     time_limit: float = math.inf
     vertical_steel_zones: tuple[tuple[float, float, float, float], ...] | None = None
+    vertical_steel_floors: tuple[float, ...] = ()
+    horizontal_steel_levels: tuple[tuple[float, bool], ...] | None = None
     vertical_angle: float = 0.0
     preferred_axes: tuple[tuple[float, ...], ...] = ()
     preference: float = 0.0
@@ -304,7 +312,9 @@ def _scaled(gs: GroundStructure, restraints: Mapping[int, tuple[bool, ...]], loa
 def steel_forbidden(gs: GroundStructure, cosines: Any, options: LayoutOptions) -> Any:
     """Las barras que no pueden llevar acero (D-201): con vertical_steel_zones, las casi verticales (|c_z| ≥
     cos(vertical_angle)) cuyos extremos no caen en planta en una misma zona y las oblicuas en 3D (ni horizontales, |c_z|
-    ≤ sin(vertical_angle), ni verticales: su refuerzo no tiene cómo armarse); None sin zonas declaradas."""
+    ≤ sin(vertical_angle), ni verticales: su refuerzo no tiene cómo armarse); con vertical_steel_floors, las verticales que
+    bajan de la cota de su zona y, con horizontal_steel_levels, las horizontales fuera de las capas (D-210); None sin zonas
+    declaradas."""
     if options.vertical_steel_zones is None or gs.dim < 3:  # noqa: PLR2004 - solo en 3D
         return None
     import numpy as np
@@ -315,10 +325,20 @@ def steel_forbidden(gs: GroundStructure, cosines: Any, options: LayoutOptions) -
     points = np.asarray(gs.nodes, dtype=np.float64)[:, :2]
     bars = np.asarray(gs.bars, dtype=np.int64).reshape(len(gs.bars), 2)
     inside = np.zeros(len(gs.bars), dtype=bool)
-    for cx, cy, hx, hy in options.vertical_steel_zones:
+    heights = np.asarray(gs.nodes, dtype=np.float64)[:, 2][bars]
+    floors = options.vertical_steel_floors or (-math.inf,) * len(options.vertical_steel_zones)
+    for (cx, cy, hx, hy), floor in zip(options.vertical_steel_zones, floors, strict=True):
         within = (np.abs(points[:, 0] - cx) <= hx + TOLERANCE_FACTOR) & (np.abs(points[:, 1] - cy) <= hy + TOLERANCE_FACTOR)
-        inside |= within[bars[:, 0]] & within[bars[:, 1]]
-    return (vertical & ~inside) | oblique
+        inside |= within[bars[:, 0]] & within[bars[:, 1]] & (heights.min(axis=1) >= floor - _LEVEL)
+    forbidden = (vertical & ~inside) | oblique
+    if options.horizontal_steel_levels is None:
+        return forbidden
+    axes = np.asarray(options.preferred_axes, dtype=np.float64).reshape(-1, gs.dim)
+    aligned = (np.abs(np.asarray(cosines, dtype=np.float64) @ axes.T) >= 1 - _LEVEL).any(axis=1)
+    layered = np.zeros(len(gs.bars), dtype=bool)
+    for level, only_axes in options.horizontal_steel_levels:
+        layered |= (np.abs(heights - level) <= _LEVEL).all(axis=1) & (aligned if only_axes else True)
+    return forbidden | (~vertical & ~layered)
 
 
 def _steel_factor(cosines: Any, options: LayoutOptions) -> Any:

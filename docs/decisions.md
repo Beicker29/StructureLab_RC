@@ -6966,6 +6966,120 @@
   recubrimientos laterales caben menos barras: con h = 1500 quedaban 19 #6 (5396 mm²) para un mínimo de 5400, y con h = 1200
   sin franjas, 4260 para 4320. Ahora la separación baja de 25 en 25 mm hasta que las barras que caben, con las franjas,
   cubren el mínimo en el ancho (`design/pile_cap/stm._mesh`). Ninguna huella cambia.
+- **Corrección del diagnóstico de D-209.** D-209 y la hoja de ruta culpaban a «un pilote casi descargado». No es la causa: en
+  `0.9D+EX` el pilote más liviano lleva más de 110 kN. La causa es que la resultante sale de la columna (e = 0.36 m frente a
+  c/2 = 0.35 m con la columna de 700): un lado comprime y el otro **tira del cabezal**; esa tracción baja por los pasadores
+  y tiene que volver como biela al lado comprimido.
+- **Causa de fondo (decisión del usuario, 2026-12-21):** «la falta de solución viene de una restricción nuestra (acero
+  horizontal solo abajo y arriba), no de la norma ni del STM».
+- **Restricciones del modelo, separadas:**
+
+  | Restricción | Origen |
+  | --- | --- |
+  | El eje del refuerzo coincide con el del tirante | Norma: ACI 23.8.1; NSR-10 C-A.4.2 |
+  | Ángulo biela–tirante ≥ 25° | Norma: ACI 23.2.7; NSR-10 C-A.2.5 |
+  | El tirante se desarrolla donde su eje sale de la zona nodal extendida | Norma: ACI 23.8.5 y R23.8.4; NSR-10 C-A.4.3 |
+  | Resistencia de bielas y nudos; 23.4.4 en ACI | Norma |
+  | Acero horizontal solo en los niveles declarados: abajo, arriba y, si hace falta, una capa intermedia | Propia: lo que se puede construir |
+  | Capa intermedia solo en x y en y, con dos niveles de barras | Propia: con franjas oblicuas la pila de barras medía de 121 a 152 mm |
+  | Acero vertical solo bajo la columna o sobre un pilote (D-201) y, con la capa, solo por encima de ella | Propia |
+  | Nivel de la capa: z_min o hasta cinco subidas de 50 mm | Propia |
+  | Un tirante a más de 5 mm de su capa no cumple | Propia: la tolerancia de D-201 |
+
+- **Decisiones del usuario:**
+  1. **Entrada de la columna** (`domain/pile_cap/column_entry.py`): sin tracción no cambia (centro y ±c/4). Con tracción,
+     las esquinas traccionadas pasan a la línea de pasadores, ±(c/2 − recubrimiento − estribo − db/2), y las comprimidas se
+     quedan en ±c/4. Se mueven de a una, la más traccionada primero (los empates, juntas), con el reparto lineal completo
+     (los puntos dejan de ser simétricos), hasta que ninguna de ±c/4 tira.
+  2. **`columns[].cover`** (nuevo, opcional) se mide hasta el estribo, y siempre se suma el estribo mínimo del perfil para
+     esa barra (ACI 25.7.2.2; NSR-10 C.7.10.5.1). Sin él, el mínimo del perfil, 40 mm, con aviso (ACI Tabla 20.5.1.3.1;
+     NSR-10 C.7.7.1(c)).
+  3. **Aplastamiento del lado comprimido:** cada esquina comprimida con el área real de su cuadrante, c/2 × c/2.
+  4. **Columna en tracción neta:** INCOMPLETE con el motivo: tiraría también el punto central, donde no hay barras.
+  5. **Una esquina movida que termina comprimida** se consulta antes de darla por FAIL: hoy es INCOMPLETE. En el oráculo no
+     ocurre con columnas cuadradas; con 900 × 400, en 37 de 14 641 casos, todos con e/c > 1.3 y a lo sumo el 0.73 % de N.
+  6. **Anclaje del pasador:** en un nudo sin placa cuenta la zona nodal extendida, como en 2D (D-193): solo con bielas del
+     mismo escenario y sin pasar del extremo físico de la barra.
+  7. **Malla superior:** el STM la propone para el momento negativo por secciones (D-140) y descuenta las franjas superiores
+     (As·cos²θ), sin contar dos veces el mismo acero.
+  8. **Capa intermedia:** el pasador llega al fondo con su gancho, pero el modelo solo admite acero vertical por encima de la
+     capa; lo de abajo es su desarrollo. z_min = extremo exterior del gancho (empotramiento + recubrimiento, 150 mm en los
+     ejemplos) + ℓdh del pasador, sin contar la zona extendida (conservador). La GO no mueve los nudos de la capa. Solo se
+     intenta si el modelo sin ella falla con la columna en tracción.
+  9. **Nivel de la capa (2026-12-22):** z_min es un mínimo. Se prueba ahí y, si el modelo no cumple, se sube cada 50 mm, hasta
+     cinco veces; queda el nivel más bajo que cumple. El pasador está anclado en todos. Si ninguno cumple, queda el modelo
+     sin capa, con lo que falla en z_min y los niveles probados.
+  10. **Protección general:** «Tirante: franja» FAIL si un tirante se aparta más de 5 mm de la capa que lo arma. Antes, uno a
+      media altura se asignaba a la malla más cercana y podía dar un PASS falso.
+- **Criterios propios de la implementación:**
+  - Los nudos de la capa son los de las filas y columnas que pasan por las esquinas traccionadas (menos barras en el LP).
+  - La capa no se intenta si sin ella fallan la resistencia de las bielas, su refuerzo distribuido, 23.4.4 o el
+    aplastamiento de la columna. Medido en NSR-10 con h = 1200: con la columna de 700, el mismo número de bielas (4) falla sin
+    la capa y con ella en cuatro niveles (462 a 612 mm); con la de 500, 26 sin ella y 26 a 512 mm.
+- **Comparación con el bloque de compresión** (columna de 700, N = 1450 kN, uniaxial; tracción total en kN). La regla nunca
+  da menos tracción que el bloque. En el umbral (e = 0.2c = 140 mm) la tracción salta de 4 a 24 kN y la esquina comprimida
+  baja 3.0 %.
+
+  | e (mm) | ±c/4 (antes) | Solo las traccionadas en la línea | Bloque |
+  | --- | --- | --- | --- |
+  | 100 y 140 | 0 | 0 | 0 |
+  | 141 | 4 | 24 | 0 |
+  | 280 | 580 | 477 | 0 |
+  | 395 | 1056 | 852 | 237 |
+
+  - **Sobrecosto conocido:** con e = 395 mm los pasadores se dimensionan para 852 kN, no para los 237 del bloque
+    (830 y 231 en el plan, que no sumaba el estribo).
+  - **Mejora futura (opción 1b), sin implementar:** la entrada por el bloque de compresión y la tracción de los pasadores;
+    pide el caso biaxial y leer su fuente.
+- **Alternativas descartadas para el anclaje del pasador:**
+  1. Bajar el diámetro de los pasadores (D-203) hasta #4: no se midió. Cambia el detalle de la columna y con h = 1500 quedaba
+     además un ángulo de 22.9°.
+  2. Contar la pata del gancho como parte de un tirante inferior: exige un tirante en esa dirección y depende del modelo.
+  3. Aceptar que no hay solución STM y explicar por qué: la reemplazó el cambio de rumbo del usuario.
+  4. Desarrollar el pasador desde la cara superior: no cumple 23.8, que pide la fuerza disponible en el nudo.
+  5. Nudo elevado sin capa: en `0.9D±EX` el equilibrio pide tirantes horizontales de hasta 189 kN a media altura, sin
+     refuerzo. Con la capa intermedia es la solución adoptada.
+- **Mediciones** (`cabezal_stm_escenarios` con el sismo completo, todas las verificaciones del cabezal):
+
+  | Perfil | Columna, h | Pasadores | Resultado |
+  | --- | --- | --- | --- |
+  | ACI y NSR-10 | 700, 1500 | 4 #9 propuestos | PASS en z_min (530 y 533 mm) |
+  | ACI | 700, 1200 | 14 #5 | PASS a 460 mm (z_min = 360) |
+  | ACI y NSR-10 | 700, 1350 | 14 #5 | PASS a 460 y 462 mm |
+  | ACI | 700, 1500 | 14 #5 | PASS a 510 mm |
+  | ACI | 500, 1200 | 18 #5 propuestos | PASS a 510 mm |
+  | NSR-10 | 700 y 500, 1200 | cualquiera | FAIL: resistencia de las bielas |
+
+  - **La columna de 500 en ACI cumple**, contra lo que se esperaba: la meta de D-210 suponía que reportaría «sin solución
+    STM», y así era con la capa fija en z_min (ángulo biela–tirante).
+  - **El nivel no es monótono:** en ACI, 700 y h = 1200 con 14 #5, cumple a 460 y 610 mm y no a 510 ni 560.
+  - **Gancho apoyado sobre la malla inferior** (columna de 700, h = 1500, capa en z_min, los dos perfiles): si el gancho sube
+    45 mm (dos capas de #7), cumple; si sube 90 mm (toda la pila de franjas), falla el ángulo. El módulo lo supone al nivel
+    del recubrimiento; el choque con la malla queda en F8c.
+- **Meta cumplida, columna de 700 con el sismo completo:** `diseno_cabezal_stm_sismo` (malla 2 × 2 de 2000 × 2000 mm y 14 #5
+  en los dos perfiles; todas las verificaciones del proyecto diseñado en PASS):
+
+  | Perfil | h (mm) | Capa (mm) | Costo | Verificaciones | Tiempo |
+  | --- | --- | --- | --- | --- | --- |
+  | ACI 318-25 | 1200 | 460 | 43 539 561.35 | 525 | 18 min |
+  | NSR-10 | 1500 | 512 | 44 225 607.95 | 490 | 7.4 min |
+
+  Los tiempos son con los dos diseños a la vez. Con el sismo moderado (D-209) el costo era 42 891 487.51.
+- **Ejemplos:** `cabezal_stm_sismo` (verificación, columna de 700, h = 1500, los mismos datos en los dos perfiles; PASS), con
+  copia en `pruebas/` y huella; y `diseno_cabezal_stm_sismo`, solo para iterar: por su duración no entra en `pruebas/`.
+- **Oráculos:**
+  - Nuevo, `tests/oracles/derive_pile_cap_column_points.py` → `tests/oracles/mechanics/pile_cap_column_points.json`: la entrada
+    uniaxial y biaxial, el bloque de compresión y la búsqueda de esquinas movidas que terminan comprimidas.
+  - **Cambio registrado (aprobado por el usuario, 2026-12-22):** `derived_pile_cap_stm_cost.json` (D-209). Su cabezal de dos
+    pilotes tiene la columna en tracción en `1.2D+L+EX` y `0.9D+EX`, así que cambian los pasadores y la malla superior: el
+    acero transcrito pasa de 347.48 a 294.54 kg y el costo de 22 003 911.02 a 21 771 776.57. El concreto y los pilotes no
+    cambian.
+- **Pruebas:** `tests/test_pile_cap_stm_tension.py` y las de `tests/test_stm_solid.py`.
+- **Huellas (cambio registrado):** cambian las seis de `cabezal_stm`, `cabezal_stm_escenarios` y `cabezal_stm_tres_pilotes`
+  en los dos perfiles, que llevan el sismo completo y tienen la columna en tracción: la entrada de la columna, los
+  pasadores, la malla superior y los avisos. Ya daban FAIL y siguen en FAIL: con h = 900 fallan las bielas, y en el de
+  tres pilotes en ACI no cumple ningún nivel de la capa. Se agregan las dos de `cabezal_stm_sismo`. Las demás no cambian,
+  incluida `diseno_cabezal_stm`, que no tiene tracción.
 
 ## Consultas abiertas
 

@@ -78,10 +78,12 @@ class PileCapDesign(_Input):
 
 
 class DesignCapColumn(_Input):
-    """La columna del cabezal: sección cx × cy, en el centroide del grupo de pilotes."""
+    """La columna del cabezal: sección cx × cy, en el centroide del grupo de pilotes, y su recubrimiento hasta el estribo
+    (opcional, D-210: ubica la línea de pasadores en el STM)."""
 
     cx: PositiveFloat
     cy: PositiveFloat
+    cover: PositiveFloat | None = None
 
 
 class DesignCap(_Input):

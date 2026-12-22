@@ -553,12 +553,14 @@ def _scaled_domain(domain: Domain | PrismDomain, size: float) -> Domain | PrismD
 
 
 def _scaled_options(options: LayoutOptions, size: float) -> LayoutOptions:
-    """Las opciones del LP para la armadura dividida por la escala de longitudes: las zonas de acero vertical (D-201), que
-    van en mm, con la misma escala (D-210)."""
+    """Las opciones del LP para la armadura dividida por la escala de longitudes: las zonas de acero vertical (D-201), sus
+    cotas y las de las capas horizontales, que van en mm, con la misma escala (D-210)."""
     if options.vertical_steel_zones is None:
         return options
     zones = tuple((zone[0] / size, zone[1] / size, zone[2] / size, zone[3] / size) for zone in options.vertical_steel_zones)
-    return replace(options, vertical_steel_zones=zones)
+    levels = options.horizontal_steel_levels
+    return replace(options, vertical_steel_zones=zones, vertical_steel_floors=tuple(z / size for z in options.vertical_steel_floors),
+                   horizontal_steel_levels=None if levels is None else tuple((z / size, axes) for z, axes in levels))
 
 
 def _rows_matrix(rows: list[dict[int, float]], size: int) -> Any:

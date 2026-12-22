@@ -66,6 +66,7 @@ from structurelab_rc.model.pile_cap import PileCap
 
 # Símbolo de corte del arranque de columna (D-158), como el plano de referencia: sale de la columna 0.25 de su lado, el
 # quiebre va a 0.15 del lado desde el eje, con pasos de 2 mm y alturas de 4 mm de papel.
+MIDDLE = "franja intermedia"  # el grupo de las barras de la capa intermedia del cabezal (D-210)
 _BREAK_MARGIN = 0.25
 _BREAK_AT = 0.15
 _BREAK_STEP = 2.0
@@ -177,13 +178,24 @@ def isolated_views(drawing: Drawing, footing: FootingBody, detail: tuple[list[Ba
     return [
         geometry_view(drawing, ("geometria", f"Planta de geometria {footing.id}"), (outline, []), labels,
                       (footing.cover, f"Espesor h = {_metres_text(h)}; pedestal {_metres_text(pedestal)}.")),
-        *_plans(drawing, (footing.id, ""), ([outline], columns), marked, h / 2),
+        *_layered_plans(drawing, footing.id, ([outline], columns), marked, h / 2),
         section_view(drawing, ("corte_x", "Corte X-X"), ("x", cut_y), marked,
                      ([rectangle(layer, (-lx / 2, 0.0), (lx / 2, h))], [*stubs_x, *below.get("x", [])], faces_x, True)),
         section_view(drawing, ("corte_y", "Corte Y-Y"), ("y", cut_x), marked,
                      ([rectangle(layer, (-ly / 2, 0.0), (ly / 2, h))], [*stubs_y, *below.get("y", [])], faces_y, True)),
         cartilla_view(drawing, footing.id, schedule, units),
     ]
+
+
+def _layered_plans(drawing: Drawing, element: str, outline: tuple[list[Polyline], list[tuple[str, Polyline]]], marked: list[Marked],
+                   split: float) -> list[View]:
+    """Las plantas del refuerzo inferior y superior y, si el cabezal lleva capa intermedia (D-210), la suya aparte."""
+    middle = [item for item in marked if item.run.group.startswith(MIDDLE)]
+    views = _plans(drawing, (element, ""), outline, [item for item in marked if item not in middle], split)
+    if middle:
+        views.append(plan_view(drawing, ("planta_intermedia", f"Planta capa intermedia {element} z={middle[0].place.level / 1000:.2f}"),
+                               outline, middle, (0.0, True)))
+    return views
 
 
 def _plans(drawing: Drawing, names: tuple[str, str], outline: tuple[list[Polyline], list[tuple[str, Polyline]]],

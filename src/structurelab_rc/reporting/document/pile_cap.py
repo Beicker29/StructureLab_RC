@@ -214,6 +214,8 @@ def _cap_stm_model(stm: dict[str, Any]) -> list[Block]:
     blocks: list[Block] = [{"kind": "p", "text": text},
                            {"kind": "p", "text": _STM_SCENARIOS if stm.get("scenarios") else _STM_JOINT}]
     blocks += [{"kind": "alert", "text": warning} for warning in stm["warnings"]]
+    if "column_tension" in stm:
+        blocks.append({"kind": "p", "text": _column_tension(stm["column_tension"])})
     if stm["diagonal_tension"]:
         rows = [[item["case"], item["direction"], item["face"], number(item["Vu [kN]"], "kN"), number(item["phi Vlim [kN]"], "kN"),
                  f"{item['tan theta']:.3f}", f"{item['lambda s']:.3f}"] for item in stm["diagonal_tension"]]
@@ -228,7 +230,20 @@ def _cap_stm_model(stm: dict[str, Any]) -> list[Block]:
         if members:
             blocks.append({"kind": "table", "headers": ["Barra", "Nudos", "Tipo", *(f"{case} (kN)" for case in model["cases"])],
                            "rows": members})
-    return [*blocks, *_cap_stm_reinforcement(stm["reinforcement"])]
+    return [*blocks, *_cap_stm_reinforcement(stm["reinforcement"], "column_tension" in stm)]
+
+def _column_tension(data: dict[str, Any]) -> str:
+    """La columna en tracción (D-210): cómo entra al modelo y, si la hay, la capa intermedia."""
+    text = (f"Columna en tracción (D-210) en {', '.join(data['cases'])}: el reparto lineal de su carga deja alguna esquina en "
+            "tracción; esa fuerza entra en la línea de pasadores, a c/2 − recubrimiento − estribo − db/2 del eje, y las esquinas "
+            "comprimidas siguen a ±c/4.")
+    level = data["middle_layer [mm]"]
+    if level is None:
+        return text
+    return (f"{text} El nudo inferior del pasador va a z = {number(level, 'mm')} mm de la cara inferior: el extremo de su gancho más "
+            "ℓdh (lo de abajo es longitud de desarrollo). A esa cota va una capa intermedia de barras en x y en y, porque el modelo no "
+            "cumple solo con las capas inferior y superior.")
+
 
 def _band_bars(band: dict[str, Any]) -> str:
     """Los tirantes que arma una franja: sus barras o, con escenarios (D-202), las de cada escenario que cubre."""
@@ -236,7 +251,7 @@ def _band_bars(band: dict[str, Any]) -> str:
         return ", ".join(map(str, band["bars"]))
     return "; ".join(f"{item['scenario']}: {', '.join(map(str, item['bars']))}" for item in band["scenarios"])
 
-def _cap_stm_reinforcement(proposal: dict[str, Any]) -> list[Block]:
+def _cap_stm_reinforcement(proposal: dict[str, Any], tension: bool) -> list[Block]:
     """El armado que propone el STM (D-201): las franjas, los tirantes verticales y la malla de fondo."""
     blocks: list[Block] = [{"kind": "p", "text": "Armado propuesto por el STM (D-201): una franja por cadena de tirantes, en su "
                                                  "dirección, del ancho del pilote (si sus extremos son pilotes) o de wt, con las barras "
@@ -271,4 +286,8 @@ def _cap_stm_reinforcement(proposal: dict[str, Any]) -> list[Block]:
     if mesh is not None:
         blocks.append({"kind": "p", "text": f"Malla de fondo inferior: {mesh['x']['designation']} a {mesh['x']['spacing']:.0f} mm en "
                                             f"x y {mesh['y']['designation']} a {mesh['y']['spacing']:.0f} mm en y (D-140)."})
+    if tension and (top := proposal["mesh"]["top"]) is not None:
+        blocks.append({"kind": "p", "text": f"Malla superior: {top['x']['designation']} a {top['x']['spacing']:.0f} mm en x y "
+                                            f"{top['y']['designation']} a {top['y']['spacing']:.0f} mm en y, para el momento negativo por "
+                                            "secciones, descontado lo que aportan las franjas superiores (D-140, D-210)."})
     return blocks

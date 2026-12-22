@@ -237,6 +237,9 @@ def cap_stm_data(model: CapStm) -> dict[str, Any]:
                                                   "bw [mm]": significant(item.bw), "d [mm]": significant(item.d)}
                                                  for item in model.diagonal],
                             "warnings": list(model.warnings)}
+    if model.tension:  # D-210
+        middle = model.reinforcement.middle
+        data["column_tension"] = {"cases": list(model.tension), "middle_layer [mm]": None if middle is None else significant(middle.level)}
     if model.scenarios:  # D-202: el modelo de cada escenario
         data["scenarios"] = [{"scenario": item.label, "cases": list(item.cases), **_cap_model_data(item.layout, item.plates)}
                              for item in model.scenarios]

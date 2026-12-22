@@ -18,7 +18,7 @@ Decisiones del usuario (plan de F7d):
 """
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
 from structurelab_rc.design.footing.typology import dowel_choices
@@ -36,7 +36,7 @@ from structurelab_rc.errors import StructuredError
 from structurelab_rc.mechanics.polygon import ray_exit
 from structurelab_rc.mechanics.stm.layout import LayoutResult
 from structurelab_rc.model.catalog import RebarSpec
-from structurelab_rc.model.footing import Band, BarSet, Dowels, Mat
+from structurelab_rc.model.footing import Band, BandLayer, BarSet, Dowels, Mat
 from structurelab_rc.model.pile_cap import CapColumn, PileAnchorage, PileCap
 from structurelab_rc.model.reinforcement import BarEnd
 from structurelab_rc.model.strut_and_tie import StmReinforcement
@@ -46,13 +46,14 @@ _SPACING_STEP = 25.0  # mm: la separación de la malla de fondo se redondea haci
 _MIN_SPACING = 100.0  # mm: con menos, se pasa a la barra siguiente
 _PER_METRE = 1000.0  # mm
 _SLACK = 1e-6
+FACES = ("inferior", "superior", "intermedia")  # las capas de acero horizontal, en el orden de sus cotas (D-210)
 _PARTIAL = 1e-12  # fracción de barra que no obliga a una barra más
 
 
 @dataclass(frozen=True)
 class ProposedBand:
     """Una franja propuesta: la cadena de tirantes que arma (barras del layout y nudos), el eje en planta de extremo a
-    extremo de las barras, el ancho, la cara (inferior o superior), el nivel en planta, la designación, el número de
+    extremo de las barras, el ancho, la cara (inferior o superior, o intermedia, D-210), el nivel en planta, la designación, el número de
     barras, las capas, Ats,req (el mayor de la cadena), el área colocada, si cabe, si es una anulación y la distancia de su
     cara al centroide de sus barras (con los niveles de abajo, D-201)."""
 
@@ -73,6 +74,7 @@ class ProposedBand:
     depth: float = 0.0
     covers: tuple[tuple[int, tuple[int, ...], float], ...] = ()  # D-202: (escenario, barras de su cadena, su Ats,req)
     bar_end: BarEnd = "hook90"  # D-203: el extremo de sus barras, elegido (o el declarado)
+    offset: float = 0.0  # D-210: lo que su tirante se aparta de la cota de su capa (mm)
 
     @property
     def angle(self) -> float:
@@ -109,6 +111,7 @@ class CapReinforcement:
     scenario_chains: tuple[tuple[TieChain, ...], ...] = ()  # D-202: las cadenas de cada escenario
     dowels: tuple[tuple[str, Dowels], ...] = ()  # D-203: los pasadores propuestos (id de la columna → pasadores)
     pile_anchorage: PileAnchorage | None = None  # D-203: el anclaje del pilote propuesto
+    middle: BandLayer | None = None  # D-210: la capa intermedia, si el modelo la usa
 
     @property
     def depth(self) -> float:
@@ -168,11 +171,13 @@ class _Chain:
     face: str
     required: float
     length: float
+    offset: float = 0.0
 
 
-def _chains(cap: PileCap, layout: LayoutResult, demands: dict[int, float], levels: tuple[float, float]) -> list[_Chain]:
-    """Las cadenas de tirantes horizontales con su eje extendido, su ancho, su cara y su Ats,req."""
-    bottom, top = levels
+def _chains(cap: PileCap, layout: LayoutResult, demands: dict[int, float], levels: tuple[float, ...]) -> list[_Chain]:
+    """Las cadenas de tirantes horizontales con su eje extendido, su ancho, su cara (la capa de cota más cercana: inferior,
+    superior o intermedia, D-210), su Ats,req y lo que se apartan de esa cota."""
+    bottom = levels[0]
     members = {member.bar: member for member in layout.members}
     tolerance = math.tan(math.radians(cap.stm.chain_angle))
     horizontal = [bar for bar in demands if _kind(layout, members[bar].nodes, tolerance) == "h"]
@@ -184,8 +189,9 @@ def _chains(cap: PileCap, layout: LayoutResult, demands: dict[int, float], level
         end = _extend(cap, last[:2], _unit(before, last))
         width = cap.pile.size if _on_pile(cap, first) and _on_pile(cap, last) else 2 * bottom
         level = (first[2] + last[2]) / 2
-        face = "inferior" if abs(level - bottom) <= abs(level - top) else "superior"
-        out.append(_Chain(chain, start, end, width, face, max(demands[bar] for bar in chain.bars), math.dist(start, end)))
+        near = min(range(len(levels)), key=lambda i: abs(level - levels[i]))
+        away = max(abs(_point(layout, node)[2] - levels[near]) for node in chain.nodes)
+        out.append(_Chain(chain, start, end, width, FACES[near], max(demands[bar] for bar in chain.bars), math.dist(start, end), away))
     return out
 
 
@@ -231,6 +237,28 @@ def _levels(chains: list[_Chain]) -> list[int]:
     return [levels[index] for index in range(len(chains))]
 
 
+def top_mesh(basis: Basis, cap: PileCap, bands: tuple[Band, ...], resists: Callable[[Mat], bool]) -> Mat:
+    """La malla superior para el momento negativo por secciones (D-140, D-210): la menor barra permitida a la mayor separación
+    con que resists la acepta (las verificaciones de flexión de la malla superior, que cuentan las franjas con As·cos²θ y
+    las barras de la malla solo fuera de ellas); si ninguna alcanza, la mayor barra a la separación mínima."""
+    specs = {spec.designation: spec for spec in basis.bars}
+    names = sorted((name for name in cap.stm.reinforcement.bars if name in specs), key=lambda name: specs[name].diameter_mm)
+    limit = min(basis.profile.footing.max_bar_spacing(cap.h), basis.profile.footing.shrinkage_temperature_max_spacing(cap.h))
+    for name in names:
+        spacing = math.floor(limit / _SPACING_STEP) * _SPACING_STEP
+        while spacing >= _MIN_SPACING:
+            if resists(found := _background(cap, name, spacing, bands)):
+                return found
+            spacing -= _SPACING_STEP
+    return _background(cap, names[-1], _MIN_SPACING, bands)
+
+
+def _background(cap: PileCap, designation: str, spacing: float, bands: tuple[Band, ...]) -> Mat:
+    """La malla de una cara con las mismas barras en x y en y, y sus franjas."""
+    bar_set = BarSet(designation=designation, spacing=spacing, end=cap.stm.reinforcement.end or "hook90")
+    return Mat(first="x", x=bar_set, y=bar_set, bands=bands)
+
+
 def _mesh(basis: Basis, cap: PileCap, bands: tuple[Band, ...]) -> Mat:
     """La malla de fondo (D-140, decisión del usuario): As = mín(As,min, ρt·b·h) por metro, separación ≤ la máxima del
     perfil, la menor barra permitida; con las franjas de la cara. La separación baja de 25 en 25 mm hasta que las barras que
@@ -240,11 +268,6 @@ def _mesh(basis: Basis, cap: PileCap, bands: tuple[Band, ...]) -> Mat:
     options = sorted((specs[name] for name in cap.stm.reinforcement.bars if name in specs), key=lambda spec: spec.diameter_mm)
     limit = min(profile.footing.max_bar_spacing(cap.h), profile.footing.shrinkage_temperature_max_spacing(cap.h))
     ratio = profile.footing.shrinkage_temperature_ratio(materials.fy)
-    end = cap.stm.reinforcement.end or "hook90"
-
-    def mesh(spec: RebarSpec, spacing: float) -> Mat:
-        bar_set = BarSet(designation=spec.designation, spacing=spacing, end=end)
-        return Mat(first="x", x=bar_set, y=bar_set, bands=bands)
 
     def covers(mat: Mat) -> bool:
         rows = mat_rows(cap.model_copy(update={"bottom": mat}), mat, basis.bars).values()
@@ -257,16 +280,18 @@ def _mesh(basis: Basis, cap: PileCap, bands: tuple[Band, ...]) -> Mat:
                        ratio * _PER_METRE * cap.h)
         spacing = min(limit, math.floor(spec.area_mm2 * _PER_METRE / required / _SPACING_STEP) * _SPACING_STEP)
         while spacing >= _MIN_SPACING:
-            if covers(found := mesh(spec, spacing)):
+            if covers(found := _background(cap, spec.designation, spacing, bands)):
                 return found
             spacing -= _SPACING_STEP
-    return mesh(options[-1], _MIN_SPACING)
+    return _background(cap, options[-1].designation, _MIN_SPACING, bands)
 
 
-def _depths(cap: PileCap, bands: list[ProposedBand], specs: dict[str, RebarSpec], layer_spacing: float) -> list[ProposedBand]:
+def _depths(cap: PileCap, bands: list[ProposedBand], specs: dict[str, RebarSpec], layer_spacing: float,
+            middle: float | None = None) -> list[ProposedBand]:
     """La distancia de la cara al centroide de cada franja (D-201, coherente con D-185): los niveles en planta se apilan
     desde el recubrimiento de su cara (bottom_cover abajo, cover arriba), barra sobre barra donde se cruzan; cada nivel
-    ocupa la altura de su franja más alta, n·db + (n − 1)·s con n capas a la separación libre s entre capas."""
+    ocupa la altura de su franja más alta, n·db + (n − 1)·s con n capas a la separación libre s entre capas. En la capa
+    intermedia, la cota middle de la capa (D-210)."""
     def height(band: ProposedBand) -> float:
         spec = specs.get(band.designation)
         diameter = spec.diameter_mm if spec is not None else 0.0
@@ -274,6 +299,9 @@ def _depths(cap: PileCap, bands: list[ProposedBand], specs: dict[str, RebarSpec]
 
     out = []
     for band in bands:
+        if band.face == FACES[2] and middle is not None:
+            out.append(replace(band, depth=middle))
+            continue
         start = cap.bottom_cover if band.face == "inferior" else cap.cover
         below: dict[int, float] = {}
         for other in bands:
@@ -392,7 +420,7 @@ def _verticals(basis: Basis, cap: PileCap, verticals: list[Vertical],
 
 
 def _envelope_chains(cap: PileCap, layouts: Sequence[LayoutResult], stresses: LpStresses,
-                     levels: tuple[float, float]) -> tuple[list[_Chain], list[EnvelopeTie], list[list[_Chain]]]:
+                     levels: tuple[float, ...]) -> tuple[list[_Chain], list[EnvelopeTie], list[list[_Chain]]]:
     """Las cadenas de cada escenario y su envolvente (D-202, domain/strut_and_tie/scenarios.py): el mismo tirante en la misma
     posición (en la misma cara) es una sola franja, con el mayor Ats,req y la unión de los tramos; con un solo layout, las
     cadenas de siempre (D-201)."""
@@ -458,11 +486,13 @@ def _band_choice(basis: Basis, cap: PileCap, item: _Chain, pick: tuple[tuple[str
 
 
 def propose(basis: Basis, cap: PileCap, layouts: Sequence[LayoutResult], stresses: LpStresses,  # noqa: PLR0913, PLR0914
-            levels: tuple[float, float], *, available: Mapping[tuple[int, int], float] | None = None) -> CapReinforcement:
+            levels: tuple[float, ...], *, available: Mapping[tuple[int, int], float] | None = None) -> CapReinforcement:
     """El armado que propone el STM para los layouts del cabezal (D-201): uno con un solo modelo o uno por escenario, con
     las franjas de su envolvente (D-202). Con available ((escenario, barra) → el largo disponible para anclar que midió la
-    verificación), el extremo y el diámetro de cada franja (D-203); sin él, el extremo provisional."""
-    bottom, _ = levels
+    verificación), el extremo y el diámetro de cada franja (D-203); sin él, el extremo provisional. levels son las cotas de
+    las capas inferior y superior y, con la columna en tracción, la de la intermedia (D-210)."""
+    bottom = levels[0]
+    middle = levels[2] if len(levels) == len(FACES) else None
     tolerance = math.tan(math.radians(cap.stm.chain_angle))
     chains, ties, per = _envelope_chains(cap, layouts, stresses, levels)
     picks = _choose(basis, cap, chains) if chains else []
@@ -483,8 +513,9 @@ def propose(basis: Basis, cap: PileCap, layouts: Sequence[LayoutResult], stresse
         spec = specs.get(name)
         area = count * spec.area_mm2 if spec is not None else 0.0
         proposed.append(ProposedBand(item.chain.bars, item.chain.nodes, item.start, item.end, item.width, item.face, plan_levels[index],
-                                     name, count, layers, item.required, area, fits, declared, covers=covers, bar_end=end))
-    proposed = _depths(cap, proposed, specs, layer_spacing)
+                                     name, count, layers, item.required, area, fits, declared, covers=covers, bar_end=end,
+                                     offset=item.offset))
+    proposed = _depths(cap, proposed, specs, layer_spacing, middle)
     scenario_ties: list[dict[int, TieBars]] = [{} for _ in layouts]
     for band in proposed:
         for scenario, bars, _ in band.covers:
@@ -503,13 +534,14 @@ def propose(basis: Basis, cap: PileCap, layouts: Sequence[LayoutResult], stresse
         scenario_ties[scenario].update(own)
     bands = {face: tuple(Band(start=b.start, end=b.end, width=b.width, designation=b.designation, count=b.count, layers=b.layers,
                               level=b.level, bar_end=b.bar_end, required=b.required)
-                         for b in proposed if b.face == face) for face in ("inferior", "superior")}
+                         for b in proposed if b.face == face) for face in FACES}
     bottom_mesh = _mesh(basis, cap, bands["inferior"])
     top_mesh = _mesh(basis, cap, bands["superior"]) if bands["superior"] else None
     scenario_chains = tuple(tuple(item.chain for item in chains_of) for chains_of in per)
     return CapReinforcement(tuple(proposed), tuple(verticals), bottom_mesh, top_mesh, scenario_ties[0] if scenario_ties else {},
                             scenario_chains[0] if scenario_chains else (), (*warnings, *given.warnings), tuple(scenario_ties),
-                            scenario_chains, given.dowels, given.pile_anchorage)
+                            scenario_chains, given.dowels, given.pile_anchorage,
+                            BandLayer(level=middle, bands=bands[FACES[2]]) if middle is not None and bands[FACES[2]] else None)
 
 
 def _need(basis: Basis, cap: PileCap, name: str, end: BarEnd) -> float | None:

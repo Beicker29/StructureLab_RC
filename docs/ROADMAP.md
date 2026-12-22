@@ -14,16 +14,14 @@ neutras que después reutilizan las vigas.
 **Prioridad actual (decisión del usuario, 2026-12-04): módulo de bielas y tirantes (STM)** (D-184; plan, fases y
 criterios en [docs/stm/SPEC.md](stm/SPEC.md)). Falta, en este orden:
 
-1. **STM del cabezal con excentricidad grande** (D-209): con el sismo completo de los ejemplos, el caso `0.9D+EX` deja un
-   pilote casi descargado y el LP da un modelo difuso (15 a 23 nudos: zonas nodales superpuestas, ángulos biela–tirante,
-   anclajes cortos y cruces). Lo mismo pasa con `joint` cuando los casos no son proporcionales (por eso el formato
-   recomienda `scenarios` con sismo). Incluye la **malla superior**, que el STM no propone para el momento negativo de
-   los escenarios con sismo. Hoy el diseño STM solo halla solución con sismo moderado (`diseno_cabezal_stm`).
-2. **F8c:** franjas concentradas declarables, choque entre la malla y los tirantes, cabida de la pata del gancho y el
-   costo de las regiones 2D.
-3. **Tiempo del diseño STM del cabezal** (D-209): con el sismo completo, cada diseño tomó de 44 a 51 min con 7 procesos
+1. **F8c:** franjas concentradas declarables, choque entre la malla y los tirantes (incluido el gancho del pasador, que D-210
+   supone al nivel del recubrimiento y en obra se apoya sobre la malla), cabida de la pata del gancho y
+   el costo de las regiones 2D.
+2. **Tiempo del diseño STM del cabezal** (D-209): con el sismo completo, cada diseño tomó de 44 a 51 min con 7 procesos
    (72 evaluaciones del STM en los cuatro diseños medidos), y el tope de tiempo se excede en lo que tardan las evaluaciones en curso
-   (hasta 640 s medidos). Revisarlo después del punto 1, que cambia el tamaño de los modelos.
+   (hasta 640 s medidos). La capa intermedia (D-210) agrega hasta seis modelos por candidata con la columna en tracción.
+3. **Entrada de la columna por el bloque de compresión** (D-210, opción 1b): con excentricidad grande, los pasadores se
+   dimensionan hoy para más tracción que la del bloque (852 frente a 237 kN con e = 395 mm).
 4. **F5c, combinaciones desde cargas base:** diferida hasta después de F6 (decisión del usuario, 2026-12-09).
 
 Abiertos del STM 3D (D-203, D-204), para el diagnóstico (medidos en D-209):

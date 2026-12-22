@@ -225,6 +225,14 @@ class Band(_Input):
         return math.atan2(self.end[1] - self.start[1], self.end[0] - self.start[0]) % math.pi
 
 
+class BandLayer(_Input):
+    """La capa intermedia del cabezal que propone el STM cuando la columna queda en tracción (D-210): la cota z de sus barras
+    sobre la cara inferior (mm) y sus franjas, paralelas a x y a y, en dos niveles."""
+
+    level: PositiveFloat
+    bands: tuple[Band, ...] = Field(min_length=1)
+
+
 class Mat(_Input):
     """Malla: x son las barras paralelas a X y y las paralelas a Y, cada una con su extremo (D-134). first es la dirección
     más cercana a la cara. bands: las franjas concentradas que propone el STM del cabezal (D-201; solo en cabezales)."""

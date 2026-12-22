@@ -227,7 +227,7 @@ def pile_cap_views(drawing: Drawing, cap: PileCap, runs: list[BarRun], rows: tup
             view.entities += _plan_piles(drawing, cap, geometry=False)
     at = next(index for index, view in enumerate(views) if view.name == "geometria")
     views.insert(at + 1, _axes_view(drawing, cap, views[at]))
-    if cap.bottom.bands or (cap.top is not None and cap.top.bands):
+    if cap.bottom.bands or (cap.top is not None and cap.top.bands) or cap.middle is not None:
         views.insert(at + 2, _bands_view(drawing, cap))
     views.append(pile_table(drawing, cap))
     return views
@@ -239,8 +239,8 @@ def _bands_view(drawing: Drawing, cap: PileCap) -> View:
     view = View("franjas", f"Franjas del STM {cap.id}", [Polyline(PILE_CAP, tuple(cap.outline), closed=True),
                                                          *_plan_piles(drawing, cap, geometry=False)])
     height = drawing.text_height(small=True)
-    for face, mat in (("inferior", cap.bottom), ("superior", cap.top)):
-        for number, band in enumerate(mat.bands if mat is not None else (), start=1):
+    for face, owner in (("inferior", cap.bottom), ("superior", cap.top), ("intermedia", cap.middle)):
+        for number, band in enumerate(owner.bands if owner is not None else (), start=1):
             view.entities.append(Polyline(bar_layer(band.designation), (band.start, band.end)))
             middle = ((band.start[0] + band.end[0]) / 2, (band.start[1] + band.end[1]) / 2)
             layers = f" ({band.layers} capas)" if band.layers > 1 else ""
