@@ -274,13 +274,15 @@ def _proposal_data(model: CapStm) -> dict[str, Any]:
              for band in proposal.bands]
     verticals = [{"bar": item.bar, **({"scenario": f"E{item.scenario + 1}"} if model.scenarios else {}), "source": item.source,
                   "owner": item.owner, "designation": item.designation, "count": item.count,
+                  **({"extra": [{"designation": name, "count": count} for name, count in item.extra]} if item.extra else {}),
                   "Ats,req [mm2]": significant(item.required)}
                  for item in proposal.verticals]
     meshes = {face: None if mat is None else {"x": mat.x.model_dump(mode="json"), "y": mat.y.model_dump(mode="json")}
               for face, mat in (("bottom", proposal.bottom), ("top", proposal.top))}
     dowels = [{"column": column, **dowel.model_dump(mode="json")} for column, dowel in proposal.dowels]
     pile = None if proposal.pile_anchorage is None else proposal.pile_anchorage.model_dump(mode="json")
-    return {"bands": bands, "verticals": verticals, "mesh": meshes, "dowels": dowels, "pile_anchorage": pile}
+    starters = [{"column": column, **item.model_dump(mode="json")} for column, own in proposal.starters for item in own]  # D-213
+    return {"bands": bands, "verticals": verticals, "mesh": meshes, "dowels": dowels, "starters": starters, "pile_anchorage": pile}
 
 
 def combined_footing_data(footing: CombinedFooting, soil: Soil, checks: list[Check],

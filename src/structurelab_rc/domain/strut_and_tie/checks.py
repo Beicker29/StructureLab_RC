@@ -707,8 +707,8 @@ class TieArea:
 
 
 def tie_areas(basis: Basis, layout: LayoutResult, ties: Mapping[int, TieBars]) -> list[TieArea]:
-    """As colocado ≥ Ats,req de F5a (tie_requirements, φ y fy del perfil) en cada tirante; INCOMPLETE sin refuerzo
-    declarado o con una barra fuera del catálogo. Compartida con las verificaciones 3D (F7b)."""
+    """As colocado (el de todos sus grupos, D-213) ≥ Ats,req de F5a (tie_requirements, φ y fy del perfil) en cada tirante;
+    INCOMPLETE sin refuerzo declarado o con una barra fuera del catálogo. Compartida con las verificaciones 3D (F7b)."""
     clause = basis.profile.strut_and_tie.clauses()["tie_strength"]
     materials = basis.materials
     demands = tie_requirements(layout, lp_stresses(basis.profile, materials.fc, materials.fy)).ties
@@ -718,16 +718,17 @@ def tie_areas(basis: Basis, layout: LayoutResult, ties: Mapping[int, TieBars]) -
         member = members[demand.bar]
         bars = ties.get(demand.bar)
         label = f"barra {demand.bar}"
-        spec = spec_of(basis, bars.designation) if bars else None
-        if bars is None or spec is None:
+        groups = (bars, *bars.extra) if bars is not None else ()
+        specs = [spec_of(basis, group.designation) for group in groups]
+        if bars is None or None in specs:
             text = "Refuerzo del tirante no declarado" if bars is None else f"La barra {bars.designation} no está en el catálogo"
             out.append(TieArea(Check(TIE_AREA, Status.INCOMPLETE, (incomplete(text),), clause=clause, member=label), member,
                                demand.combination))
             continue
-        provided = bars.count * spec.area_mm2
+        provided = sum(group.count * spec.area_mm2 for group, spec in zip(groups, specs, strict=True) if spec is not None)
         check = Check(TIE_AREA, Status.PASS if provided >= demand.area else Status.FAIL, clause=clause, member=label,
                       case=str(demand.combination), demand=demand.area, capacity=provided, unit="mm2")
-        out.append(TieArea(check, member, demand.combination, bars, spec))
+        out.append(TieArea(check, member, demand.combination, bars, specs[0]))
     return out
 
 

@@ -44,6 +44,7 @@ from structurelab_rc.domain.strut_and_tie.checks import (
     TIE_FIT,
     anchorage_check,
     restraint_cases,
+    spec_of,
     strut_beta,
     tie_areas,
 )
@@ -573,17 +574,25 @@ def _fits(ctx: _Context, struts: list[Member]) -> list[Check]:
 # --- Tirantes ---
 
 
+_STEEP = 0.5  # componente z desde la que un tirante es vertical y termina en la cota de sus barras (D-213)
+
+
 def _ties(ctx: _Context) -> list[Check]:
     out = []
     for tie in tie_areas(ctx.basis, ctx.layout, ctx.details.ties):
         out.append(tie.check)
         if tie.bars is not None and tie.spec is not None:
             for node in tie.member.nodes:
-                if _ends_at(ctx, tie.member, node, tie.combination):
-                    available = _available(ctx, tie.member, node, tie.bars, tie.combination)
-                    clause = f"{ctx.clauses['anchorage']}; {ctx.clauses['anchorage_length']}"
-                    out.append(anchorage_check(ctx.basis, tie.bars, tie.spec, available, f"barra {tie.member.bar} nudo {node}",
-                                               clause, tie.combination))
+                if not _ends_at(ctx, tie.member, node, tie.combination):
+                    continue
+                clause = f"{ctx.clauses['anchorage']}; {ctx.clauses['anchorage_length']}"
+                for bars in (tie.bars, *tie.bars.extra):  # cada grupo del tirante se ancla por su cuenta (D-213)
+                    spec = spec_of(ctx.basis, bars.designation)
+                    assert spec is not None  # tie_areas ya las buscó en el catálogo
+                    available = _available(ctx, tie.member, node, bars, tie.combination)
+                    check = anchorage_check(ctx.basis, bars, spec, available, f"barra {tie.member.bar} nudo {node}", clause,
+                                            tie.combination)
+                    out.append(replace(check, note="; ".join(filter(None, (bars.designation, check.note)))) if tie.bars.extra else check)
     return out
 
 
@@ -601,10 +610,15 @@ def _ends_at(ctx: _Context, member: Member, node: int, k: int) -> bool:
 def _available(ctx: _Context, member: Member, node: int, bars: TieBars, k: int) -> float:
     """La longitud disponible para anclar: con placa, ℓanc = e + ℓb/2 + (wt/2)/tanθ con el menor ángulo entre el tirante y
     las bielas de la zona (R23.8.4 / C-RA.4.3); sin placa, e más el tramo del eje dentro de la zona nodal extendida. e llega
-    hasta la salida del eje por el prisma menos el recubrimiento: el extremo físico de la barra."""
+    hasta el extremo físico de la barra: su cota si se conoce (low y high, D-213) o, si no, la salida del eje por el prisma
+    menos el recubrimiento."""
     away = ctx.away(member, node)
     outward = (-away[0], -away[1], -away[2])
-    end = ctx.domain.ray_exit(ctx.point(node), outward) - bars.cover
+    limit = bars.low if outward[2] < 0 else bars.high
+    if limit is not None and abs(outward[2]) > _STEEP:
+        end = (limit - ctx.point(node)[2]) / outward[2]
+    else:
+        end = ctx.domain.ray_exit(ctx.point(node), outward) - bars.cover
     plate = ctx.plate_of(node)
     if plate is None:
         return end + _extended_reach(ctx, member, node, k)

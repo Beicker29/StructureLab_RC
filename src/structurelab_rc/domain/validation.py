@@ -9,7 +9,7 @@ from structurelab_rc.domain.footing.combined_beam import covered_width, long_bea
 from structurelab_rc.errors import StructuredError, incomplete, invalid_input
 from structurelab_rc.model.catalog import RebarSpec
 from structurelab_rc.model.combined import CombinedFooting
-from structurelab_rc.model.footing import BarSet, Dowels, FootingBody
+from structurelab_rc.model.footing import BarSet, ColumnBars, Dowels, FootingBody
 from structurelab_rc.model.project import Member, Project, Station
 from structurelab_rc.model.reinforcement import BarPosition, BarSpacing, Stirrups
 from structurelab_rc.model.retaining_wall import RetainingWall
@@ -90,9 +90,10 @@ def _layers_errors(layers: list[tuple[str, list[tuple[str, BarSet]]]], section: 
         yield invalid_input(f"Las mallas y los recubrimientos no caben en el espesor de {part}", **where)
 
 
-def _dowel_errors(dowels: Dowels | None, specs: dict[str, RebarSpec], where: dict[str, str]) -> Iterator[StructuredError]:
+def _dowel_errors(dowels: Dowels | ColumnBars | None, specs: dict[str, RebarSpec], where: dict[str, str],
+                  name: str = "los pasadores") -> Iterator[StructuredError]:
     if dowels is not None and dowels.designation not in specs:
-        yield invalid_input(f"La barra '{dowels.designation}' de los pasadores no esta en el catalogo", **where)
+        yield invalid_input(f"La barra '{dowels.designation}' de {name} no esta en el catalogo", **where)
 
 
 def _hook_errors(stirrups: list[tuple[str, Stirrups]], specs: dict[str, RebarSpec],
@@ -119,6 +120,7 @@ def _footing_errors(footing: FootingBody, specs: dict[str, RebarSpec], profile: 
     yield from _layers_errors(layers, ("la zapata", footing.h, footing.cover), specs, where)
     for column in footing.all_columns:
         yield from _dowel_errors(column.dowels, specs, where)
+        yield from _dowel_errors(column.bars, specs, where, "la columna")
 
 
 def _combined_errors(footing: CombinedFooting, specs: dict[str, RebarSpec], profile: Profile) -> Iterator[StructuredError]:

@@ -13,7 +13,7 @@ from typing import Any, Literal, Self
 from pydantic import Field, NonNegativeFloat, PositiveFloat, PositiveInt, model_validator
 
 from structurelab_rc.model.design import DesignEnds, DesignMaterials, Prices, _check_drawing, check_options
-from structurelab_rc.model.footing import FootingLoad, Location, _Input
+from structurelab_rc.model.footing import ColumnBars, FootingLoad, Location, _Input
 from structurelab_rc.model.layout import internal
 from structurelab_rc.model.pile_cap import MAX_PILES, CapStmOptions, CornerClip, Pile, PileCapSoil, PileType
 from structurelab_rc.model.project import DetailingSettings, DrawingSettings, SeismicFacts
@@ -38,8 +38,8 @@ class PileCapDesign(_Input):
     espesor (h_min, h_step, h_max), los recubrimientos, el relleno, el pedestal y las sobrecargas; las barras permitidas,
     el paso de su separación, cómo terminan (ends) y las barras de los pasadores; la tolerancia de mala ubicación; el método
     (sections por omisión, D-141, o stm, D-209) y las opciones del STM. Con stm, el STM propone las franjas, la malla de
-    fondo y el anclaje del pilote: spacing_step, ends.bottom y ends.top no se usan; dowel_bars y ends.dowels dan los
-    pasadores mínimos de partida, que el STM aumenta si un tirante vertical lo pide."""
+    fondo, el anclaje del pilote y los pasadores que hagan falta además de las barras de la columna (D-213): spacing_step, ends y
+    dowel_bars no se usan."""
 
     fc_options: tuple[float, ...] = Field(min_length=1)
     prices: PileCapPrices
@@ -79,11 +79,13 @@ class PileCapDesign(_Input):
 
 class DesignCapColumn(_Input):
     """La columna del cabezal: sección cx × cy, en el centroide del grupo de pilotes, y su recubrimiento hasta el estribo
-    (opcional, D-210: ubica la línea de pasadores en el STM)."""
+    (opcional, D-210: ubica la línea de sus barras en el STM). bars, sus barras longitudinales, obligatorias con method = stm
+    (D-213)."""
 
     cx: PositiveFloat
     cy: PositiveFloat
     cover: PositiveFloat | None = None
+    bars: ColumnBars | None = None
 
 
 class DesignCap(_Input):
@@ -141,4 +143,8 @@ class PileCapDesignProject(_Input):
         if self.pile_cap_design.method == "stm" and self.detailing is None:
             raise ValueError("con method = stm el diseno de cabezales exige detailing: el acero se cuesta con la cartilla del "
                              "armado que propone el STM (D-209)")
+        missing = [cap.id for cap in self.caps if cap.column.bars is None]
+        if self.pile_cap_design.method == "stm" and missing:
+            raise ValueError(f"con method = stm declare las barras de la columna (column.bars) de {', '.join(missing)}: entran al cabezal "
+                             "con su gancho y toman su traccion (D-213)")
         return self

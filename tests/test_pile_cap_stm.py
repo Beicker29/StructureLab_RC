@@ -44,6 +44,9 @@ def _data(profile: str = "aci-318-25", method: str = "stm", **cap_changes: Any) 
         cap.pop("top")
         # un solo modelo para los tres casos (D-187): con varios no proporcionales es obligatorio declararlo (D-202)
         cap["stm"] = {"reinforcement": {"bars": ["#7", "#8", "#9", "#10"]}, "combinations": "joint"}
+        # D-213: entran las barras de la columna, declaradas; los pasadores, solo si faltan
+        cap["columns"][0].pop("dowels")
+        cap["columns"][0]["bars"] = {"designation": "#8", "count": 8}
     cap.update(copy.deepcopy(cap_changes))
     return data
 

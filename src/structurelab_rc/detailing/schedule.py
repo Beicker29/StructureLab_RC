@@ -44,7 +44,8 @@ class Placement:
     de su eje y span el inicio y el fin de su eje a lo largo de along); "estribo" (positions, las abscisas x de los
     estribos; level, la z de su cara inferior exterior; cross, la y de su centro); "z" (pasadores de una columna:
     positions, el centro (x, y) de la columna; span, la z del pie y del extremo superior; cross, la distancia del eje de
-    la columna a los pasadores que se dibujan, en x y en y, que es esquemática). slope: en barras x, su pendiente en
+    la columna a los pasadores que se dibujan, en x y en y, que es esquemática salvo en el cabezal con el STM, y outward, si la
+    pata del pie va hacia afuera de la columna, D-213). slope: en barras x, su pendiente en
     planta; positions es su y en el centro de span (la piel por un lado oblicuo de una planta trapezoidal, D-167).
 
     Muro de contención (D-175), con x a través del muro (de la puntera al talón), y a lo largo y z desde la cara inferior
@@ -60,6 +61,7 @@ class Placement:
     cross: tuple[float, float] = (0.0, 0.0)
     slope: float = 0.0  # barras x inclinadas en planta (D-167): dy/dx desde el centro de span; en la pantalla, dx/dz (D-176)
     vertical: bool = False  # barras a lo largo de y en una cara vertical (la pantalla del muro, D-175): positions son z
+    outward: bool = False  # barras "z": la pata del pie hacia afuera de la columna (D-213)
 
 
 @dataclass(frozen=True)

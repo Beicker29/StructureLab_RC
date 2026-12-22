@@ -52,10 +52,9 @@
           "cy": 700.0,
           "offset_x": 0.0,
           "offset_y": 0.0,
-          "dowels": {
-            "designation": "#5",
-            "count": 14,
-            "end": "hook90"
+          "bars": {
+            "designation": "#8",
+            "count": 12
           },
           "loads": [
             {

@@ -31,6 +31,7 @@ from structurelab_rc.errors import incomplete
 from structurelab_rc.mechanics.polygon import frustum_base
 from structurelab_rc.model.combined import CombinedFooting
 from structurelab_rc.model.footing import Dowels, Footing, FootingBase, FootingBody
+from structurelab_rc.model.pile_cap import Starter
 
 BEARING = "Aplastamiento"
 DOWELS_AREA = "Pasadores: area minima"
@@ -57,9 +58,9 @@ def bar_anchorage(row: BarRow, layout: tuple[str, float, bool], footing: tuple[f
     end, spacing, bottom = layout
     h, cover = footing
     kind, angle = developed_end(end)
-    face_cover = h - row.depth - row.diameter / 2  # recubrimiento libre a la cara de la malla
+    face_cover = h - row.bar_depth - row.diameter / 2  # recubrimiento libre a la cara de la malla
     return BarAnchorage(row.diameter, kind, angle, cb=min(cover + row.diameter / 2, spacing / 2),
-                        concrete_below=h - row.depth if bottom else row.depth, clear_cover=min(face_cover, cover),
+                        concrete_below=h - row.bar_depth if bottom else row.bar_depth, clear_cover=min(face_cover, cover),
                         clear_spacing=spacing - row.diameter, side_cover=cover, extension_cover=cover, excess=excess)
 
 
@@ -98,7 +99,8 @@ def _development_checks(
 class Support:
     """Columna (o pedestal) sobre la zapata: sección cx × cy centrada en (x, y), sus pasadores y la nota de sus checks.
     surface = (largo en X, ancho en Y, altura) de lo que la soporta, centrado en el origen, si no es la base con su
-    espesor h: en la T invertida, la cara superior de la viga y su altura total (D-093)."""
+    espesor h: en la T invertida, la cara superior de la viga y su altura total (D-093). starters: en el cabezal con el STM, las
+    barras de la columna y los pasadores con su ubicación (D-213), que reemplazan a dowels."""
 
     cx: float
     cy: float
@@ -107,6 +109,7 @@ class Support:
     dowels: Dowels | None
     note: str
     surface: tuple[float, float, float] | None = None
+    starters: tuple[Starter, ...] = ()
 
 
 def bearing_area(footing: FootingBase, support: Support) -> tuple[float, float]:
@@ -164,6 +167,8 @@ def dowel_checks(basis: Basis, footing: FootingBase, support: Support, bottom: t
     profile, materials, bars = basis.profile, basis.materials, basis.bars
     dowels = support.dowels
     clause = profile.footing.clauses()["dowels"]
+    if support.starters:
+        return _starter_checks(basis, footing, support)
     if dowels is None:
         error = incomplete("Faltan los pasadores (column.dowels); no se suponen (D-059)", member=footing.id)
         return [Check(DOWELS_AREA, Status.INCOMPLETE, (error,), clause, member=footing.id, note=support.note)], None
@@ -179,6 +184,23 @@ def dowel_checks(basis: Basis, footing: FootingBase, support: Support, bottom: t
     available = depth - face - first.diameter - second.diameter
     required_ldc = required_length(profile, materials, BarAnchorage(spec.diameter_mm, "compression"), basis.seismic_level)
     checks.append(replace(development_check(DOWELS_ANCHORAGE, required_ldc, available), member=footing.id, note=support.note))
+    return checks, area
+
+
+def _starter_checks(basis: Basis, footing: FootingBase, support: Support) -> tuple[list[Check], float]:
+    """Lo mismo en el cabezal con el STM (D-213): el área mínima con las barras de la columna y los pasadores juntos, y el
+    anclaje a compresión de cada grupo, desde la cara superior hasta la cota de su gancho."""
+    specs = {bar.designation: bar for bar in basis.bars}
+    area = sum(item.count * specs[item.designation].area_mm2 for item in support.starters)
+    required = basis.profile.footing.dowel_min_ratio() * support.cx * support.cy
+    names = " y ".join(item.title for item in support.starters)
+    checks = [Check(DOWELS_AREA, Status.PASS if area >= required else Status.FAIL, clause=basis.profile.footing.clauses()["dowels"],
+                    member=footing.id, demand=required, capacity=area, unit="mm2", note="; ".join(filter(None, (support.note, names))))]
+    for item in support.starters:
+        bar = BarAnchorage(specs[item.designation].diameter_mm, "compression")
+        required_ldc = required_length(basis.profile, basis.materials, bar, basis.seismic_level)
+        checks.append(replace(development_check(DOWELS_ANCHORAGE, required_ldc, footing.h - item.foot), member=footing.id,
+                              note="; ".join(filter(None, (support.note, f"{item.title} {item.designation}")))))
     return checks, area
 
 

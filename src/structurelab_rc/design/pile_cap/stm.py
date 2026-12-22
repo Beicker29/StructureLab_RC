@@ -9,8 +9,12 @@ Decisiones del usuario (plan de F7d):
   cadena son pilotes; si no, el de la cara nodal wt = 2·(h − d) (D-185). Las franjas que se cruzan en planta van en
   niveles distintos (de abajo arriba por mayor Ats,req), apilados desde el recubrimiento; el centroide de cada tirante,
   con su nivel y sus capas (`_depths`), y el STM se repite con los nudos en el más alto (domain/pile_cap/stm.py).
-- **Tirantes verticales:** bajo una columna, la mitad de sus pasadores (los que caen en su mitad del área); sobre un
-  pilote, `pile.anchorage`; sin ellos, el tirante queda sin barras (la verificación da INCOMPLETE).
+- **Tirantes verticales:** bajo una columna, la mitad de sus barras (las que caen en su mitad del área) y, si no alcanzan por
+  área o por anclaje, pasadores (D-213, domain/pile_cap/starters.py); sobre un pilote, `pile.anchorage`; sin ellos, el tirante
+  queda sin barras (la verificación da INCOMPLETE).
+- **La pila** (D-213, footing/mesh.mat_stack): la malla comparte el nivel de las franjas paralelas a ella y, si no lo hay, va
+  encima; las barras verticales se apoyan sobre toda la pila inferior y las del pilote terminan bajo la superior. Una pata que
+  no cabe cambia de extremo o de barra.
 - **Malla de fondo** (fuera de las franjas): la regla mínima vigente de los cabezales (D-138/D-140): As = mín(As,min,
   ρt·b·h) por franja de 1 m sin demanda de flexión, con la separación máxima del perfil y la menor barra permitida.
 - **Anulaciones** por posición, como en 2D (D-194): la franja cuyo eje pasa a menos de media separación de malla del
@@ -26,7 +30,15 @@ from structurelab_rc.design.strut_and_tie.anchorage import ENDS, Anchored, Optio
 from structurelab_rc.design.strut_and_tie.ties import choose_bars
 from structurelab_rc.domain.basis import Basis
 from structurelab_rc.domain.footing.connection import Support
-from structurelab_rc.domain.footing.mesh import mat_rows
+from structurelab_rc.domain.footing.mesh import layered_height, mat_rows, mat_stack, stacked_levels
+from structurelab_rc.domain.pile_cap.starters import (
+    HOOKS,
+    dowel_line,
+    horizontal_room,
+    leg_length,
+    leg_place,
+    place_starters,
+)
 from structurelab_rc.domain.strut_and_tie.chains import tie_chains
 from structurelab_rc.domain.strut_and_tie.checks import tie_development
 from structurelab_rc.domain.strut_and_tie.details import TieBars, TieChain
@@ -37,7 +49,7 @@ from structurelab_rc.mechanics.polygon import ray_exit
 from structurelab_rc.mechanics.stm.layout import LayoutResult
 from structurelab_rc.model.catalog import RebarSpec
 from structurelab_rc.model.footing import Band, BandLayer, BarSet, Dowels, Mat
-from structurelab_rc.model.pile_cap import CapColumn, PileAnchorage, PileCap
+from structurelab_rc.model.pile_cap import CapColumn, PileAnchorage, PileCap, Starter
 from structurelab_rc.model.reinforcement import BarEnd
 from structurelab_rc.model.strut_and_tie import StmReinforcement
 
@@ -84,7 +96,8 @@ class ProposedBand:
 @dataclass(frozen=True)
 class Vertical:
     """Un tirante vertical: la barra del layout, de dónde salen sus barras («column» o «pile»), el id de la columna o del
-    pilote, y la designación y el número de barras (0 si faltan)."""
+    pilote, y la designación y el número de barras (0 si faltan); extra, las del segundo grupo si las barras de la columna y los
+    pasadores toman juntos el tirante (D-213)."""
 
     bar: int
     source: str
@@ -93,6 +106,7 @@ class Vertical:
     count: int
     scenario: int = 0  # D-202: el escenario del layout de la barra
     required: float = 0.0  # D-203: su Ats,req (mm²)
+    extra: tuple[tuple[str, int], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -112,6 +126,7 @@ class CapReinforcement:
     dowels: tuple[tuple[str, Dowels], ...] = ()  # D-203: los pasadores propuestos (id de la columna → pasadores)
     pile_anchorage: PileAnchorage | None = None  # D-203: el anclaje del pilote propuesto
     middle: BandLayer | None = None  # D-210: la capa intermedia, si el modelo la usa
+    starters: tuple[tuple[str, tuple[Starter, ...]], ...] = ()  # D-213: las barras que entran bajo cada columna, con su ubicación
 
     @property
     def depth(self) -> float:
@@ -294,21 +309,12 @@ def _depths(cap: PileCap, bands: list[ProposedBand], specs: dict[str, RebarSpec]
     intermedia, la cota middle de la capa (D-210)."""
     def height(band: ProposedBand) -> float:
         spec = specs.get(band.designation)
-        diameter = spec.diameter_mm if spec is not None else 0.0
-        return band.layers * diameter + (band.layers - 1) * layer_spacing
+        return layered_height(band.layers, spec.diameter_mm if spec is not None else 0.0, layer_spacing)
 
-    out = []
-    for band in bands:
-        if band.face == FACES[2] and middle is not None:
-            out.append(replace(band, depth=middle))
-            continue
-        start = cap.bottom_cover if band.face == "inferior" else cap.cover
-        below: dict[int, float] = {}
-        for other in bands:
-            if other.face == band.face and other.level < band.level:
-                below[other.level] = max(below.get(other.level, 0.0), height(other))
-        out.append(replace(band, depth=start + sum(below.values()) + height(band) / 2))
-    return out
+    levels = {face: stacked_levels([(band.level, height(band)) for band in bands if band.face == face], start)
+              for face, start in ((FACES[0], cap.bottom_cover), (FACES[1], cap.cover))}
+    return [replace(band, depth=middle if band.face == FACES[2] and middle is not None
+                    else levels[band.face][band.level][0] + height(band) / 2) for band in bands]
 
 
 def _vertical_demands(cap: PileCap, layout: LayoutResult, bars: Sequence[int], demands: Mapping[int, float],
@@ -328,27 +334,49 @@ def _vertical_demands(cap: PileCap, layout: LayoutResult, bars: Sequence[int], d
     return out
 
 
-def propose_dowels(basis: Basis, cap: PileCap, column: CapColumn, tie_area: float, designations: Sequence[str]) -> tuple[Dowels, bool]:
-    """Los pasadores de la columna con su tirante vertical (D-203, decisión del usuario): cubren el mínimo de siempre
-    (dowel_choices: 0.005·Ag y la compresión sobre φBn, D-065) y 2 × el mayor Ats,req de sus tirantes verticales (el tirante
-    toma la mitad, D-201). Los declarados se conservan si alcanzan; si no, los de menor área entre las designaciones
-    permitidas. Devuelve los pasadores y si cambiaron."""
+def _fits_around(line: tuple[float, float], diameter: float, count: int, clear: float) -> bool:
+    """Si count barras caben en el contorno rectangular de su línea con la separación libre clear."""
+    return count <= math.floor(4 * (line[0] + line[1]) / (diameter + clear) + _SLACK)
+
+
+def propose_dowels(basis: Basis, cap: PileCap, column: CapColumn, tie_area: float, designations: Sequence[str], *,  # noqa: PLR0913
+                   credit: float = 0.0, alone: bool = False) -> tuple[Dowels | None, bool]:
+    """Los pasadores de la columna con su tirante vertical (D-203, D-213, decisiones del usuario): cubren el mínimo de siempre
+    (dowel_choices: 0.005·Ag y la compresión sobre φBn, D-065), descontado credit, el área de las barras de la columna, y 2 ×
+    tie_area, lo que les toca del mayor tirante vertical (cada uno toma la mitad, D-201). Los declarados, y los de la pasada
+    anterior (column.starters), se conservan si alcanzan: entre pasadas solo crecen. Si no, los de menor área entre las
+    designaciones permitidas que caben alrededor de su línea y cuya pata cabe; con alone (los pasadores solos, porque las barras
+    de la columna no se anclan), los de menor diámetro, que se anclan en menos largo. Devuelve los pasadores (None si no hacen
+    falta) y si cambian los declarados."""
     support = Support(column.cx, column.cy, column.offset_x, column.offset_y, column.dowels, "")
     loads = [load.p for load in column.loads if load.kind == "factored"]
-    declared = column.dowels
-    end = declared.end if declared is not None else "hook90"
-    if declared is not None:
-        own = dowel_choices(basis, cap, support, loads, ([declared.designation], end), minimum=2 * tie_area)
-        if own and own[0]["count"] <= declared.count:
-            return declared, False
-    best = dowel_choices(basis, cap, support, loads, (list(designations), end), minimum=2 * tie_area)[0]
-    return Dowels(designation=best["designation"], count=best["count"], end=end), True
+    previous = next((item for item in column.starters if item.group == "dowels"), None)
+    current = column.dowels if previous is None else Dowels(designation=previous.designation, count=previous.count, end=previous.end)
+    if current is not None:
+        own = dowel_choices(basis, cap, support, loads, ([current.designation], current.end), minimum=2 * tie_area, credit=credit)
+        if not own:
+            return column.dowels, False
+        if own[0]["count"] <= current.count:
+            return current, current != column.dowels
+    ends = HOOKS if column.dowels is None else (column.dowels.end,)
+    options = dowel_choices(basis, cap, support, loads, (list(designations), ends[0]), minimum=2 * tie_area, credit=credit)
+    if not options:
+        return None, False
+    specs = {spec.designation: spec for spec in basis.bars}
+    if alone:
+        options.sort(key=lambda option: specs[option["designation"]].diameter_mm)
+    line = dowel_line(cap, column)
+    for option in options:
+        end, _, fits = leg_place(basis, cap, (column, line), option["designation"], ends)
+        if fits and _fits_around(line, specs[option["designation"]].diameter_mm, option["count"], cap.stm.reinforcement.clear_spacing):
+            return Dowels(designation=option["designation"], count=option["count"], end=end), True
+    return Dowels(**options[0]), True
 
 
 def propose_pile_anchorage(basis: Basis, cap: PileCap, tie_area: float, designations: Sequence[str],
                            minimum: int) -> tuple[PileAnchorage, bool]:
     """El anclaje del pilote a tensión (D-203): n = máx(n_mín, ⌈Ats,req/Ab⌉) con la designación de menor área; el declarado
-    se conserva si alcanza. Devuelve el anclaje y si cambió."""
+    se conserva si alcanza. Se prefieren las barras cuya pata cabe sobre el pilote (D-213). Devuelve el anclaje y si cambió."""
     specs = {spec.designation: spec for spec in basis.bars}
     declared = cap.pile.anchorage
     own = specs.get(declared.designation) if declared is not None else None
@@ -358,43 +386,66 @@ def propose_pile_anchorage(basis: Basis, cap: PileCap, tie_area: float, designat
     for name in designations:
         if name in specs:
             count = max(minimum, math.ceil(tie_area / specs[name].area_mm2 - _PARTIAL))
-            options.append((count * specs[name].area_mm2, name, count))
-    _, name, count = min(options)
+            options.append((leg_length(basis, name, "hook90") > cap.pile.size, count * specs[name].area_mm2, name, count))
+    _, _, name, count = min(options)
     return PileAnchorage(designation=name, count=count), True
 
 
-def _compatibility(column: CapColumn, dowels: Dowels, specs: Mapping[str, RebarSpec]) -> str:
-    """El aviso de compatibilidad de los pasadores propuestos con las barras de la columna (decisión del usuario, D-203):
-    con columns[].bars, área y diámetro; sin ellas, aviso general."""
-    text = f"Pasadores de la columna {column.id} propuestos por su tirante vertical: {dowels.count} {dowels.designation}"
-    if column.bars is None:
-        return f"{text}; la compatibilidad con las barras de la columna no se revisó (declare columns[].bars)"
-    own, bars = specs.get(dowels.designation), specs.get(column.bars.designation)
-    if own is None or bars is None:
-        return f"{text}; las barras de la columna no están en el catálogo"
-    area, limit = dowels.count * own.area_mm2, column.bars.count * bars.area_mm2
-    if area > limit + _SLACK or own.diameter_mm > bars.diameter_mm + _SLACK:
-        return (f"{text} ({area:.0f} mm², {own.diameter_mm:g} mm) piden más que las barras de la columna "
-                f"({column.bars.count} {column.bars.designation}, {limit:.0f} mm², {bars.diameter_mm:g} mm): es diseño de la columna")
-    return ""
+def _dowel_notice(basis: Basis, column: CapColumn, dowels: Dowels, need: float, alone: bool) -> str:
+    """El aviso de los pasadores propuestos (D-203, D-213): por qué se agregan a las barras de la columna y si la tracción pide
+    más que esas barras (área o diámetro), que es diseño de la columna."""
+    specs = {spec.designation: spec for spec in basis.bars}
+    text = f"Pasadores de la columna {column.id} propuestos: {dowels.count} {dowels.designation}"
+    if column.bars is None or column.bars.designation not in specs:
+        return text
+    bars, own = specs[column.bars.designation], specs[dowels.designation]
+    named, area = f"{column.bars.count} {column.bars.designation}", column.bars.count * bars.area_mm2
+    reason = (f"sus {named} no se anclan en el cabezal y los pasadores toman toda la tracción" if alone
+              else f"sus {named} no alcanzan el área que hace falta")
+    if 2 * need > area + _SLACK or own.diameter_mm > bars.diameter_mm + _SLACK:
+        reason += (f"; el tirante vertical pide {2 * need:.0f} mm² y pasadores de {own.diameter_mm:g} mm, más que las barras de la "
+                   f"columna ({area:.0f} mm², {bars.diameter_mm:g} mm): es diseño de la columna")
+    return f"{text}; {reason}"
+
+
+def _entering(basis: Basis, cap: PileCap, column: CapColumn, need: float) -> tuple[Dowels | None, bool, bool, tuple[Starter, ...]]:
+    """Los grupos de barras que entran al cabezal bajo la columna (D-213) para su mayor Ats,req vertical, need: sus barras, con
+    la mitad en cada tirante, y los pasadores por lo que falte; o, si el modelo supone que las barras de la columna no toman la
+    tracción (column.starters), los pasadores por todo. Devuelve los pasadores, si cambian los declarados, si van solos y los
+    grupos con su ubicación."""
+    areas = {spec.designation: spec.area_mm2 for spec in basis.bars}
+    alone = any(item.group == "column" and not item.tension for item in column.starters)
+    single = areas[column.bars.designation] if column.bars is not None else 0.0
+    count = column.bars.count if column.bars is not None else 0
+    missing = need if alone else max(need - count // 2 * single, 0.0)
+    dowels, changed = propose_dowels(basis, cap, column, missing, cap.stm.reinforcement.bars, credit=count * single, alone=alone)
+    return dowels, changed, alone, place_starters(basis, cap, column, dowels, alone)
+
+
+def _starter_ties(cap: PileCap, starters: Sequence[Starter], bottom: float) -> TieBars | None:
+    """Las barras de un tirante vertical bajo la columna: la mitad de cada grupo que toma la tracción (D-201, D-213), hasta la
+    cota de su gancho; None si no hay ninguno."""
+    groups = [TieBars(item.designation, max(1, item.count // 2), bottom, end=item.end, cover=cap.cover, low=item.foot)
+              for item in starters if item.tension]
+    return replace(groups[0], extra=tuple(groups[1:])) if groups else None
 
 
 def _verticals(basis: Basis, cap: PileCap, verticals: list[Vertical],
                bottom: float) -> tuple[list[Vertical], list[dict[int, TieBars]], CapReinforcement]:
-    """Las barras de los tirantes verticales (D-201, D-203): bajo la columna, la mitad de sus pasadores, propuestos si los
-    declarados no alcanzan; sobre un pilote, el anclaje del pilote, propuesto si el declarado no alcanza. Devuelve los
-    verticales con sus barras, el refuerzo de cada uno por escenario y lo propuesto (pasadores, anclaje y avisos)."""
-    specs = {spec.designation: spec for spec in basis.bars}
+    """Las barras de los tirantes verticales (D-201, D-203, D-213): bajo la columna, la mitad de sus barras y de sus pasadores;
+    sobre un pilote, el anclaje del pilote, propuesto si el declarado no alcanza. cap lleva ya la malla inferior propuesta, que
+    fija la cota de los ganchos. Devuelve los verticales con sus barras, el refuerzo de cada uno por escenario y lo propuesto
+    (pasadores, grupos con su ubicación, anclaje y avisos)."""
     options = cap.stm.reinforcement
     warnings: list[str] = []
-    dowels: dict[str, Dowels] = {}
+    dowels: list[tuple[str, Dowels]] = []
+    starters: dict[str, tuple[Starter, ...]] = {}
     for column in cap.columns:
         need = max((v.required for v in verticals if v.source == "column" and v.owner == column.id), default=0.0)
-        if need > 0:
-            found, changed = propose_dowels(basis, cap, column, need, options.bars)
-            dowels[column.id] = found
-            if changed and (note := _compatibility(column, found, specs)):
-                warnings.append(note)
+        found, changed, alone, starters[column.id] = _entering(basis, cap, column, need)
+        if changed and found is not None:
+            dowels.append((column.id, found))
+            warnings.append(_dowel_notice(basis, column, found, need, alone))
     pile_need = max((v.required for v in verticals if v.source == "pile"), default=0.0)
     anchorage = cap.pile.anchorage
     proposed_pile = None
@@ -404,19 +455,30 @@ def _verticals(basis: Basis, cap: PileCap, verticals: list[Vertical],
             proposed_pile = anchorage
             warnings.append(f"Anclaje del pilote propuesto por sus tirantes verticales: {anchorage.count} {anchorage.designation}; "
                             "el refuerzo del pilote es diseño del pilote")
+    pile_bars = None if anchorage is None else TieBars(anchorage.designation, anchorage.count, bottom, end="hook90", cover=cap.cover)
     out, ties = [], [dict[int, TieBars]() for _ in range(max((v.scenario for v in verticals), default=-1) + 1)]
     for vertical in verticals:
-        if vertical.source == "column":
-            own = dowels.get(vertical.owner)
-            designation, count = (own.designation, max(1, own.count // 2)) if own is not None else ("", 0)
-        else:
-            designation, count = (anchorage.designation, anchorage.count) if anchorage is not None else ("", 0)
-        out.append(replace(vertical, designation=designation, count=count))
-        if count:
-            ties[vertical.scenario][vertical.bar] = TieBars(designation, count, bottom, end="hook90", cover=cap.cover)
-    changed_dowels = tuple((column.id, dowels[column.id]) for column in cap.columns
-                           if column.id in dowels and dowels[column.id] != column.dowels)
-    return out, ties, CapReinforcement(dowels=changed_dowels, pile_anchorage=proposed_pile, warnings=tuple(warnings))
+        bars = _starter_ties(cap, starters[vertical.owner], bottom) if vertical.source == "column" else pile_bars
+        if bars is None:
+            out.append(vertical)
+            continue
+        out.append(replace(vertical, designation=bars.designation, count=bars.count,
+                           extra=tuple((group.designation, group.count) for group in bars.extra)))
+        ties[vertical.scenario][vertical.bar] = bars
+    return out, ties, CapReinforcement(dowels=tuple(dowels), pile_anchorage=proposed_pile, warnings=tuple(warnings),
+                                       starters=tuple(starters.items()))
+
+
+def with_pile_ends(basis: Basis, cap: PileCap, proposal: CapReinforcement) -> CapReinforcement:
+    """La propuesta con las barras del pilote terminadas bajo la pila superior definitiva (D-213): la cota hasta la que se anclan
+    los tirantes verticales sobre un pilote."""
+    high = cap.h - (cap.cover if proposal.top is None else mat_stack(proposal.top, basis.bars, cap.cover).top)
+    piles = {(item.scenario, item.bar) for item in proposal.verticals if item.source == "pile" and item.count}
+    if not piles:
+        return proposal
+    ties = tuple({bar: replace(bars, high=high) if (index, bar) in piles else bars for bar, bars in own.items()}
+                 for index, own in enumerate(proposal.scenario_ties))
+    return replace(proposal, scenario_ties=ties, tie_bars=ties[0])
 
 
 def _envelope_chains(cap: PileCap, layouts: Sequence[LayoutResult], stresses: LpStresses,
@@ -440,9 +502,11 @@ def _envelope_chains(cap: PileCap, layouts: Sequence[LayoutResult], stresses: Lp
     return merged, ties, per
 
 
-def _anchor_band(basis: Basis, cap: PileCap, chain: _Chain, pick: tuple[str, int, int, bool], available: float) -> Anchored:
+def _anchor_band(basis: Basis, cap: PileCap, chain: _Chain, pick: tuple[str, int, int, bool], given: tuple[float, float]) -> Anchored:
     """El extremo y, si hace falta, el diámetro de una franja (D-203, design/strut_and_tie/anchorage.py): la elegida y las
-    barras permitidas de menor diámetro (su número y sus capas por choose_bars con el ancho de la franja)."""
+    barras permitidas de menor diámetro (su número y sus capas por choose_bars con el ancho de la franja). given = (el largo
+    disponible, el alto para la pata, D-213)."""
+    available, room = given
     reinforcement = _reinforcement(cap)
     specs = {spec.designation: spec for spec in basis.bars}
     layer_spacing = basis.profile.development.min_layer_spacing()
@@ -454,7 +518,7 @@ def _anchor_band(basis: Basis, cap: PileCap, chain: _Chain, pick: tuple[str, int
             _, found = choose_bars([chain.required], [chain.length], chain.width + 2 * reinforcement.side_cover, reinforcement, [spec],
                                    cover=cap.h / 2, layer_spacing=layer_spacing)
             options += found
-    return anchor(options, lambda name, end: _need(basis, cap, name, end), available, cap.stm.reinforcement.end)
+    return anchor(options, lambda name, end: _need(basis, cap, name, end, room), available, cap.stm.reinforcement.end)
 
 
 def _overrides(cap: PileCap, chains: list[_Chain]) -> tuple[dict[int, tuple[str, int, int | None]], list[str]]:
@@ -472,16 +536,17 @@ def _overrides(cap: PileCap, chains: list[_Chain]) -> tuple[dict[int, tuple[str,
 
 
 def _band_choice(basis: Basis, cap: PileCap, item: _Chain, pick: tuple[tuple[str, int, int, bool], bool],
-                 reach: float | None) -> tuple[str, int, int, bool, BarEnd]:
+                 given: tuple[float | None, float]) -> tuple[str, int, int, bool, BarEnd]:
     """Las barras y el extremo de una franja: sin el largo disponible (reach), el extremo provisional; con él, el que ancla
-    (D-203), y con una anulación, solo su extremo."""
+    (D-203) y cuya pata cabe en el alto room (D-213), y con una anulación, solo su extremo. given = (reach, room)."""
+    reach, room = given
     (name, count, layers, fits), declared = pick
     if reach is None:
         return name, count, layers, fits, cap.stm.reinforcement.end or ENDS[0]
     if declared:
-        found = anchor([(name, count, layers, fits)], lambda n, e: _need(basis, cap, n, e), reach, cap.stm.reinforcement.end)
+        found = anchor([(name, count, layers, fits)], lambda n, e: _need(basis, cap, n, e, room), reach, cap.stm.reinforcement.end)
     else:
-        found = _anchor_band(basis, cap, item, (name, count, layers, fits), reach)
+        found = _anchor_band(basis, cap, item, (name, count, layers, fits), (reach, room))
     return found.designation, found.count, found.layers, found.fits, found.end
 
 
@@ -500,6 +565,7 @@ def propose(basis: Basis, cap: PileCap, layouts: Sequence[LayoutResult], stresse
     specs = {spec.designation: spec for spec in basis.bars}
     layer_spacing = basis.profile.development.min_layer_spacing()
     overridden, warnings = _overrides(cap, chains)
+    room_levels = {FACES[0]: cap.bottom_cover, FACES[1]: cap.cover, FACES[2]: cap.h / 2 if middle is None else middle}
     proposed = []
     for index, (item, (name, count, layers, fits)) in enumerate(zip(chains, picks, strict=True)):
         declared = index in overridden
@@ -509,7 +575,8 @@ def propose(basis: Basis, cap: PileCap, layouts: Sequence[LayoutResult], stresse
         covers = tuple((run.scenario, per[run.scenario][run.index].chain.bars, run.required) for run in ties[index].runs_data)
         reach = None if available is None else min(
             (available[(scenario, bar)] for scenario, bars, _ in covers for bar in bars if (scenario, bar) in available), default=math.inf)
-        name, count, layers, fits, end = _band_choice(basis, cap, item, ((name, count, layers, fits), declared), reach)
+        name, count, layers, fits, end = _band_choice(basis, cap, item, ((name, count, layers, fits), declared),
+                                                      (reach, horizontal_room(cap, item.face, room_levels[item.face])))
         spec = specs.get(name)
         area = count * spec.area_mm2 if spec is not None else 0.0
         proposed.append(ProposedBand(item.chain.bars, item.chain.nodes, item.start, item.end, item.width, item.face, plan_levels[index],
@@ -529,25 +596,26 @@ def propose(basis: Basis, cap: PileCap, layouts: Sequence[LayoutResult], stresse
         demands = {demand.bar: demand.area for demand in tie_requirements(layout, stresses).ties}
         demanded += _vertical_demands(cap, layout, [bar for bar in demands if _kind(layout, members[bar].nodes, tolerance) == "v"],
                                       demands, scenario)
-    verticals, vertical_ties, given = _verticals(basis, cap, demanded, bottom)
-    for scenario, own in enumerate(vertical_ties):
-        scenario_ties[scenario].update(own)
     bands = {face: tuple(Band(start=b.start, end=b.end, width=b.width, designation=b.designation, count=b.count, layers=b.layers,
-                              level=b.level, bar_end=b.bar_end, required=b.required)
+                              layer_spacing=layer_spacing, level=b.level, bar_end=b.bar_end, required=b.required)
                          for b in proposed if b.face == face) for face in FACES}
     bottom_mesh = _mesh(basis, cap, bands["inferior"])
+    verticals, vertical_ties, given = _verticals(basis, cap.model_copy(update={"bottom": bottom_mesh}), demanded, bottom)
+    for scenario, own in enumerate(vertical_ties):
+        scenario_ties[scenario].update(own)
     top_mesh = _mesh(basis, cap, bands["superior"]) if bands["superior"] else None
     scenario_chains = tuple(tuple(item.chain for item in chains_of) for chains_of in per)
     return CapReinforcement(tuple(proposed), tuple(verticals), bottom_mesh, top_mesh, scenario_ties[0] if scenario_ties else {},
                             scenario_chains[0] if scenario_chains else (), (*warnings, *given.warnings), tuple(scenario_ties),
                             scenario_chains, given.dowels, given.pile_anchorage,
-                            BandLayer(level=middle, bands=bands[FACES[2]]) if middle is not None and bands[FACES[2]] else None)
+                            BandLayer(level=middle, bands=bands[FACES[2]]) if middle is not None and bands[FACES[2]] else None,
+                            given.starters)
 
 
-def _need(basis: Basis, cap: PileCap, name: str, end: BarEnd) -> float | None:
-    """El largo de desarrollo de una barra de franja con su extremo (D-203)."""
+def _need(basis: Basis, cap: PileCap, name: str, end: BarEnd, room: float) -> float | None:
+    """El largo de desarrollo de una barra de franja con su extremo (D-203); None si su pata no cabe en el alto room (D-213)."""
     spec = next((item for item in basis.bars if item.designation == name), None)
-    if spec is None:
+    if spec is None or leg_length(basis, name, end) > room:
         return None
     length = tie_development(basis, TieBars(name, 1, cap.bottom_cover, end=end, cover=cap.cover,
                                             clear_spacing=cap.stm.reinforcement.clear_spacing), spec)

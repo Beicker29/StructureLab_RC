@@ -101,6 +101,7 @@ CHECKS: tuple[tuple[str, str, str, str], ...] = (
     ("Cabezal: aplastamiento en la columna", "bearing", "Pu", "φBn"),
     ("Cabezal: cortante de las bielas", "strut_and_tie", "Vu", "φ0.42·tanθ·λ·λs·√f'c·bw·d"),
     ("Tirante: franja", "strut_and_tie", "", ""),
+    ("Gancho: cabida de la pata", "development", "pata", "espacio"),
     ("Cabezal:", "requirements", "mínimo", "declarado"),
     ("Desarrollo malla", "development", "ℓ requerida", "ℓ disponible"),
     ("Desarrollo barras", "development", "ℓ requerida", "ℓ disponible"),

@@ -188,6 +188,8 @@ def cap_data(ctx: Context, candidate: _Candidate, mats: Mats, dowels: dict[str, 
               "offset_y": arrangement.column[1], "dowels": dowels}
     if cap.column.cover is not None:  # D-210
         column["cover"] = cap.column.cover
+    if cap.column.bars is not None:  # D-213
+        column["bars"] = cap.column.bars.model_dump()
     data: dict[str, Any] = {
         "id": cap.id, "quantity": cap.quantity, "loads_from": cap.loads_from, "lx": arrangement.lx, "ly": arrangement.ly, "h": candidate.h,
         "cover": design.cover, "bottom_cover": design.bottom_cover, "fill_height": design.fill_height,
@@ -302,13 +304,6 @@ def _dowel_options(ctx: Context, basis: Basis, cap: PileCap, loads: list[float])
 def _bearing_loads(analysis: CapAnalysis) -> list[float]:
     """La compresión mayorada de la columna en cada caso (N), para el aplastamiento."""
     return [pu for item in analysis.factored if (pu := item.case.bearing[0]) is not None]
-
-
-def least_dowels(ctx: Context, candidate: _Candidate) -> dict[str, Any]:
-    """Los pasadores de menor área que cubren 0.005·Ag y el aplastamiento, con el cabezal provisional: con el STM, los de
-    partida de cada candidata, que el STM aumenta si un tirante vertical lo pide (D-203, D-209)."""
-    _, provisional, analysis = screened(ctx, candidate)
-    return _dowel_options(ctx, ctx.basis(candidate.fc), provisional, _bearing_loads(analysis))[0]
 
 
 def _mat_mass(ctx: Context, cap: PileCap, mat: Mat | None) -> float:

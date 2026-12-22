@@ -3,9 +3,9 @@
 - Anclaje por grupo (franja del cabezal o cadena 2D, una sola regla): recto → gancho de 90° → gancho de 180° → diámetro
   menor con más barras (capas de D-197 si hace falta); si nada alcanza, «Tirante: anclaje» FAIL con las salidas. Sin
   `end` declarado, automático; declarado, fijo. El largo disponible es el que mide la verificación.
-- Tirantes verticales del cabezal: bajo la columna, pasadores propuestos (2 × el mayor Ats,req de sus tirantes verticales,
-  además del mínimo de siempre) y vueltos a verificar; compatibles con las barras de la columna (columns[].bars: con ellas,
-  área y diámetro; sin ellas, aviso general). Sobre un pilote a tensión, el anclaje del pilote propuesto.
+- Tirantes verticales del cabezal: bajo la columna, sus barras (columns[].bars, obligatorias) y los pasadores que falten para 2 ×
+  el mayor Ats,req de sus tirantes verticales, además del mínimo de siempre (D-213), vueltos a verificar.
+  Sobre un pilote a tensión, el anclaje del pilote propuesto.
 
 Validación: tests/oracles/mechanics/stm_anchorage.json y propiedades del flujo en los ejemplos congelados.
 """
@@ -63,6 +63,7 @@ def test_the_proposed_dowels_match_the_oracle(case: dict[str, Any]) -> None:
     basis, cap = _cap(data)
     found, changed = propose_dowels(basis, cap, cap.columns[0], case["tie"], case["bars"])
     expected = case["expected"]
+    assert found is not None
     assert (found.designation, found.count, changed) == (expected["designation"], expected["count"], expected["changed"])
 
 
@@ -95,21 +96,30 @@ def cap_stm() -> Any:
 
 
 def test_vertical_ties_under_the_column_get_enough_dowels(cap_stm: Any) -> None:
-    """Los pasadores propuestos cubren 2 × el mayor Ats,req de los tirantes verticales bajo la columna (D-201: el tirante
-    toma la mitad), el cabezal propuesto los lleva y sus tirantes verticales ya no fallan por área."""
+    """Las barras de la columna y los pasadores que toman la tracción cubren 2 × el mayor Ats,req de los tirantes verticales bajo la
+    columna (D-201: el tirante toma la mitad; D-213: los dos grupos), el cabezal propuesto las lleva y sus tirantes verticales no
+    fallan por área."""
     proposal = cap_stm.reinforcement
     columns = [item for item in proposal.verticals if item.source == "column"]
     assert columns, "el ejemplo con sismo tiene tirantes verticales bajo la columna"
-    dowels = cap_stm.cap.columns[0].dowels
-    spec = next(bar for bar in BARS if bar.designation == dowels.designation)
-    assert dowels.count * spec.area_mm2 >= 2 * max(item.required for item in columns) - 1e-6
+    areas = {bar.designation: bar.area_mm2 for bar in BARS}
+    carrying = [item for item in cap_stm.cap.columns[0].starters if item.tension]
+    assert carrying and sum(item.count * areas[item.designation] for item in carrying) >= 2 * max(item.required for item in columns) - 1e-6
     vertical = {f"barra {item.bar}" for item in columns}
     failing = [c for c in cap_stm.checks if c.name == "Tirante: area" and c.status is Status.FAIL and c.note.split(":")[0] in vertical]
     assert not failing, failing
 
 
-def test_without_column_bars_the_compatibility_is_a_general_warning(cap_stm: Any) -> None:
-    assert any("barras de la columna" in warning and "no se revis" in warning for warning in cap_stm.warnings)
+def test_without_column_bars_the_model_is_incomplete() -> None:
+    """D-213 (decisión del usuario): ya no es un aviso; sin las barras de la columna no hay modelo."""
+    data = _cap_data()
+    data["pile_caps"][0]["columns"][0].pop("bars")
+    basis, cap = _cap(data)
+    soil = validate_input(data, Project).pile_soil
+    assert soil is not None
+    stm = cap_analysis(basis, cap, soil).stm
+    assert stm is not None and stm.status is Status.INCOMPLETE
+    assert "columns[].bars" in stm.checks[0].errors[0].message
 
 
 def test_column_bars_smaller_than_the_dowels_give_a_warning() -> None:

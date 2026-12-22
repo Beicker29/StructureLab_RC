@@ -6,9 +6,9 @@ el borde E = 500 mm: planta (L + 2E) × 2E), h = 900 mm y f'c = 28 MPa, sin pede
 
 - Concreto: lx·ly·h/10⁹ m³ (rectángulo, sin recortes ni pedestal).
 - Acero: Σ cantidad·largo de corte/1000·masa nominal (kg/m) de las filas de la cartilla del armado que propone el STM
-  para esa candidata (D-201, D-203). Las filas se transcriben de su corrida (2026-12-22; barra, cantidad y largo en mm): la
-  columna tira del cabezal en 1.2D+L+EX y 0.9D+EX y D-210 cambió los pasadores, la malla superior y sus franjas. Las masas
-  son las nominales de ASTM A615 (#4: 0.994 kg/m, #5: 1.552 kg/m, #7: 3.042 kg/m).
+  para esa candidata (D-201, D-203). Las filas se transcriben de su corrida (2026-12-22; barra, cantidad y largo en mm), con
+  las barras de la columna (8 #8) en lugar de los pasadores (D-213): la columna tira del cabezal en 1.2D+L+EX y 0.9D+EX. Las
+  masas son las nominales de ASTM A615 (#4: 0.994 kg/m, #5: 1.552 kg/m, #8: 3.973 kg/m).
 - Pilotes: n·precio por pilote.
 - Costo: concreto·precio(f'c) + acero·precio por kg + pilotes (D-141, D-209).
 
@@ -21,11 +21,11 @@ from pathlib import Path
 OUT = Path(__file__).parent / "aci_318_25" / "derived_pile_cap_stm_cost.json"
 SPACING, EDGE, H, FC = 1200.0, 500.0, 900.0, 28.0
 PRICES = {"concrete": 747582.0, "steel": 4385.0, "pile": 9500000.0}  # f'c = 28 MPa; los del ejemplo
-MASS = {"#4": 0.994, "#5": 1.552, "#7": 3.042}  # kg/m, ASTM A615
+MASS = {"#4": 0.994, "#5": 1.552, "#8": 3.973}  # kg/m, ASTM A615
 ROWS: list[tuple[str, int, float]] = [  # (barra, cantidad, largo de corte en mm), en el orden de la cartilla
-    ("#5", 4, 2550.0), ("#5", 16, 1350.0), ("#7", 15, 2050.0), ("#4", 20, 2110.0), ("#4", 10, 2080.0),
-    ("#4", 4, 1030.0), ("#4", 4, 1140.0), ("#4", 15, 850.0), ("#4", 4, 1390.0), ("#4", 2, 2450.0),
-    ("#4", 4, 1250.0), ("#4", 8, 1270.0), ("#4", 2, 880.0), ("#5", 18, 1450.0),
+    ("#5", 4, 2550.0), ("#5", 21, 1350.0), ("#8", 10, 2050.0), ("#4", 13, 2110.0), ("#4", 7, 2090.0),
+    ("#4", 7, 2120.0), ("#4", 2, 1370.0), ("#4", 6, 1270.0), ("#4", 2, 2450.0), ("#4", 4, 1250.0),
+    ("#4", 11, 850.0), ("#4", 4, 870.0), ("#8", 8, 1640.0),
 ]
 
 

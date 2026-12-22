@@ -14,16 +14,17 @@ neutras que después reutilizan las vigas.
 **Prioridad actual (decisión del usuario, 2026-12-04): módulo de bielas y tirantes (STM)** (D-184; plan, fases y
 criterios en [docs/stm/SPEC.md](stm/SPEC.md)). Falta, en este orden:
 
-1. **Tiempo del diseño STM del cabezal** (D-209, D-212): con el sismo completo, un diseño toma unos 12 min (antes, 20 y 33 en
-   el mismo PC). Queda el paso al LP completo cuando el conjunto inicial de barras no tiene solución (de 15 a 25 s por pasada)
-   y que el tope de tiempo de la búsqueda se excede en lo que tardan las evaluaciones en curso. El usuario decide si se sigue
-   o se pasa a F8c.
-2. **F8c, el armado propuesto se puede construir** (D-211): choque entre la malla y los tirantes, incluido el gancho del pasador
-   (D-210 lo supone al nivel del recubrimiento y en obra se apoya sobre la malla), y cabida de la pata del gancho.
-3. **Entrada de la columna por el bloque de compresión** (D-210, opción 1b): con excentricidad grande, los pasadores se
+1. **Tiempo del diseño STM del cabezal** (D-209, D-212, D-213): con el sismo completo, un diseño toma de 19 a 22 min; eran 12
+   antes de D-213, que prueba primero las barras de la columna y después los pasadores. Quedan:
+   - los intentos de más con las barras de la columna cuando no se anclan en ningún nivel;
+   - el paso al LP completo cuando el conjunto inicial de barras no tiene solución (de 15 a 25 s por pasada);
+   - el tope de tiempo de la búsqueda, que se excede en lo que tardan las evaluaciones en curso.
+
+   El usuario decide si se sigue.
+2. **Entrada de la columna por el bloque de compresión** (D-210, opción 1b): con excentricidad grande, las barras verticales se
    dimensionan hoy para más tracción que la del bloque (852 frente a 237 kN con e = 395 mm).
-4. **F5c, combinaciones desde cargas base:** diferida hasta después de F6 (decisión del usuario, 2026-12-09).
-5. **Costo de las regiones 2D:** aplazado (D-211).
+3. **F5c, combinaciones desde cargas base:** diferida hasta después de F6 (decisión del usuario, 2026-12-09).
+4. **Costo de las regiones 2D:** aplazado (D-211).
 
 Abiertos del STM 3D (D-203, D-204), para el diagnóstico (medidos en D-209):
 
@@ -33,6 +34,8 @@ Abiertos del STM 3D (D-203, D-204), para el diagnóstico (medidos en D-209):
 - **Ángulos biela–tirante menores de 25°** en los nudos de los pilotes, por geometría (D-203).
 - **Biela y tirante superpuestos** en la placa de la columna, **anclajes** de tirantes que terminan en nudos interiores y
   un **tirante vertical** a media altura bajo la columna (causas 4 a 6 de D-204).
+- **Interferencia en planta** entre las barras verticales (de la columna, pasadores y pilotes) y las franjas y mallas: no se
+  verifica, y la memoria lo dice (D-213).
 
 Después, el usuario elige entre:
 
@@ -77,6 +80,11 @@ Después, el usuario elige entre:
      - el control del punto 7, implementado como se propuso;
    - si los resultados son razonables: el refuerzo elegido, `resumen.json` con las geometrías probadas, y el `proyecto.json`
      diseñado con su memoria.
+10. Armado del STM del cabezal (D-213), con `cabezales/una_columna/cabezal_stm_sismo.json` (solo barras de la columna) y
+    `cabezal_stm_escenarios.json` (barras de la columna y pasadores):
+    - en AutoCAD, los cortes: el gancho sobre la pila inferior, la línea de cada grupo y la orientación de las patas;
+    - en DL-NET, el largo de los arranques de la columna y de los pasadores;
+    - si las barras de la columna de los ejemplos (12 #8 y 8 #8, ilustrativas) son razonables.
 
 ## Cimentaciones
 

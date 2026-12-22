@@ -53,8 +53,10 @@ _CAP_LIMITATIONS = (
 
 _CAP_STM_LIMITATIONS = (
     "Requisitos sísmicos de los pilotes y bielas y tirantes en el sistema sismorresistente: falta implementación.",
-    "STM del cabezal (D-200): la malla de refuerzo distribuido 3D, las franjas concentradas sobre los pilotes y el STM en el "
-    "diseño por búsqueda (F8): pendientes.",
+    "STM del cabezal (D-200): la malla de refuerzo distribuido 3D, pendiente.",
+    "Armado propuesto por el STM (D-213): la pila de barras de cada cara y las patas de los ganchos caben; la interferencia en "
+    "planta entre las barras verticales y las horizontales no se verifica. De las barras de la columna se despieza el arranque: "
+    "el resto es del diseño de la columna.",
 )
 
 
@@ -114,8 +116,28 @@ def _cap_geometry(results: dict[str, Any], cap: dict[str, Any]) -> list[Block]:
             {"kind": "table", "headers": ["Refuerzo", "Descripción"],
              "rows": [["Malla inferior", _mat_text(cap["reinforcement"]["bottom"])],
                       ["Malla superior", _mat_text(cap["reinforcement"]["top"])],
-                      *([("Pasadores" if single else f"Pasadores de la columna {column['id']}"), _dowel_text(column.get("dowels"))]
-                        for column in columns)]}]
+                      *(row for column in columns for row in _column_steel(column, single))]}]
+
+_GROUPS = {"column": "Barras de la columna", "dowels": "Pasadores"}
+_LEGS = {"inward": "pata hacia adentro", "outward": "pata hacia afuera", None: ""}
+
+
+def _starter_text(item: dict[str, Any]) -> str:
+    """Un grupo de barras que entra al cabezal con el STM, con su única ubicación (D-213)."""
+    parts = [f"{item['count']} {item['designation']}", _END_NAMES.get(item["end"], item["end"]), _LEGS[item["leg"]],
+             f"extremo inferior a {number(item['foot'], 'mm')} mm de la cara inferior",
+             f"línea a {number(item['line'][0], 'mm')} mm (X) y {number(item['line'][1], 'mm')} mm (Y) del eje de la columna"]
+    return ", ".join(filter(None, parts))
+
+
+def _column_steel(column: dict[str, Any], single: bool) -> list[list[str]]:
+    """Las barras verticales bajo una columna: los pasadores o, con el STM, los grupos que entran al cabezal (D-213)."""
+    where = "" if single or not column.get("id") else f" {column['id']}"
+    if not column.get("starters"):
+        return [[f"Pasadores de la columna{where}" if where else "Pasadores", _dowel_text(column.get("dowels"))]]
+    names = {"column": f"Barras de la columna{where}", "dowels": f"Pasadores de la columna{where}" if where else "Pasadores"}
+    return [[names[item["group"]], _starter_text(item)] for item in column["starters"]]
+
 
 def _cap_demands(cap: dict[str, Any]) -> list[Block]:
     piles = cap["options"]["loads_from"] == "piles"
@@ -235,14 +257,14 @@ def _cap_stm_model(stm: dict[str, Any]) -> list[Block]:
 def _column_tension(data: dict[str, Any]) -> str:
     """La columna en tracción (D-210): cómo entra al modelo y, si la hay, la capa intermedia."""
     text = (f"Columna en tracción (D-210) en {', '.join(data['cases'])}: el reparto lineal de su carga deja alguna esquina en "
-            "tracción; esa fuerza entra en la línea de pasadores, a c/2 − recubrimiento − estribo − db/2 del eje, y las esquinas "
-            "comprimidas siguen a ±c/4.")
+            "tracción; esa fuerza entra en la línea de las barras que la toman (el centroide por áreas de las barras de la columna y "
+            "de los pasadores, D-213), y las esquinas comprimidas siguen a ±c/4.")
     level = data["middle_layer [mm]"]
     if level is None:
         return text
-    return (f"{text} El nudo inferior del pasador va a z = {number(level, 'mm')} mm de la cara inferior: el extremo de su gancho más "
-            "ℓdh (lo de abajo es longitud de desarrollo). A esa cota va una capa intermedia de barras en x y en y, porque el modelo no "
-            "cumple solo con las capas inferior y superior.")
+    return (f"{text} El nudo inferior de esas barras va a z = {number(level, 'mm')} mm de la cara inferior, no menos que la cota de su "
+            "gancho más ℓdh (lo de abajo es longitud de desarrollo). A esa cota va una capa intermedia de barras en x y en y, porque el "
+            "modelo no cumple solo con las capas inferior y superior.")
 
 
 def _band_bars(band: dict[str, Any]) -> str:
@@ -255,10 +277,12 @@ def _cap_stm_reinforcement(proposal: dict[str, Any], tension: bool) -> list[Bloc
     """El armado que propone el STM (D-201): las franjas, los tirantes verticales y la malla de fondo."""
     blocks: list[Block] = [{"kind": "p", "text": "Armado propuesto por el STM (D-201): una franja por cadena de tirantes, en su "
                                                  "dirección, del ancho del pilote (si sus extremos son pilotes) o de wt, con las barras "
-                                                 "del mayor Ats,req de la cadena; los tirantes verticales con los pasadores de la "
-                                                 "columna o el anclaje del pilote; la malla mínima de fondo fuera de las franjas. "
+                                                 "del mayor Ats,req de la cadena; los tirantes verticales con las barras de la "
+                                                 "columna, los pasadores o el anclaje del pilote; la malla mínima de fondo fuera de las "
+                                                 "franjas. "
                                                  "Las franjas que se cruzan van en niveles distintos, apilados desde el "
-                                                 "recubrimiento; los nudos inferiores del modelo, en el centroide ponderado de las "
+                                                 "recubrimiento, y la malla comparte el nivel de las franjas paralelas o va "
+                                                 "encima (D-213); los nudos inferiores del modelo, en el centroide ponderado de las "
                                                  "franjas inferiores (hipótesis del módulo)."}]
     bands = [[_band_bars(b), f"{b['angle [deg]']:.0f}", b["face"], str(b["level"]), number(b["width [mm]"], "mm"),
               f"{b['count']} {b['designation']}" + (f" en {b['layers']} capas" if b["layers"] > 1 else ""),
@@ -268,16 +292,26 @@ def _cap_stm_reinforcement(proposal: dict[str, Any], tension: bool) -> list[Bloc
     if bands:
         blocks.append({"kind": "table", "headers": ["Tirantes", "Ángulo (°)", "Cara", "Nivel", "Ancho (mm)", "Barras", "Extremo",
                                                     "Centroide (mm)", "Ats,req (mm²)", "As (mm²)", "Cabe"], "rows": bands})
+    def bars(v: dict[str, Any]) -> str:
+        groups = [v, *v.get("extra", [])]  # las barras de la columna y los pasadores, si toman juntos el tirante (D-213)
+        return " + ".join(f"{group['count']} {group['designation']}" for group in groups) if v["count"] else "faltan"
+
     verticals = [[f"{v['scenario']}: {v['bar']}" if "scenario" in v else str(v["bar"]), "columna" if v["source"] == "column" else "pilote",
                   v["owner"],
-                  number(v.get("Ats,req [mm2]", 0.0), "mm2"), f"{v['count']} {v['designation']}" if v["count"] else "faltan"]
+                  number(v.get("Ats,req [mm2]", 0.0), "mm2"), bars(v)]
                  for v in proposal["verticals"]]
     if verticals:
         blocks.append({"kind": "table", "headers": ["Tirante vertical", "Sobre", "Elemento", "Ats,req (mm²)", "Barras"], "rows": verticals})
+    if proposal.get("starters"):
+        blocks += [{"kind": "p", "text": "Barras que entran al cabezal bajo la columna (D-213): sus ganchos se apoyan sobre toda la pila "
+                                         "inferior; el modelo, los anclajes, la cartilla y los planos usan esta ubicación."},
+                   {"kind": "table", "headers": ["Columna", "Grupo", "Barras", "Toma la tracción"],
+                    "rows": [[item["column"], _GROUPS[item["group"]], _starter_text(item), "sí" if item["tension"] else "no"]
+                             for item in proposal["starters"]]}]
     for item in proposal.get("dowels", []):
-        blocks.append({"kind": "p", "text": f"Pasadores de la columna {item['column']} propuestos por el STM (D-203): {item['count']} "
-                                            f"{item['designation']}, para que la mitad cubra el tirante vertical que manda; se "
-                                            "verifican como los declarados (área mínima, anclaje y aplastamiento)."})
+        blocks.append({"kind": "p", "text": f"Pasadores de la columna {item['column']} propuestos por el STM (D-203, D-213): "
+                                            f"{item['count']} {item['designation']}, además de las barras de la columna; se "
+                                            "verifican con ellas (área mínima, anclaje y aplastamiento)."})
     if proposal.get("pile_anchorage"):
         pile = proposal["pile_anchorage"]
         blocks.append({"kind": "p", "text": f"Anclaje del pilote propuesto por el STM (D-203): {pile['count']} {pile['designation']} "

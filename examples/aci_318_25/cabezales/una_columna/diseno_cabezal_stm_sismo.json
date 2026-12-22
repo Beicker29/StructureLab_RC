@@ -89,6 +89,10 @@
       "column": {
         "cx": 700.0,
         "cy": 700.0,
+        "bars": {
+          "designation": "#8",
+          "count": 12
+        },
         "cover": 40.0
       },
       "loads": [

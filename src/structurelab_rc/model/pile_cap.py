@@ -119,23 +119,54 @@ def _inside_convex(outline: tuple[tuple[float, float], ...], point: tuple[float,
                - (outline[(i + 1) % count][1] - outline[i][1]) * (point[0] - outline[i][0]) >= -_ON_EDGE for i in range(count))
 
 
+class Starter(_Input):
+    """Un grupo de barras verticales que entra al cabezal bajo una columna (D-213): las barras de la columna o los pasadores,
+    con su única ubicación, que leen el modelo, los anclajes, el despiece, los planos y la memoria: la cota de su extremo
+    inferior (foot, el exterior del gancho, en mm sobre la cara inferior), la distancia del eje de la columna a su línea en x
+    y en y, hacia dónde va la pata (None: no hay pata o no cabe) y si toma la tracción de la columna."""
+
+    group: Literal["column", "dowels"]
+    designation: str
+    count: PositiveInt
+    end: BarEnd
+    foot: float
+    line: tuple[float, float]
+    leg: Literal["inward", "outward"] | None
+    tension: bool
+
+    @property
+    def title(self) -> str:
+        """El rótulo del grupo en la cartilla, los planos y la memoria."""
+        return "barras de la columna" if self.group == "column" else "pasadores"
+
+
 class CapColumn(Column):
     """Una columna del cabezal (D-143): id, sección cx × cy centrada en (offset_x, offset_y) respecto al centroide del
     cabezal, sus pasadores y sus cargas (loads). Con loads_from = column son las fuerzas de la columna en su base; con
     loads_from = piles son opcionales y solo mayoradas: dan la carga de la columna para el aplastamiento, los pasadores y
     las secciones que la necesitan (si faltan, esas revisiones quedan INCOMPLETE). cover es el recubrimiento de la columna
-    hasta su estribo, en mm (D-210): ubica la línea de pasadores en el STM; sin él, el mínimo del perfil con aviso."""
+    hasta su estribo, en mm (D-210): ubica la línea de sus barras en el STM; sin él, el mínimo del perfil con aviso. starters,
+    los grupos de barras que entran al cabezal, los propone el STM (D-213): no se declaran."""
 
     id: str = Field(min_length=1)
     loads: tuple[FootingLoad, ...] = ()
     cover: PositiveFloat | None = None
+    starters: tuple[Starter, ...] = ()
+
+    @model_validator(mode="before")
+    @classmethod
+    def _starters_are_proposed(cls, data: Any) -> Any:
+        if isinstance(data, dict) and data.get("starters"):
+            raise ValueError(f"la columna '{data.get('id', '')}' declara starters: los propone el STM con sus barras (bars) y los "
+                             "pasadores (D-213)")
+        return data
 
     @model_serializer(mode="wrap")
     def _without_empty_cover(self, handler: SerializerFunctionWrapHandler) -> dict[str, object]:
-        """Sin recubrimiento ni barras declarados, los campos no se escriben (D-203, D-210)."""
+        """Sin recubrimiento, barras ni grupos propuestos, los campos no se escriben (D-203, D-210, D-213)."""
         data: dict[str, object] = handler(self)
-        for key in ("bars", "cover"):
-            if getattr(self, key) is None:
+        for key in ("bars", "cover", "starters"):
+            if not getattr(self, key):
                 data.pop(key, None)
         return data
 

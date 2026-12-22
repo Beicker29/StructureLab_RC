@@ -7141,6 +7141,76 @@
   perfiles. Ya daban FAIL y siguen en FAIL, con otra cercha y otro acero: 842.5 a 648.7 kg y 477.6 a 524.5 kg en ACI; 601.7 a
   624.5 kg y 462.4 a 496.5 kg en NSR-10. Las demás no cambian; las que daban PASS son idénticas.
 
+### D-213: STM del cabezal: el armado propuesto se puede construir (fase F8c)
+
+- **Fecha:** 2026-12-22
+- **Problema:** el cabezal daba PASS con un armado distinto del que mostraban la cartilla y los planos. El modelo ponía el gancho
+  de los pasadores al nivel del recubrimiento y a 292 mm del eje; la cartilla, sobre la malla, sin contar las franjas; el plano, a
+  275 mm (columna de 700). La malla ocupaba el nivel de las franjas diagonales, nadie revisaba que las patas cupieran y las barras
+  de la columna no se distinguían de los pasadores.
+- **Decisiones del usuario (2026-12-22):**
+  1. **Mandan la cartilla y los planos:** el modelo y el cálculo ponen el gancho donde ellos lo expresan, y la ubicación es una
+     sola en el modelo, z_min, los anclajes a tracción y a compresión, el despiece, la cartilla, el `.dli`, los planos y la memoria.
+  2. **Dos refuerzos distintos:** las barras de la columna entran al cabezal con su gancho y cuentan; los pasadores se agregan solo
+     si aquellas no alcanzan, por área o por anclaje.
+  3. Con STM, sin `columns[].bars`: INCOMPLETE. En el diseño (`caps[].column.bars`), error de entrada.
+  4. **Cota:** los ganchos se apoyan sobre toda la pila inferior (franjas y malla).
+  5. **Línea en planta:** los pasadores, a c/2 − recubrimiento del cabezal; las barras de la columna, a c/2 − recubrimiento de la
+     columna − estribo − db/2. La tracción entra por el centroide, ponderado por área, de los grupos que la toman.
+  6. La malla comparte el nivel de las franjas paralelas y, si no las hay, va encima. La flexión usa la d real.
+  7. Si una pata no cabe se busca otra opción; FAIL solo si ninguna cabe. La de los verticales va hacia adentro y, si no cabe, hacia
+     afuera.
+- **Implementación:**
+  - **Pila** (`domain/footing/mesh.py`, `mat_stack`): las franjas conservan los niveles de D-201, así que la malla no mueve los
+    nudos. Una fila comparte nivel si ahí no hay franjas en otra dirección y su barra no es más gruesa que el nivel. Sin franjas da
+    lo mismo que antes.
+  - **Los dos grupos** (`domain/pile_cap/starters.py`; `CapColumn.starters`, que no se acepta como entrada): primero, solo las
+    barras de la columna, con pasadores por el área que falte. Si el modelo falla por anclaje o por ángulo en todos los niveles de
+    la capa, los pasadores toman toda la tracción y las barras de la columna entran sin contar en ella. Cada tirante toma la mitad
+    de cada grupo (D-201). El mínimo 0.005·Ag suma los dos y el anclaje a compresión se revisa en cada uno.
+  - **Convergencia:** se repite hasta que la cota y la línea supuestas sean las del armado propuesto (1e-6 mm); si en cinco pasadas
+    no coinciden, FAIL. Nunca un PASS con dos ubicaciones.
+  - **Pata:** verificación nueva «Gancho: cabida de la pata», con la pata de la cartilla. Los pasadores pueden cambiar a 180° o de
+    barra; las barras de la columna, solo a 180°, porque su diámetro es declarado.
+  - **Cartilla:** de las barras de la columna se despieza el arranque (el tramo en el cabezal, el pedestal y el empalme); el resto es
+    del diseño de la columna.
+- **Qué cambia de decisiones anteriores:**
+  - D-201 y D-203: el tirante vertical bajo la columna ya no son solo pasadores, y los propuestos cubren lo que falta a las barras
+    de la columna. El aviso de compatibilidad sin `columns[].bars` desaparece (es INCOMPLETE). En el diseño, el STM ya no parte de
+    los pasadores mínimos de `dowel_bars`.
+  - D-210, decisión 1: la línea es la del centroide de los grupos que toman la tracción. Decisión 8: z_min = la cota del gancho sobre
+    la pila + el mayor ℓdh de esos grupos.
+- **Alcance:** solo cabezales con STM; las zapatas y los cabezales por secciones no cambian. No se verifica la interferencia en planta
+  entre barras verticales y horizontales; la memoria lo dice.
+- **Ejemplos (aprobado por el usuario):** los STM de `una_columna` y sus copias en `pruebas/` declaran las barras de la columna, 12 #8
+  con 700 × 700 y 8 #8 con 500 × 500, y dejan de declarar pasadores (14 #5 y 8 #6). Son datos ilustrativos.
+- **Mediciones** (antes, el código de D-212). Ningún PASS pasa a FAIL y ningún diseño cambia de h:
+
+  | Caso | h (mm) | Capa (mm) | Acero vertical | Acero (kg) | Costo |
+  | --- | --- | --- | --- | --- | --- |
+  | `cabezal_stm_sismo` ACI | 1500 | 510 a 575 | 14 #5 a 12 #8 de la columna | 396.8 a 471.7 | — |
+  | `cabezal_stm_sismo` NSR-10 | 1500 | 512 a 577 | 14 #5 a 12 #8 de la columna | 396.8 a 471.7 | — |
+  | `diseno_cabezal_stm`, los dos | igual | sin capa | 14 #5 a 12 #8 de la columna | 297.2 a 360.4 | 42 891 487.51 a 43 168 910.68 |
+  | `diseno_cabezal_stm_sismo` ACI | 1200 | 460 a 462 | 14 #5 a 12 #8 de la columna y 12 #5 | 445.0 a 538.9 | 43 539 561.35 a 43 951 276.55 |
+  | `diseno_cabezal_stm_sismo` NSR-10 | 1500 | 512 a 577 | 14 #5 a 12 #8 de la columna | 396.8 a 471.7 | 44 225 607.95 a 44 553 907.29 |
+
+  - El acero sube sobre todo por el arranque de las barras de la columna, que antes no se contaba.
+  - **ACI con h = 1200:** las #8 no se anclan en ningún nivel y 12 pasadores #5 toman toda la tracción.
+  - **Tiempo:** los dos diseños con sismo, a la vez, pasan de 720 a 1321 s en ACI y de 703 a 1124 s en NSR-10.
+- **Oráculos:**
+  - Nuevo, `tests/oracles/derive_pile_cap_stack.py` → `tests/oracles/mechanics/pile_cap_stack.json`: las cotas de la pila, la d
+    ponderada, las líneas, el centroide y las patas.
+  - **Cambio registrado (aprobado por el usuario, 2026-12-22):** `derived_pile_cap_stm_cost.json`. La cartilla transcrita lleva 8 #8 de
+    la columna en lugar de 18 pasadores #5: el acero pasa de 294.54 a 282.85 kg y el costo de 21 771 776.57 a 21 720 518.03. El
+    concreto y los pilotes no cambian.
+- **Pruebas:** `tests/test_pile_cap_stm_stack.py`, que incluye la de consistencia de la ubicación. Ajustadas a esta decisión:
+  `test_pile_cap_stm.py` y `test_pile_cap_stm_search.py` (declaran `bars`), `test_stm_anchorage.py` (los dos grupos; sin `bars`,
+  INCOMPLETE) y `test_pile_cap_stm_tension.py` (z_min sobre la pila y los intentos con pasadores solos).
+  Suite completa: 2844 pasan y 14 se omiten (24 min), más las diez huellas regeneradas aparte, en serie (22 min).
+- **Huellas (cambio registrado, aprobado por el usuario):** cambian las diez de los cabezales STM (`cabezal_stm`,
+  `cabezal_stm_escenarios`, `cabezal_stm_sismo`, `cabezal_stm_tres_pilotes` y `diseno_cabezal_stm`, en los dos perfiles). Las seis de
+  los tres ejemplos que ya daban FAIL siguen en FAIL. Las demás no cambian.
+
 ## Consultas abiertas
 
 ### C-017: presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163)

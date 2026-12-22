@@ -2,8 +2,9 @@
 de la carga (el centro y cuatro esquinas, como MNL-17 E5).
 
 Con las esquinas a ±c/4 (el centroide de cada cuadrante) la entrada es la de D-200. Si alguna sale en tracción, no hay
-presión que la transmita: la toman los pasadores, así que esa esquina pasa a la línea de pasadores, ±(c/2 − recubrimiento −
-estribo − db/2), y el reparto se repite. Las comprimidas se quedan en ±c/4: moverlas también reduciría el tirante inferior
+presión que la transmita: la toman las barras que entran al cabezal, así que esa esquina pasa a su línea (el centroide de las
+barras de la columna y de los pasadores que toman la tracción, starters.centroid_line, D-213) y el reparto se repite. Las
+comprimidas se quedan en ±c/4: moverlas también reduciría el tirante inferior
 (decisión del usuario, D-210). Se mueve una esquina por vez, la más traccionada (las empatadas por simetría, juntas): si se
 movieran todas a la vez, en el caso biaxial alguna volvería a quedar comprimida (oráculo derive_pile_cap_column_points.py).
 """
@@ -28,7 +29,7 @@ Point = tuple[float, float]
 class ColumnEntry:
     """La entrada de una columna en una combinación: los cinco puntos respecto a su eje (mm), la fuerza vertical de cada uno
     (N, hacia arriba positiva: compresión negativa), la fracción del cortante de cada uno (su resultante pasa por el eje, sin
-    torsión), las esquinas en la línea de pasadores y el motivo si el reparto no vale."""
+    torsión), las esquinas en la línea de las barras traccionadas y el motivo si el reparto no vale."""
 
     points: tuple[Point, ...]
     forces: tuple[float, ...]
@@ -54,7 +55,7 @@ def linear(points: Sequence[Point], load: tuple[float, float, float]) -> tuple[f
 
 def enter(size: tuple[float, float], line: Point, load: tuple[float, float, float]) -> ColumnEntry:
     """La entrada de una columna de sección size = (cx, cy) con load = (N, N·ex, N·ey), N en compresión positiva (N, N·mm), y
-    sus pasadores a line = (x, y) de su eje."""
+    las barras que toman su tracción a line = (x, y) de su eje."""
     scale = max(abs(load[0]), abs(load[1]) / size[0], abs(load[2]) / size[1])
     moved: set[int] = set()
     while True:
@@ -68,17 +69,17 @@ def enter(size: tuple[float, float], line: Point, load: tuple[float, float, floa
         moved |= {i for i in pulled - moved if pressed[1 + i] <= lowest + _TIE * scale}
     problem = ""
     if pressed[0] < -_ZERO * scale:
-        problem = ("tracción neta en la columna: también tira el punto central, donde no hay pasadores (D-210); su reparto en la "
-                   "línea de pasadores no está implementado")
+        problem = ("tracción neta en la columna: también tira el punto central, donde no hay barras (D-210); su reparto en la "
+                   "línea de las barras no está implementado")
     elif moved - pulled:
-        problem = ("una esquina de la columna en la línea de pasadores termina comprimida (flexión biaxial con una excentricidad "
+        problem = ("una esquina de la columna en la línea de las barras termina comprimida (flexión biaxial con una excentricidad "
                    "mayor que la columna, D-210)")
     return ColumnEntry(tuple(points), tuple(-value for value in pressed), linear(points, (1.0, 0.0, 0.0)), frozenset(moved), problem)
 
 
-def dowel_line(detailing: Detailing, bars: Sequence[RebarSpec], size: tuple[float, float], cover: float | None,
-               designation: str) -> tuple[Point, str]:
-    """La distancia del eje de la columna a la línea de sus pasadores en x y en y, c/2 − recubrimiento − estribo − db/2, y el
+def column_bar_line(detailing: Detailing, bars: Sequence[RebarSpec], size: tuple[float, float], cover: float | None,
+                    designation: str) -> tuple[Point, str]:
+    """La distancia del eje de la columna a la línea de sus barras en x y en y, c/2 − recubrimiento − estribo − db/2, y el
     aviso si el recubrimiento no se declaró (D-210): cover va hasta el estribo; sin él, el mínimo del perfil. El estribo es el
     menor que el perfil admite para esa barra longitudinal."""
     specs = {spec.designation: spec for spec in bars}

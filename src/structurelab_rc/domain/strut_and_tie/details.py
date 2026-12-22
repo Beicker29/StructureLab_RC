@@ -27,7 +27,10 @@ class TieBars:
     """Refuerzo declarado de un tirante: designación del catálogo y número de barras; centroid_depth, la distancia de la
     cara del concreto al centroide del refuerzo (wt = 2·centroid_depth, R23.8.1 / C-RA.4.2); el extremo (recto o gancho
     estándar), el recubrimiento libre (lateral y del extremo) y la separación libre entre barras; el número de capas, iguales
-    y alineadas con el centroide en centroid_depth, y la separación libre entre ellas (D-197). count es el total."""
+    y alineadas con el centroide en centroid_depth, y la separación libre entre ellas (D-197). count es el total. En los tirantes
+    verticales del cabezal (D-213): low y high, la cota donde termina la barra por abajo y por arriba (None: hasta la cara del
+    prisma menos el recubrimiento), y extra, los otros grupos de barras que toman el mismo tirante, cada uno con su anclaje
+    (solo en la verificación 3D)."""
 
     designation: str
     count: int
@@ -37,6 +40,9 @@ class TieBars:
     clear_spacing: float = 50.0
     layers: int = 1
     layer_spacing: float = 0.0
+    low: float | None = None
+    high: float | None = None
+    extra: "tuple[TieBars, ...]" = ()
 
 
 @dataclass(frozen=True)

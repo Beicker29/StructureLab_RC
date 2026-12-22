@@ -100,7 +100,7 @@ def _connection_checks(basis: Basis, cap: PileCap, analysis: CapAnalysis) -> lis
     supports, checks = [], []
     for index, column in enumerate(cap.columns):
         note = "" if single else f"Columna {column.id}"
-        supports.append((Support(column.cx, column.cy, column.offset_x, column.offset_y, column.dowels, note),
+        supports.append((Support(column.cx, column.cy, column.offset_x, column.offset_y, column.dowels, note, starters=column.starters),
                          [(item.case.case, pu) for item in analysis.factored if (pu := item.case.bearing[index]) is not None]))
         missing = [item.case.case for item in analysis.factored if item.case.bearing[index] is None]
         if missing:

@@ -10,7 +10,7 @@ diámetro de estribo más hacia adentro desde las caras inferior y superior y, l
 """
 
 import math
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 
 from structurelab_rc.model.catalog import RebarSpec
@@ -34,6 +34,7 @@ class BarRow:
     band: tuple[float, float] | None
     band_positions: tuple[float, ...]
     extra_area: float = 0.0  # las franjas del cabezal en esta dirección, Σ As·cos²θ (Wood–Armer, D-201)
+    mesh_depth: float | None = None  # con franjas, la d de las barras de la malla; depth es la del conjunto (D-213)
 
     @property
     def area(self) -> float:
@@ -42,6 +43,21 @@ class BarRow:
     @property
     def band_area(self) -> float:
         return len(self.band_positions) * self.bar_area
+
+    @property
+    def bar_depth(self) -> float:
+        """La distancia de la cara opuesta al centro de las barras de la malla: depth, salvo con franjas (D-213)."""
+        return self.depth if self.mesh_depth is None else self.mesh_depth
+
+
+@dataclass(frozen=True)
+class MatStack:
+    """La pila de barras de una cara (D-213), en distancias a esa cara (mm): el centroide de cada franja (en el orden de
+    mat.bands), el centro de las barras de la malla de cada dirección y el extremo libre de la pila."""
+
+    bands: tuple[float, ...]
+    rows: dict[str, float]
+    top: float
 
 
 def uniform_positions(low: float, high: float, spacing: float) -> list[float]:
@@ -117,41 +133,85 @@ def _row(footing: FootingBody | CombinedFooting, direction: str, bar: tuple[BarS
                   tuple(positions), band, tuple(inner))
 
 
+def stacked_levels(heights: Iterable[tuple[int, float]], start: float) -> dict[int, tuple[float, float]]:
+    """Los niveles de las franjas de una cara, apilados desde start (D-201): por nivel, su base y su altura, la de su franja
+    más alta. heights son los pares (nivel, altura) de las franjas."""
+    tallest: dict[int, float] = {}
+    for level, height in heights:
+        tallest[level] = max(tallest.get(level, 0.0), height)
+    out, base = {}, start
+    for level in sorted(tallest):
+        out[level] = (base, tallest[level])
+        base += tallest[level]
+    return out
+
+
+def layered_height(layers: int, diameter: float, layer_spacing: float) -> float:
+    """La altura de una franja de n capas con separación libre s entre ellas: n·db + (n − 1)·s (D-201)."""
+    return layers * diameter + (layers - 1) * layer_spacing
+
+
+def mat_stack(mat: Mat, bars: Sequence[RebarSpec], start: float) -> MatStack:
+    """La pila de barras de una cara desde start, el recubrimiento libre (D-213, decisión del usuario): las franjas en sus
+    niveles (D-201), que la malla no mueve; las barras de la malla de cada dirección, en el nivel más bajo cuyas franjas son
+    todas paralelas a ellas y donde caben; si no lo hay, en un nivel propio encima, primero la dirección de `first`. Así dos
+    barras que se cruzan nunca quedan en el mismo nivel. Sin franjas, la malla de siempre."""
+    specs = {bar.designation: bar.diameter_mm for bar in bars}
+    heights = [layered_height(band.layers, specs[band.designation], band.layer_spacing) for band in mat.bands]
+    levels = stacked_levels(zip((band.level for band in mat.bands), heights, strict=True), start)
+    centres = tuple(levels[band.level][0] + height / 2 for band, height in zip(mat.bands, heights, strict=True))
+    top = start if not levels else sum(levels[max(levels)])
+    rows: dict[str, float] = {}
+    for direction in (mat.first, "y" if mat.first == "x" else "x"):
+        diameter = specs[getattr(mat, direction).designation]
+        shared = next((base for level, (base, height) in levels.items() if diameter <= height + _TOLERANCE
+                       and all(_parallel(band, direction) for band in mat.bands if band.level == level)), None)
+        rows[direction] = (top if shared is None else shared) + diameter / 2
+        if shared is None:
+            top += diameter
+    return MatStack(centres, rows, top)
+
+
 def mat_rows(footing: FootingBody | CombinedFooting, mat: Mat, bars: Sequence[RebarSpec]) -> dict[str, BarRow]:
     """Las dos direcciones de una malla; la de `first` va más cerca de la cara. Las barras deben estar en el catálogo.
-    La zapata combinada no tiene franja central (su refuerzo bajo cada columna va aparte, D-080)."""
+    La zapata combinada no tiene franja central (su refuerzo bajo cada columna va aparte, D-080). Con franjas (D-201), depth es
+    la d real de la dirección: el centroide de las barras de la malla y de las franjas, ponderado con As·cos²θ (D-213)."""
     specs = {bar.designation: bar for bar in bars}
-    order = (mat.first, "y" if mat.first == "x" else "x")
-    first_diameter = specs[getattr(mat, mat.first).designation].diameter_mm
     stirrup = stirrup_diameter(footing, bars)
     # La malla inferior del cabezal va sobre la cabeza de los pilotes (D-138); en la zapata, bottom_face_cover es cover.
     face = footing.bottom_face_cover if isinstance(footing, FootingBody) and mat is footing.bottom else footing.cover
     cover = face + stirrup
     # En la T invertida los estribos van en el alma: no encierran por los lados las barras de la zarpa (D-093).
     lateral = 0.0 if isinstance(footing, CombinedFooting) and footing.beam is not None else stirrup
+    stack = mat_stack(mat, bars, cover)
     rows = {}
-    for index, direction in enumerate(order):
+    for direction, from_face in stack.rows.items():
         bar_set: BarSet = getattr(mat, direction)
-        spec = specs[bar_set.designation]
-        from_face = cover + spec.diameter_mm / 2 if index == 0 else cover + first_diameter + spec.diameter_mm / 2
-        rows[direction] = _row(footing, direction, (bar_set, spec), (from_face, lateral))
+        rows[direction] = _row(footing, direction, (bar_set, specs[bar_set.designation]), (from_face, lateral))
     if mat.bands:  # las franjas del cabezal (D-201): cada una aporta As·cos²θ en la dirección de las barras de la fila
         for direction, row in rows.items():
-            extra = sum(band_area(band.count * specs[band.designation].area_mm2,
-                                  band.angle if direction == "x" else math.pi / 2 - band.angle) for band in mat.bands)
-            rows[direction] = replace(row, extra_area=extra, positions=_outside_bands(row, mat.bands))
+            areas = [band_area(band.count * specs[band.designation].area_mm2,
+                               band.angle if direction == "x" else math.pi / 2 - band.angle) for band in mat.bands]
+            own = replace(row, extra_area=sum(areas), positions=_outside_bands(row, mat.bands), mesh_depth=row.depth)
+            moment = own.bar_area * len(own.positions) * row.depth + sum(
+                area * (footing.h - z) for area, z in zip(areas, stack.bands, strict=True))
+            rows[direction] = replace(own, depth=moment / own.area) if own.area > 0 else own
     return rows
 
 
 _PARALLEL_BAND = math.radians(1.0)  # una franja a menos de esto de la dirección de la fila la reemplaza en su ancho
 
 
+def _parallel(band: Band, direction: str) -> bool:
+    across = band.angle if direction == "x" else abs(math.pi / 2 - band.angle)
+    return min(across, math.pi - across) <= _PARALLEL_BAND
+
+
 def _outside_bands(row: BarRow, bands: Sequence[Band]) -> tuple[float, ...]:
     """Las barras de la malla de fondo fuera de las franjas paralelas a su dirección (D-201: la franja arma su ancho)."""
     zones = []
     for band in bands:
-        across = band.angle if row.direction == "x" else abs(math.pi / 2 - band.angle)
-        if min(across, math.pi - across) <= _PARALLEL_BAND:
+        if _parallel(band, row.direction):
             line = (band.start[1] + band.end[1]) / 2 if row.direction == "x" else (band.start[0] + band.end[0]) / 2
             zones.append((line - band.width / 2, line + band.width / 2))
     return tuple(p for p in row.positions if not any(low - _TOLERANCE <= p <= high + _TOLERANCE for low, high in zones))

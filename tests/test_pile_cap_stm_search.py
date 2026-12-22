@@ -38,6 +38,7 @@ def _data(**design: Any) -> dict[str, Any]:
     data: dict[str, Any] = json.loads(frozen("aci_318_25", "cabezales", "diseno_cabezal_columna.json").read_text(encoding="utf-8"))
     data["seismic"] = {"level": "ordinary", "justification": "Prueba: el STM en el sistema sismorresistente no esta implementado."}
     data["caps"] = data["caps"][:1]
+    data["caps"][0]["column"]["bars"] = {"designation": "#8", "count": 8}  # D-213: con el STM se declaran
     data["pile_cap_design"] |= {"method": "stm", "stm": {"combinations": "joint"}, "fc_options": [28.0], "max_piles": 6,
                                 "h_min": 800.0, "h_max": 1100.0, "h_step": 100.0, **design}
     return data
@@ -69,13 +70,20 @@ def test_stm_design_requires_combinations() -> None:
         PileCapDesignProject.model_validate(_data(stm={}))
 
 
+def test_stm_design_requires_the_column_bars() -> None:
+    data = _data()
+    del data["caps"][0]["column"]["bars"]
+    with pytest.raises(ValidationError, match="column.bars"):
+        PileCapDesignProject.model_validate(data)
+
+
 def test_stm_data_lets_the_stm_propose_the_reinforcement() -> None:
     ctx = _context(_data())
     arrangement = search.candidates(ctx, 4)[0]
     data = stm_search.stm_data(ctx, search._Candidate(ctx.project.caps[0], arrangement, 28.0, 900.0))
     assert data["method"] == "stm" and "bottom" not in data and "top" not in data
-    dowels = data["columns"][0]["dowels"]  # los mínimos del diseño por secciones; el STM los aumenta si un tirante lo pide
-    assert dowels is not None and dowels["designation"] in ctx.design.dowel_bars and dowels["end"] == ctx.design.ends.dowels
+    column = data["columns"][0]  # D-213: las barras de la columna, declaradas; los pasadores los agrega el STM si faltan
+    assert column["bars"] == {"designation": "#8", "count": 8} and column.get("dowels") is None
     assert "search_time_limit" not in data["stm"]
     assert data["stm"]["reinforcement"]["bars"] == list(ctx.design.bars)  # sin declararlas, las barras del diseño
     cap = PileCap.model_validate(data)

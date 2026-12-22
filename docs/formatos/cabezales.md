@@ -28,7 +28,7 @@ Tiene los campos de la zapata aislada ([zapatas](zapatas.md)): `id`, `quantity` 
 | --- | --- | --- |
 | `cover` | mm | Recubrimiento libre de las caras laterales y la superior. |
 | `clipped_corners` | mm | Opcional (D-141): esquinas recortadas, cada una `{corner, along_x, along_y}` con `corner` = `+x+y`, `-x+y`, `-x-y` o `+x-y` y lo que el recorte quita de cada borde. El contorno es el rectángulo menos esos triángulos; la columna y los pilotes deben quedar dentro. |
-| `columns[]` | | Una o varias columnas: `id`, `cx`, `cy`, `offset_x`, `offset_y` (mm, respecto al centroide del cabezal), `dowels`, `loads`, `cover` (mm, opcional, D-210: el recubrimiento de la columna hasta el estribo; con `method: stm` ubica los pasadores cuando la columna tira del cabezal, y sin él se toma el mínimo del perfil con aviso) y `bars` (opcional, D-203: `{designation, count}`, las barras longitudinales de la columna; con `method: stm` se revisa con ellas que los pasadores propuestos sean compatibles en área y diámetro). Dentro del contorno y sin traslaparse. `pedestal_height` vale para todas. |
+| `columns[]` | | Una o varias columnas: `id`, `cx`, `cy`, `offset_x`, `offset_y` (mm, respecto al centroide del cabezal), `dowels`, `loads`, `cover` (mm, opcional, D-210: el recubrimiento de la columna hasta el estribo; con `method: stm` ubica las barras de la columna, y sin él se toma el mínimo del perfil con aviso) y `bars` (`{designation, count}`, las barras longitudinales de la columna; obligatorio con `method: stm`, INCOMPLETO si faltan: entran al cabezal con su gancho y toman su tracción, D-213). Con `method: stm`, `dowels` es opcional: los pasadores adicionales a las barras de la columna. Dentro del contorno y sin traslaparse. `pedestal_height` vale para todas. |
 | `loads_from` | | Obligatorio: de dónde llegan las cargas, `column` (las de cada columna, `columns[].loads`) o `piles` (las de cada pilote, `piles[].loads`; desde ETABS, el Unique Name de cada pilote y `etabs_station`). Lo demás debe ser coherente con él. |
 | `bottom_cover` | mm | Recubrimiento libre de la cara inferior a la malla inferior, mayor que el empotramiento: la malla va sobre la cabeza de los pilotes. |
 | `pile.shape` | | `circular` o `square`. |
@@ -141,20 +141,24 @@ se mantienen sobre el cabezal con el armado propuesto.
   su nudo central con su reacción del cabezal rígido (+ΔR) y cada columna en cinco puntos (centro y ±c/4) que cierran el
   equilibrio (el peso baja por las columnas). Una combinación del STM por caso mayorado.
 - **Tirantes:** horizontales en cualquier dirección en planta (con un desempate hacia x e y) o verticales; los
-  verticales solo bajo la columna (la mitad de sus pasadores) o sobre un pilote (`pile.anchorage`). Las barras oblicuas
+  verticales solo bajo la columna (la mitad de sus barras y de sus pasadores) o sobre un pilote (`pile.anchorage`). Las barras oblicuas
   en 3D son bielas.
 - **Franjas:** una por cadena de tirantes horizontales colineales, en su dirección, de cara a cara menos el recubrimiento,
   con las barras del mayor Ats,req de la cadena (en capas si hace falta, hasta `max_layers`). Ancho: el del pilote si
   la cadena termina en pilotes; si no, wt = 2·(h − d). Las que se cruzan en planta van en niveles distintos, apilados
   desde el recubrimiento; si una no cabe, «Tirante: franja» FAIL.
+- **La pila de barras de cada cara (D-213):** las franjas conservan sus niveles. Cada fila de la malla comparte el nivel de las
+  franjas paralelas si ahí no hay franjas en otra dirección y su barra no es más gruesa que el nivel; si no, va en un nivel
+  propio encima. Dos barras que se cruzan nunca quedan en el mismo nivel. La flexión usa la d real: el centroide, ponderado por
+  As·cos²θ, de la malla y las franjas.
 - **Malla de fondo:** fuera de las franjas paralelas, la menor barra permitida con As = mín(As,mín, ρt·b·h) por metro y
   la separación máxima del perfil (D-140); la superior, solo si el modelo pide tirantes arriba o si la pide el momento
   negativo por secciones, descontando las franjas superiores (D-210).
-- **Columna en tracción (D-210):** si algún caso deja una esquina de la columna en tracción, esa esquina entra por la línea de
-  pasadores, a c/2 − `cover` − estribo mínimo − db/2 del eje, y las comprimidas siguen en ±c/4, con su aplastamiento
+- **Columna en tracción (D-210):** si algún caso deja una esquina de la columna en tracción, esa esquina entra por el centroide,
+  ponderado por área, de las barras que toman la tracción (D-213, abajo), y las comprimidas siguen en ±c/4, con su aplastamiento
   («Cabezal: aplastamiento en la columna»). Con toda la columna en tracción neta, INCOMPLETE.
   - Si el modelo no cumple con acero solo abajo y arriba, se agrega una **capa intermedia** de franjas en x y en y, en dos
-    niveles de barras: en el nivel más bajo donde el pasador ya está desarrollado sobre su gancho y, si ahí no cumple, cada
+    niveles de barras: en el nivel más bajo donde las barras verticales ya están desarrolladas sobre su gancho y, si ahí no cumple, cada
     50 mm más arriba (hasta cinco veces). Entra en el despiece («franja intermedia N»), la cartilla y el plano (vista de la
     capa). No se declara como entrada.
   - Un tirante a más de 5 mm de la capa que lo arma no cumple («Tirante: franja»).
@@ -176,17 +180,29 @@ se mantienen sobre el cabezal con el armado propuesto.
   barras y el Ats,req que cubre en cada uno) y en cada vertical su `scenario`; las figuras van por escenario,
   `stm_<cabezal>_<escenario>_planta.svg` y `_alzado.svg`. Guía para elegir: ver [stm](stm.md).
 - **Lo que propone el armado (D-203):**
-  - **Pasadores:** si un tirante vertical cae bajo la columna, los pasadores cubren 2 × su mayor Ats,req (el tirante toma la
-    mitad, D-201) además del mínimo de siempre (0.005·Ag y la compresión sobre φBn); los declarados se conservan si
-    alcanzan, y si no se proponen los de menor área entre `stm.reinforcement.bars`. El cabezal los lleva y se verifican
-    como los declarados (área, anclaje a compresión, aplastamiento). Con `columns[].bars`, aviso «es diseño de la
-    columna» si piden más área o un diámetro mayor que las barras de la columna; sin ellas, aviso de que la compatibilidad
-    no se revisó.
+  - **Barras de la columna y pasadores (D-213):** son dos grupos. Las **barras de la columna** (`columns[].bars`) entran al
+    cabezal con gancho de 90° (o de 180° si la pata no cabe), a c/2 − `cover` − estribo mínimo − db/2 del eje. Los **pasadores**,
+    a c/2 − recubrimiento del cabezal, se agregan solo si aquellas no alcanzan:
+    - por área: lo que falte para 2 × el mayor Ats,req de los tirantes verticales (cada uno toma la mitad, D-201), 0.005·Ag y la
+      compresión sobre φBn;
+    - por anclaje: si con las barras de la columna el modelo falla por anclaje o por ángulo en todos los niveles, los pasadores
+      toman toda la tracción y las barras de la columna siguen entrando, sin contar en ella.
+
+    Los pasadores declarados se conservan y cuentan. Los propuestos salen de `stm.reinforcement.bars`, con aviso «es diseño de la
+    columna» si el tirante pide más que las barras de la columna.
+  - **Una sola ubicación:** la cota del gancho (sobre toda la pila inferior), la línea y la orientación de la pata de cada grupo se
+    calculan una vez y las usan el modelo, los anclajes, la memoria, la cartilla, el `.dli` y los planos. Si el modelo no cierra con
+    la ubicación del armado que propone, FAIL.
+  - **Cabida de la pata:** «Gancho: cabida de la pata» compara la pata con el espacio dentro del recubrimiento. La de las barras
+    verticales va hacia adentro y, si no cabe, hacia afuera; antes de fallar se prueban el gancho de 180° y, en los pasadores, otras
+    barras.
+  - No se verifica la interferencia en planta entre las barras verticales y las horizontales.
   - **Anclaje del pilote:** con un tirante vertical sobre un pilote, `pile.anchorage` se conserva si alcanza; si no, se
     propone (n = máx(`min_count`, ⌈Ats,req/Ab⌉), la designación de menor área) con el aviso «es diseño del pilote».
   - **Extremo de las franjas:** sin `end` declarado, por franja: recto → gancho de 90° → gancho de 180° → diámetro menor con
     más barras, el primero que ancla con el largo que mide la verificación; si nada alcanza, FAIL con las salidas.
-  - En la salida, `reinforcement.dowels` (columna y pasadores propuestos), `reinforcement.pile_anchorage`, el `end` de cada
+  - En la salida, `reinforcement.dowels` (columna y pasadores propuestos), `reinforcement.starters` (los dos grupos: barra, número,
+    `end`, `foot`, la cota del gancho en mm, `line`, `leg` y `tension`, si toma la tracción), `reinforcement.pile_anchorage`, el `end` de cada
     franja y el `Ats,req [mm2]` de cada tirante vertical.
 
 ## Dibujo (D-138, D-166)
@@ -235,7 +251,7 @@ tienen solución).
 | `bars`, `spacing_step` | | Barras de las mallas y paso de su separación (mm). |
 | `ends` | | Extremos de las barras: `bottom`, `top` y `dowels` (D-134). |
 | `dowel_bars` | | Barras de los pasadores. |
-| `method` | | `sections` (por omisión, la guía CRSI, D-141) o `stm`: cada candidata es un cabezal con el modelo de bielas y tirantes, que propone su armado (D-201, D-203; D-209). Con `stm` no se usan `spacing_step` ni `ends.bottom` y `ends.top`; `dowel_bars` y `ends.dowels` dan los pasadores mínimos de partida (0.005·Ag y el aplastamiento), que el STM aumenta si un tirante vertical lo pide. El proyecto exige `detailing` (el acero se cuesta con la cartilla del armado propuesto). Con sismo, use `combinations = scenarios`: con `joint` el modelo de varios casos no proporcionales sale difuso y no cumple (D-209). |
+| `method` | | `sections` (por omisión, la guía CRSI, D-141) o `stm`: cada candidata es un cabezal con el modelo de bielas y tirantes, que propone su armado (D-201, D-203; D-209). Con `stm` no se usan `spacing_step`, `ends` ni `dowel_bars`: el STM propone los pasadores que falten a las barras de la columna (`column.bars`, obligatorias, D-213). El proyecto exige `detailing` (el acero se cuesta con la cartilla del armado propuesto). Con sismo, use `combinations = scenarios`: con `joint` el modelo de varios casos no proporcionales sale difuso y no cumple (D-209). |
 | `stm` | | Con `method = stm`: las opciones del STM del cabezal (`grid_spacing`, `joint_fraction`, `geometry`, `time_limit`, `chain_angle`, `reinforcement`), con `combinations` obligatorio, y `search_time_limit` (s, 3600 por omisión), el tope de tiempo de toda la búsqueda. Sin `reinforcement.bars`, las franjas y los pasadores usan `bars`. |
 
 | Campo de `caps[]` | Descripción |
@@ -243,7 +259,7 @@ tienen solución).
 | `id` | Identificador único. |
 | `quantity` | Obligatorio (D-159): las veces que se construye; pasa al cabezal diseñado. |
 | `loads_from` | `column`: `loads` de la columna; el diseño elige el número y el arreglo de los pilotes y el cabezal. `piles`: `piles[]` con `id`, `x`, `y` (mm, desde el eje de la columna) y `loads`, y `reactions_include_weight`; el arreglo queda declarado y se diseña solo el cabezal. |
-| `column` | `cx`, `cy` (mm) y `cover` (opcional, D-210, como `columns[].cover`). Con cargas de la columna va en el centroide del grupo. El diseño es de una columna (D-141): por eso `column` y no `columns`; el cabezal diseñado sale con `columns` de una columna, `C1`. Los cabezales de varias columnas se verifican (D-143) y su diseño queda para una fase siguiente. |
+| `column` | `cx`, `cy` (mm), `cover` (opcional, D-210, como `columns[].cover`) y `bars` (obligatorio con `method = stm`, D-213, como `columns[].bars`). Con cargas de la columna va en el centroide del grupo. El diseño es de una columna (D-141): por eso `column` y no `columns`; el cabezal diseñado sale con `columns` de una columna, `C1`. Los cabezales de varias columnas se verifican (D-143) y su diseño queda para una fase siguiente. |
 | `clipped_corners` | Solo con cargas de los pilotes: los recortes declarados (D-141). |
 
 Arreglos que se prueban con cargas de la columna (familias generadas con L y E; las distancias irracionales se redondean

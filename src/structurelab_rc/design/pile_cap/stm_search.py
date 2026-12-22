@@ -1,8 +1,9 @@
 """Diseño de cabezales con el modelo de bielas y tirantes (fase F8b, D-209).
 
-Cada candidata es un cabezal con method = "stm": el STM propone su armado (las franjas, la malla de fondo, los pasadores y
-el anclaje del pilote, D-201 y D-203) y la verificación de D-138 lo aprueba. Los arreglos, los espesores y los f'c son
-los del diseño por secciones (D-141, design/pile_cap/search.py); cambian el orden y la poda:
+Cada candidata es un cabezal con method = "stm": el STM propone su armado (las franjas, la malla de fondo, los pasadores que
+hagan falta además de las barras de la columna, D-213, y el anclaje del pilote, D-201 y D-203) y la verificación de D-138 lo
+aprueba. Los arreglos, los espesores y los f'c son los del diseño por secciones (D-141, design/pile_cap/search.py); cambian el
+orden y la poda:
 
 - las candidatas de un cabezal y un f'c (arreglo y espesor) se toman de menor a mayor cota inferior del costo (pilotes,
   concreto y retracción mínima, `search.lower_bound`), y la búsqueda para en la primera cuya cota no baja del mejor costo
@@ -110,10 +111,9 @@ class _Screened:
 
 def stm_data(ctx: Context, candidate: _Candidate) -> dict[str, Any]:
     """La candidata en el formato de entrada del cabezal con method = "stm" (D-200): sin mallas, que propone el STM (D-201);
-    con los pasadores mínimos del diseño por secciones (0.005·Ag y el aplastamiento, con dowel_bars y ends.dowels), que el
-    STM aumenta si un tirante vertical lo pide (D-203): sin tirante vertical bajo la columna el STM no los propone; y con
-    las opciones del STM del diseño sin su tope de tiempo; sin declarar reinforcement.bars, las barras de bars (D-209)."""
-    data = search.cap_data(ctx, candidate, (search._provisional(ctx), None), search.least_dowels(ctx, candidate))
+    con las barras de la columna y sin pasadores, que el STM agrega si aquellas no alcanzan (D-213); y con las opciones del STM del
+    diseño sin su tope de tiempo; sin declarar reinforcement.bars, las barras de bars (D-209)."""
+    data = search.cap_data(ctx, candidate, (search._provisional(ctx), None), None)
     del data["bottom"], data["top"]
     options = ctx.design.stm.model_dump(mode="json", exclude={"search_time_limit"})
     if "bars" not in ctx.design.stm.reinforcement.model_fields_set:

@@ -142,7 +142,8 @@ def label_marks(items: list[Marked]) -> tuple[str, ...]:
 
 def label_text(items: list[Marked], count: int | None = None, positions: tuple[float, ...] | None = None) -> str:
     """El rótulo de un grupo (D-150): cantidad, barra (E delante en los estribos), separación si tiene más de dos barras,
-    "pasadores" en los pasadores, la longitud de corte de cada marca y las marcas: "22#6 C/.15 L=6.65 (ZC_m-01)". count y
+    el nombre del grupo en las barras verticales de una columna ("pasadores"), la
+    longitud de corte de cada marca y las marcas: "22#6 C/.15 L=6.65 (ZC_m-01)". count y
     positions, los de una zona de la planta (por omisión, todo el grupo)."""
     run, place = items[0].run, items[0].place
     marks = _label_pairs(items)
@@ -150,7 +151,7 @@ def label_text(items: list[Marked], count: int | None = None, positions: tuple[f
     spots = place.positions if positions is None else positions
     body = f"{total}{'E' if place.along == 'estribo' else ''}{run.designation}"
     if place.along == "z":
-        body += " pasadores"
+        body += f" {run.group}"
     elif len(spots) > _PAIR:  # dos barras o menos: sin separación
         body += f" C/{metres(_gap(spots))}"
     lengths = "+".join(metres(length) for _, length in marks)
@@ -671,7 +672,8 @@ def _stirrup(item: Marked, axis: str, drawn: set[Placement]) -> tuple[list[Entit
 
 
 def _dowels(item: Marked, axis: str, at: float) -> tuple[list[Entity], Point | None]:
-    """Los pasadores dibujados en el corte que pasa por su columna, con el gancho del pie hacia dentro de la columna."""
+    """Los pasadores (o las barras de la columna) dibujados en el corte que pasa por su columna, con el gancho del pie hacia dentro
+    de la columna, salvo que no quepa (outward, D-213)."""
     place = item.place
     centre, offset = place.positions, place.cross
     along, across = (0, 1) if axis == "x" else (1, 0)
@@ -682,7 +684,7 @@ def _dowels(item: Marked, axis: str, at: float) -> tuple[list[Entity], Point | N
     entities: list[Entity] = []
     for side in (-1.0, 1.0):
         u = centre[along] + side * offset[along]
-        points = ((u - side * leg, place.span[0]), (u, place.span[0]), (u, place.span[0] + straight))
+        points = ((u + (side if place.outward else -side) * leg, place.span[0]), (u, place.span[0]), (u, place.span[0] + straight))
         entities.append(Polyline(item.layer, points, mark=measured_mark(item, points)))
     return entities, (centre[along] + offset[along], (place.span[0] + place.span[1]) / 2)
 

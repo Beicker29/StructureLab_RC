@@ -91,8 +91,9 @@ NSR-10, Apéndice C-A, leídas de los PDF de `references/` en la fase F5.
     que cumple) y la malla superior por el momento negativo. Ejemplos `cabezal_stm_sismo` y `diseno_cabezal_stm_sismo`
     (2026-12-22).
   - [x] Tiempo del STM del cabezal (antes de F8c, D-211): el LP sin las columnas de acero nulo (D-212, 2026-12-22).
-  - [ ] F8c: el armado propuesto se puede construir (D-211): choque entre la malla y los tirantes, incluido el gancho del
-    pasador, y cabida de la pata del gancho. Salen las franjas concentradas declarables (el STM ya las propone; solo tendrían
+  - [x] F8c: el armado propuesto se puede construir (D-211, D-213): la pila de barras sin choques y con su d real, las barras de
+    la columna y los pasadores como dos grupos con una sola ubicación en el modelo, la cartilla y los planos, y la cabida de la
+    pata del gancho (2026-12-22). Salen las franjas concentradas declarables (el STM ya las propone; solo tendrían
     sentido en el método por secciones) y se aplaza el costo de las regiones 2D.
 
 Prioridad en el ROADMAP (decisión del usuario): F1–F3 (2D) ahora; F7 alineada con el módulo de cabezales.

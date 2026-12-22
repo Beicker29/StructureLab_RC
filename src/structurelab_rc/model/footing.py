@@ -142,9 +142,9 @@ class Dowels(_Input):
 
 
 class ColumnBars(_Input):
-    """Las barras longitudinales de la columna (D-203, opcionales): designación y número. Con ellas se revisa que los
-    pasadores que propone el STM del cabezal sean compatibles (área y diámetro); el diseño de la columna está fuera del
-    alcance."""
+    """Las barras longitudinales de la columna: designación y número (D-203). En un cabezal con el STM son obligatorias: entran
+    con su gancho y toman la tracción de la columna, y los pasadores se agregan solo si no alcanzan (D-213). El diseño de la
+    columna está fuera del alcance."""
 
     designation: str = Field(min_length=1)
     count: int = Field(ge=1)
@@ -202,8 +202,9 @@ class BarSet(_Input):
 class Band(_Input):
     """Una franja concentrada de barras (D-201, el refuerzo que propone el STM del cabezal): el eje en planta de start a
     end (mm, de extremo exterior a extremo exterior de las barras; puede ser oblicuo), el ancho en que caben sus barras,
-    la designación, el número de barras, las capas (D-197), el nivel en planta (0 junto a la cara; las franjas que se
-    cruzan van en niveles distintos), el extremo y el área requerida que la originó (mm², informativa)."""
+    la designación, el número de barras, las capas (D-197) y la separación libre entre ellas (layer_spacing), el nivel en planta
+    (0 junto a la cara; las franjas que se cruzan van en niveles distintos), el extremo y el área requerida que la originó
+    (mm², informativa)."""
 
     start: tuple[float, float]
     end: tuple[float, float]
@@ -211,6 +212,7 @@ class Band(_Input):
     designation: str = Field(min_length=1)
     count: PositiveInt
     layers: PositiveInt = 1
+    layer_spacing: NonNegativeFloat = 0.0
     level: NonNegativeInt = 0
     bar_end: BarEnd = "hook90"
     required: NonNegativeFloat = 0.0

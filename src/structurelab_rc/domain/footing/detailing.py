@@ -17,7 +17,8 @@ Reglas propias del despiece:
 
 Cada corrida lleva su ubicación (Placement) para el dibujo (D-126): las mismas posiciones que revisa la verificación.
 Los pasadores se dibujan en dos esquinas de la columna, a un recubrimiento de sus caras (esquemático: la disposición de
-los pasadores no está en el modelo).
+los pasadores no está en el modelo). En el cabezal con el STM, las barras de la columna y los pasadores van en la línea, a la cota
+y con la pata que usa el cálculo (D-213).
 """
 
 import math
@@ -49,12 +50,12 @@ from structurelab_rc.domain.footing.connection import bar_anchorage
 from structurelab_rc.domain.footing.flexure import FaceMoments, face_moments
 from structurelab_rc.domain.footing.inverted_t import flange_envelope
 from structurelab_rc.domain.footing.loads import combined_factored_cases, factored_cases
-from structurelab_rc.domain.footing.mesh import BarRow, mat_rows, positions_within, stirrup_diameter, top_rows
+from structurelab_rc.domain.footing.mesh import BarRow, mat_rows, mat_stack, positions_within, stirrup_diameter, top_rows
 from structurelab_rc.errors import StructuredError
 from structurelab_rc.model.catalog import RebarSpec
 from structurelab_rc.model.combined import CombinedColumn, CombinedFooting
 from structurelab_rc.model.footing import Band, Column, Dowels, Footing, FootingBody, Soil
-from structurelab_rc.model.pile_cap import PileCap
+from structurelab_rc.model.pile_cap import CapColumn, PileCap, Starter
 from structurelab_rc.model.project import Section
 from structurelab_rc.model.reinforcement import ReinforcementLayout, Stirrups
 
@@ -113,7 +114,8 @@ def _row_run(basis: Basis, row: BarRow, given: tuple[str, float, tuple[Hook | No
     if count == 0:
         return None
     # depth se mide desde la cara opuesta a la fila: abajo, z = h − d; arriba, z = d.
-    place = Placement(row.direction, row.positions, footing[0] - row.depth if bottom else row.depth, span or (-length / 2, length / 2))
+    level = footing[0] - row.bar_depth if bottom else row.bar_depth
+    place = Placement(row.direction, row.positions, level, span or (-length / 2, length / 2))
     bar = bar_anchorage(row, ("straight", spacing, bottom), footing, 1.0)
     lap = lap_splice(basis.profile, basis.materials, bar, (1.0 if ratio is None else ratio, 0.5 if count > 1 else 1.0))
     spec = _spec(basis.bars, row.designation)
@@ -127,18 +129,16 @@ def _row_run(basis: Basis, row: BarRow, given: tuple[str, float, tuple[Hook | No
 _BAND_STEEP = 1e6  # pendiente en planta por encima de la cual la franja va como barras paralelas a Y
 
 
-def _band_runs(basis: Basis, footing: FootingBody, bands: Sequence[Band], name: str, middle: float = 0.0) -> list[BarRun]:
+def _band_runs(basis: Basis, footing: FootingBody, bands: Sequence[Band], name: str, levels: Sequence[float]) -> list[BarRun]:
     """Las franjas que propone el STM del cabezal (D-201): una corrida por franja, recta u oblicua en planta (el Placement
     inclinado de D-167: barras x con pendiente; casi paralela a Y, barras y), de extremo a extremo de su eje, con el
-    extremo y las capas de la franja y el empalme por traslapo con la clase B (sin demanda por análisis en la corrida). Las de
-    la capa intermedia (D-210) van a los dos lados de su cota middle: el nivel 0 debajo y el 1 encima."""
+    extremo y las capas de la franja, a la cota de su nivel en la pila (mat_stack, D-213), y el empalme por traslapo con la
+    clase B (sin demanda por análisis en la corrida). Las de la capa intermedia (D-210) van a los dos lados de su cota: el
+    nivel 0 debajo y el 1 encima. levels, la cota de cada una."""
     runs = []
-    for number, band in enumerate(bands, start=1):
+    for number, (band, z) in enumerate(zip(bands, levels, strict=True), start=1):
         spec = _spec(basis.bars, band.designation)
         (x0, y0), (x1, y1) = band.start, band.end
-        z = footing.bottom_face_cover + spec.diameter_mm / 2 if name == "inferior" else footing.h - footing.cover - spec.diameter_mm / 2
-        if name == "intermedia":
-            z = middle + (spec.diameter_mm / 2 if band.level else -spec.diameter_mm / 2)
         if abs(x1 - x0) * _BAND_STEEP > abs(y1 - y0):
             slope = (y1 - y0) / (x1 - x0)
             place = Placement("x", ((y0 + y1) / 2,), z, (min(x0, x1), max(x0, x1)), slope=slope)
@@ -182,7 +182,17 @@ def column_labels(element: FootingBody | CombinedFooting) -> dict[str, str]:
     return {ids[0]: element.id} if len(ids) == 1 and not isinstance(element, CombinedFooting) else {column: column for column in ids}
 
 
-def _dowel_run(basis: Basis, dowels: Dowels | None, embed: float, pedestal: float, column: str) -> BarRun | None:
+def _starter_run(basis: Basis, footing: FootingBody, column: CapColumn, item: Starter, name: str) -> BarRun:
+    """Un grupo de barras que entra al cabezal con el STM (D-213), en su única ubicación. De las barras de la columna se
+    despieza el arranque: el tramo en el cabezal, el pedestal y el empalme, como en los pasadores."""
+    run = _dowel_run(basis, item, footing.h - item.foot, footing.pedestal_height, name)
+    assert run is not None
+    return replace(run, group=item.title, placement=Placement("z", (column.offset_x, column.offset_y), item.foot,
+                                                              (item.foot, item.foot + run.length), item.line,
+                                                              outward=item.leg == "outward"))
+
+
+def _dowel_run(basis: Basis, dowels: Dowels | Starter | None, embed: float, pedestal: float, column: str) -> BarRun | None:
     """Pasadores de una columna: tramo vertical (empotramiento hasta la malla inferior, pedestal y empalme a compresión)
     con el pie que declaran (D-134). Sin ubicación: la agrega _placed_dowels."""
     if dowels is None:
@@ -314,14 +324,21 @@ def footing_runs(basis: Basis, footing: FootingBody, envelope: Envelope | None, 
                                (spacing, name == "inferior", (h, cover), ratio), span)
                 if run is not None:
                     runs.append(run)
-        runs += _band_runs(basis, footing, mat.bands, name)
+        if mat.bands:
+            bottom = name == "inferior"
+            stack = mat_stack(mat, basis.bars, footing.bottom_face_cover if bottom else cover)
+            runs += _band_runs(basis, footing, mat.bands, name, [z if bottom else h - z for z in stack.bands])
     if isinstance(footing, PileCap) and footing.middle is not None:  # la capa intermedia del STM (D-210)
-        runs += _band_runs(basis, footing, footing.middle.bands, "intermedia", footing.middle.level)
+        halves = [_spec(basis.bars, band.designation).diameter_mm / 2 * (1 if band.level else -1) for band in footing.middle.bands]
+        runs += _band_runs(basis, footing, footing.middle.bands, "intermedia", [footing.middle.level + half for half in halves])
     rows = mat_rows(footing, footing.bottom, basis.bars)
     embed = h - footing.bottom_face_cover - rows["x"].diameter - rows["y"].diameter
     labels = column_labels(footing)
     for column in footing.all_columns:  # los pasadores de cada columna (D-143), con su rótulo (D-162)
         name = labels[str(getattr(column, "id", footing.id))]
+        if isinstance(column, CapColumn) and column.starters:
+            runs += [_starter_run(basis, footing, column, item, name) for item in column.starters]
+            continue
         dowels = _placed_dowels(_dowel_run(basis, column.dowels, embed, footing.pedestal_height, name), column, (h, embed), cover)
         runs += [] if dowels is None else [dowels]
     return runs

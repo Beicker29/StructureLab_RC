@@ -18,10 +18,10 @@ from structurelab_rc.domain.basis import Basis
 from structurelab_rc.domain.check import Check
 from structurelab_rc.domain.development import DevelopmentLength
 from structurelab_rc.domain.footing.detailing import footing_runs
-from structurelab_rc.domain.footing.mesh import mat_rows
+from structurelab_rc.domain.footing.mesh import mat_rows, mat_stack
 from structurelab_rc.domain.pile_cap import column_entry
 from structurelab_rc.domain.pile_cap.checks import cap_analysis, pile_cap_checks
-from structurelab_rc.domain.pile_cap.column_entry import dowel_line, enter
+from structurelab_rc.domain.pile_cap.column_entry import column_bar_line, enter
 from structurelab_rc.domain.pile_cap.stm import _proposal_checks
 from structurelab_rc.domain.status import Status
 from structurelab_rc.domain.strut_and_tie.checks import tie_development
@@ -106,10 +106,10 @@ def test_the_dowel_line_adds_the_tie_to_the_cover(profile: str) -> None:
     assert detailing.column_min_cover() == 40.0
     assert [detailing.min_column_tie(SPECS[name].diameter_mm) for name in ("#6", "#10", "#11")] == ["#3", "#3", "#4"]
     tie, db = SPECS["#3"].diameter_mm, SPECS["#9"].diameter_mm
-    line, notice = dowel_line(detailing, load_engine().bars, (700.0, 500.0), None, "#9")
+    line, notice = column_bar_line(detailing, load_engine().bars, (700.0, 500.0), None, "#9")
     assert line == pytest.approx((350.0 - 40.0 - tie - db / 2, 250.0 - 40.0 - tie - db / 2))
     assert "40 mm" in notice
-    line, notice = dowel_line(detailing, load_engine().bars, (700.0, 500.0), 55.0, "#9")
+    line, notice = column_bar_line(detailing, load_engine().bars, (700.0, 500.0), 55.0, "#9")
     assert line[0] == pytest.approx(350.0 - 55.0 - tie - db / 2)
     assert notice == ""
 
@@ -196,13 +196,23 @@ def test_every_horizontal_tie_lies_in_a_layer_with_its_bars(raised: tuple[Any, A
 
 
 def test_the_layer_level_is_the_hook_plus_its_development(raised: tuple[Any, Any, Any, list[Any]]) -> None:
-    basis, cap, analysis, _ = raised
+    """D-213: el gancho de las barras de la columna se apoya sobre la pila inferior."""
+    basis, _, analysis, _ = raised
     model = analysis.stm
-    dowels = dict(model.reinforcement.dowels)["C1"]
-    development = tie_development(basis, TieBars(dowels.designation, 1, cap.bottom_cover, end="hook90", cover=cap.cover),
-                                  SPECS[dowels.designation])
-    assert isinstance(development, DevelopmentLength)
-    assert model.reinforcement.middle.level == pytest.approx(cap.pile.embedment + cap.cover + development.length)
+    assert model.reinforcement.middle.level == pytest.approx(_least_level(basis, model), abs=1e-5)
+
+
+def _least_level(basis: Any, model: Any) -> float:
+    """z_min (D-210, D-213): la cota del gancho, sobre la pila inferior, más el mayor ℓdh de las barras que toman la tracción."""
+    foot = mat_stack(model.cap.bottom, basis.bars, model.cap.bottom_cover).top
+    lengths = []
+    for item in model.cap.columns[0].starters:
+        if item.tension:
+            found = tie_development(basis, TieBars(item.designation, 1, model.cap.bottom_cover, end=item.end, cover=model.cap.cover),
+                                    SPECS[item.designation])
+            assert isinstance(found, DevelopmentLength)
+            lengths.append(found.length)
+    return foot + max(lengths)
 
 
 def test_the_layer_is_detailed_and_drawn(raised: tuple[Any, Any, Any, list[Any]]) -> None:
@@ -269,31 +279,35 @@ def test_the_layer_rises_in_steps_until_a_level_passes(monkeypatch: pytest.Monke
 
 
 def test_the_layer_search_ends_and_reports_the_levels_tried(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Con las barras de la columna y, como falla el ángulo, otra vez con pasadores que toman toda la tracción (D-213)."""
     built, seen = _attempts(monkeypatch, None)
-    assert seen == [None, 0.0, 50.0, 100.0, 150.0, 200.0, 250.0]
+    levels = [0.0, 50.0, 100.0, 150.0, 200.0, 250.0]
+    assert seen == [None, *levels, *levels]
     assert built.status is Status.FAIL and built.layer is None
     assert "Con la capa intermedia tampoco cumple: Angulo biela-tirante (1)" in built.checks[0].note
-    assert "entre 360 y 610 mm" in built.checks[0].note
+    assert built.checks[0].note.count("entre 360 y 610 mm") == 2
+    assert "Con pasadores que toman toda la tracción tampoco: Angulo biela-tirante (1)" in built.checks[0].note
 
 
 @pytest.mark.parametrize("profile", ["aci_318_25", "nsr_10"])
 def test_small_dowels_pass_with_the_layer_above_its_minimum(profile: str) -> None:
-    """Con 14 #5 z_min queda en 360 mm, donde el modelo no cumple; más arriba sí, con el pasador todavía anclado."""
+    """Con 14 #5 declarados, además de las barras de la columna (D-213), el modelo no cumple en z_min; más arriba sí, con las barras
+    todavía ancladas."""
     data = _project(profile)
     data["pile_caps"][0]["columns"][0]["dowels"] = {"designation": "#5", "count": 14, "end": "hook90"}
-    _, cap, analysis, checks = _solve(data, 1350.0, 700.0)
+    basis, _, analysis, checks = _solve(data, 1350.0, 700.0)
     model = analysis.stm
     assert [check for check in checks if check.status is not Status.PASS] == []
-    assert model.reinforcement.middle.level > cap.pile.embedment + cap.cover + 300.0
+    assert model.reinforcement.middle.level > _least_level(basis, model) + 1.0
 
 
 @pytest.mark.skipif(not os.environ.get("STRUCTURELAB_SLOW"), reason="columna de 500, dos minutos: con STRUCTURELAB_SLOW=1")
 def test_a_small_column_passes_with_the_layer_well_above_its_minimum() -> None:
     """La columna de 500 con h = 1200 no cumple con la capa en z_min (el lazo pasador–biela no llega a 25°), pero sí 150 mm más
     arriba (una sola altura, precisión d de D-210)."""
-    _, cap, analysis, checks = _solve(_project(), 1200.0, 500.0)
+    basis, _, analysis, checks = _solve(_project(), 1200.0, 500.0)
     assert [check for check in checks if check.status is not Status.PASS] == []
-    assert analysis.stm.reinforcement.middle.level > cap.pile.embedment + cap.cover + 300.0
+    assert analysis.stm.reinforcement.middle.level > _least_level(basis, analysis.stm) + 1.0
 
 
 def test_the_layer_is_not_tried_when_the_struts_do_not_resist() -> None:
