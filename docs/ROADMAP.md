@@ -14,17 +14,17 @@ neutras que después reutilizan las vigas.
 **Prioridad actual (decisión del usuario, 2026-12-04): módulo de bielas y tirantes (STM)** (D-184; plan, fases y
 criterios en [docs/stm/SPEC.md](stm/SPEC.md)). Falta, en este orden:
 
-1. **F8c:** franjas concentradas declarables, choque entre la malla y los tirantes (incluido el gancho del pasador, que D-210
-   supone al nivel del recubrimiento y en obra se apoya sobre la malla), cabida de la pata del gancho y
-   el costo de las regiones 2D.
-2. **Tiempo del diseño STM del cabezal** (D-209): con el sismo completo, cada diseño tomó de 44 a 51 min con 7 procesos
+1. **Tiempo del diseño STM del cabezal** (D-209): con el sismo completo, cada diseño tomó de 44 a 51 min con 7 procesos
    (72 evaluaciones del STM en los cuatro diseños medidos), y el tope de tiempo se excede en lo que tardan las evaluaciones en curso
    (hasta 640 s medidos). La capa intermedia (D-210) agrega hasta seis modelos por candidata con la columna en tracción.
    Medido el 2026-12-22: con la capa, la mayoría de los LP iniciales terminan en Unknown y se repiten sin presolve (10 a 16 s
    cada uno). Además, el LP de partida de la GO no recibe `time_limit`, aunque D-191 lo define como el plazo total.
+2. **F8c, el armado propuesto se puede construir** (D-211): choque entre la malla y los tirantes, incluido el gancho del pasador
+   (D-210 lo supone al nivel del recubrimiento y en obra se apoya sobre la malla), y cabida de la pata del gancho.
 3. **Entrada de la columna por el bloque de compresión** (D-210, opción 1b): con excentricidad grande, los pasadores se
    dimensionan hoy para más tracción que la del bloque (852 frente a 237 kN con e = 395 mm).
 4. **F5c, combinaciones desde cargas base:** diferida hasta después de F6 (decisión del usuario, 2026-12-09).
+5. **Costo de las regiones 2D:** aplazado (D-211).
 
 Abiertos del STM 3D (D-203, D-204), para el diagnóstico (medidos en D-209):
 
@@ -40,6 +40,7 @@ Después, el usuario elige entre:
 1. Las etapas B2 y B3 del diseño del muro.
 2. Cerrar lo pendiente de cabezales (ver [Cabezales](#cabezales-sobre-pilotes)).
 3. El siguiente tipo de cimentación (ver [Tipos nuevos](#tipos-nuevos-uno-por-vez-d-052-d-055)).
+4. Franjas de refuerzo declaradas, con otro diámetro y separación, en la malla del cabezal por secciones (D-211).
 
 ## Validaciones del usuario
 

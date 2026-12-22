@@ -7092,6 +7092,23 @@
   tres pilotes en ACI no cumple ningún nivel de la capa. Se agregan las dos de `cabezal_stm_sismo`. Las demás no cambian,
   incluida `diseno_cabezal_stm`, que no tiene tracción.
 
+### D-211: alcance de F8c: el armado que propone el STM se puede construir
+
+- **Fecha:** 2026-12-22
+- **Decisión del usuario:** las franjas concentradas declarables salen de F8c. Se plantearon en F7c (D-200), cuando el STM
+  verificaba una malla declarada; desde F7d (D-201) el STM solo diseña y propone las franjas donde van sus tirantes, así que no
+  queda nada que declarar. El STM sigue verificando el armado que propone.
+- **Franjas declaradas en el método por secciones:** solo ahí tienen sentido, porque ese método sí verifica lo declarado. Queda
+  como tarea aparte, sin fecha. Hoy el cabezal por secciones las rechaza con un error (`model/pile_cap.py`).
+- **F8c queda con dos puntos:**
+  1. El choque entre la malla y los tirantes, incluido el gancho del pasador. El modelo lo supone al nivel del recubrimiento y en
+     obra se apoya sobre la malla: con la columna de 700 y h = 1500, si sube 45 mm cumple y si sube 90 mm falla el ángulo
+     (D-210). Mientras no se implemente, un PASS supone el gancho al nivel del recubrimiento.
+  2. La cabida de la pata del gancho.
+- **Aplazado:** el costo de las regiones 2D, que no es de cabezales.
+- **Orden:** primero el tiempo del STM del cabezal, porque F8c necesita muchas corridas; después F8c.
+- **Huellas:** ninguna cambia; es una decisión de alcance.
+
 ## Consultas abiertas
 
 ### C-017: presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163)

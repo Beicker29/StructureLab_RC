@@ -90,8 +90,10 @@ NSR-10, Apéndice C-A, leídas de los PDF de `references/` en la fase F5.
     zona nodal extendida, una capa intermedia de franjas en x y en y (solo si el modelo la necesita, en el nivel más bajo
     que cumple) y la malla superior por el momento negativo. Ejemplos `cabezal_stm_sismo` y `diseno_cabezal_stm_sismo`
     (2026-12-22).
-  - [ ] F8c: franjas concentradas declarables, choque entre la malla y los tirantes, cabida de la pata del gancho y el
-    costo de las regiones 2D.
+  - [ ] Tiempo del STM del cabezal (antes de F8c, D-211).
+  - [ ] F8c: el armado propuesto se puede construir (D-211): choque entre la malla y los tirantes, incluido el gancho del
+    pasador, y cabida de la pata del gancho. Salen las franjas concentradas declarables (el STM ya las propone; solo tendrían
+    sentido en el método por secciones) y se aplaza el costo de las regiones 2D.
 
 Prioridad en el ROADMAP (decisión del usuario): F1–F3 (2D) ahora; F7 alineada con el módulo de cabezales.
 
