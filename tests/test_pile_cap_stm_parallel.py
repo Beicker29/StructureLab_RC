@@ -83,7 +83,7 @@ def test_any_different_input_is_solved(change: str) -> None:
     other = {"cap": task.cap.model_copy(update={"cover": task.cap.cover + 1.0}),
              "factored": (replace(task.factored[0], load=task.factored[0].load + 1.0), *task.factored[1:]),
              "levels": (task.levels[0], task.levels[1] + 1.0), "row": task.row + "x", "layer": 500.0,
-             "entries": (tuple(replace(entry, problem="x") for entry in task.entries[0]), *task.entries[1:])}[change]
+             "entries": (tuple(replace(entry, stress=entry.stress + 1.0) for entry in task.entries[0]), *task.entries[1:])}[change]
     count = [0]
 
     def run(given: Basis, own: Sequence[LayoutTask]) -> Generator[Any, None, None]:

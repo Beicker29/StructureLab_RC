@@ -19,6 +19,7 @@ from structurelab_rc.domain.check import Check
 from structurelab_rc.domain.envelope import Envelope
 from structurelab_rc.domain.footing.combined_beam import two_way_warning
 from structurelab_rc.domain.footing.combined_columns import BEAM_SHEAR
+from structurelab_rc.domain.pile_cap.column_entry import ColumnEntry
 from structurelab_rc.domain.pile_cap.loads import CapAnalysis
 from structurelab_rc.domain.pile_cap.stm import CapStm
 from structurelab_rc.domain.retaining_wall.pressures import CasePressures
@@ -237,6 +238,8 @@ def cap_stm_data(model: CapStm) -> dict[str, Any]:
                                                   "bw [mm]": significant(item.bw), "d [mm]": significant(item.d)}
                                                  for item in model.diagonal],
                             "warnings": list(model.warnings)}
+    if model.entries:  # D-215
+        data["column_entry"] = [_column_entry(case, column, entry) for case, column, entry in model.entries]
     if model.tension:  # D-210
         middle = model.reinforcement.middle
         data["column_tension"] = {"cases": list(model.tension), "middle_layer [mm]": None if middle is None else significant(middle.level)}
@@ -247,6 +250,16 @@ def cap_stm_data(model: CapStm) -> dict[str, Any]:
     if model.layout is None:
         return data
     return data | _cap_model_data(model.layout, model.plates)
+
+
+def _column_entry(case: str, column: str, entry: ColumnEntry) -> dict[str, Any]:
+    """Cómo entra una columna al modelo en un caso (D-215): las fuerzas de su sección al nivel de los nudos superiores (Mx = N·ey y
+    My = N·ex), el bloque de compresión, la tracción de sus barras y la carga del cabezal que baja por ella (Nc)."""
+    total, first_x, first_y, vx, vy = entry.load
+    return {"case": case, "column": column, "N [kN]": significant(kN(total)), "Mx [kN.m]": significant(kNm(first_y)),
+            "My [kN.m]": significant(kNm(first_x)), "Vx [kN]": significant(kN(vx)), "Vy [kN]": significant(kN(vy)),
+            "resists": entry.resists, "p [MPa]": significant(entry.stress), "C [kN]": significant(kN(entry.block)),
+            "T [kN]": significant(kN(sum(entry.tension))), "Nc [kN]": significant(kN(entry.extra[0]))}
 
 
 def _cap_model_data(layout: LayoutResult, plates: Sequence[tuple[str, AreaPlate]]) -> dict[str, Any]:

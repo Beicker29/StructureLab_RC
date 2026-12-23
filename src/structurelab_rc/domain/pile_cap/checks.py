@@ -79,6 +79,8 @@ def pile_cap_checks(basis: Basis, cap: PileCap, soil: PileCapSoil, analysis: Cap
     if not analysis.factored:
         error = incomplete("El cabezal no tiene casos mayorados", member=cap.id)
         return [*checks, Check(STRUCTURAL, Status.INCOMPLETE, (error,), member=cap.id)]
+    if analysis.stm is not None and analysis.stm.status is Status.FAIL and not analysis.stm.has_model:
+        return [*checks, *analysis.stm.checks]  # el concreto bajo la columna no resiste: no hay armado propuesto que revisar (D-215)
     return [*checks, *flexure_checks(basis, cap, analysis), *unresolved_checks(basis, cap, analysis), *strip_checks(basis, cap, analysis),
             *footing_min_spacing_checks(basis, cap), *_shear(basis, cap, analysis), *_connection_checks(basis, cap, analysis)]
 

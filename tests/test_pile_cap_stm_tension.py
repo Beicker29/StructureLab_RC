@@ -1,6 +1,6 @@
-"""El STM del cabezal con la columna en tracción (D-210): las esquinas traccionadas en la línea de pasadores, el nudo elevado
-con la capa intermedia, la zona nodal extendida del pasador, la malla superior y los motivos cuando no hay solución.
-Oráculo: tests/oracles/derive_pile_cap_column_points.py."""
+"""El STM del cabezal con la columna en tracción: la entrada por el bloque de compresión (D-215), el nudo elevado con la capa
+intermedia (D-210), la zona nodal extendida del pasador, la malla superior y los motivos cuando no hay solución.
+Oráculo: tests/oracles/derive_pile_cap_column_block.py."""
 
 import importlib
 import json
@@ -30,69 +30,126 @@ from structurelab_rc.model.loader import ProjectLoadError, validate_input
 from structurelab_rc.model.project import Project
 from structurelab_rc.setup import load_engine
 
-ORACLE = json.loads((Path(__file__).parent / "oracles" / "mechanics" / "pile_cap_column_points.json").read_text(encoding="utf-8"))
+ORACLE = json.loads((Path(__file__).parent / "oracles" / "mechanics" / "pile_cap_column_block.json").read_text(encoding="utf-8"))
 SPECS = {spec.designation: spec for spec in load_engine().bars}
 KN = 1e3
 stm_module: Any = importlib.import_module("structurelab_rc.domain.pile_cap.stm")
 solid_checks_module: Any = importlib.import_module("structurelab_rc.domain.strut_and_tie.solid_checks")
 
 
-def _line(cx: float, cy: float) -> tuple[float, float]:
-    offset = ORACLE["cover"] + ORACLE["tie"] + ORACLE["db"] / 2
-    return cx / 2 - offset, cy / 2 - offset
+# --- Entrada de la columna (D-215) ---
 
 
-def _same(entry: column_entry.ColumnEntry, row: dict[str, Any], load: float) -> None:
-    assert sorted(entry.moved) == row["moved"]
-    for mine, theirs in zip(entry.points, row["points"], strict=True):
-        assert mine == pytest.approx(theirs, abs=1e-9)
-    assert [-force / KN for force in entry.forces] == pytest.approx(row["forces"], abs=1e-6 * load)
+def _entry(case: dict[str, Any], shear: tuple[float, float] = (0.0, 0.0)) -> column_entry.ColumnEntry:
+    return enter(tuple(case["size"]), tuple(case["line"]), (*case["load"], *shear), case["limit"])
 
 
-# --- Entrada de la columna ---
+@pytest.mark.parametrize("case", ORACLE["cases"], ids=lambda case: case["name"])
+def test_the_entry_closes_the_forces_of_the_column(case: dict[str, Any]) -> None:
+    """Los nudos de la columna reciben el bloque y la tracción del oráculo, y con ellos P, Mx, My y el cortante, sin torsión."""
+    shear = (30.0, -20.0)
+    entry = _entry(case, shear)
+    if not case["resists"]:
+        assert not entry.resists
+        return
+    scale = max(abs(case["load"][0]), *(abs(m) / c for m, c in zip(case["load"][1:], case["size"], strict=True)))
+    assert entry.resists
+    assert entry.stress == pytest.approx(case["stress"], rel=1e-6)
+    assert sum(entry.tension) == pytest.approx(sum(case["tension"]), abs=1e-6 * scale)
+    forces = entry.forces
+    assert -math.fsum(f[2] for _, f in forces) == pytest.approx(case["load"][0], abs=1e-6 * scale)
+    for axis in (0, 1):
+        assert -math.fsum(p[axis] * f[2] for p, f in forces) == pytest.approx(case["load"][1 + axis], abs=1e-6 * scale * case["size"][axis])
+        assert math.fsum(f[axis] for _, f in forces) == pytest.approx(shear[axis])
+    assert math.fsum(p[0] * f[1] - p[1] * f[0] for p, f in forces) == pytest.approx(0.0, abs=1e-3)
 
 
-def test_the_uniaxial_entry_matches_the_oracle() -> None:
-    """Sin tracción, ±c/4 (sin cambio); con tracción, solo las esquinas traccionadas van a la línea de pasadores."""
-    for column in ORACLE["columns"]:
-        c, load = column["c"], column["N"]
-        for row in column["rows"]:
-            entry = enter((c, c), _line(c, c), (load * KN, load * KN * row["e"], 0.0))
-            _same(entry, row, load)
-            assert bool(entry.moved) is (row["e"] > column["threshold"])
+def test_the_shear_enters_with_the_block() -> None:
+    """En proporción a la compresión de cada parte: con momento y cortante en el mismo eje no hay giro que corregir."""
+    entry = enter((700.0, 700.0), (280.0, 280.0), (1500.0 * KN, 430.0e6, 0.0, 100.0 * KN, 0.0), 15.47)
+    block = [force for _, force in entry.forces if force[2] < 0]
+    assert len(block) == 4 and len(entry.pulling) == 2
+    assert all(force[0] / force[2] == pytest.approx(100.0 * KN / sum(f[2] for f in block)) for force in block)
+    assert all(force[:2] == (0.0, 0.0) for _, force in entry.forces if force[2] > 0)
 
 
-def test_the_biaxial_entry_matches_the_oracle_and_keeps_the_equilibrium() -> None:
-    for row in ORACLE["biaxial"]:
-        size, load = (row["cx"], row["cy"]), row["N"] * KN
-        entry = enter(size, _line(*size), (load, load * row["ex"], load * row["ey"]))
-        _same(entry, row, row["N"])
-        assert -math.fsum(entry.forces) == pytest.approx(load)
-        assert -math.fsum(f * p[0] for f, p in zip(entry.forces, entry.points, strict=True)) == pytest.approx(load * row["ex"])
-        assert -math.fsum(f * p[1] for f, p in zip(entry.forces, entry.points, strict=True)) == pytest.approx(load * row["ey"])
+def test_a_centred_column_enters_at_its_four_quarters_only() -> None:
+    """Sin momento ni cortante, cuatro puntos a ±c/4: ni el central ni las barras, que no toman compresión."""
+    entry = enter((600.0, 400.0), (240.0, 140.0), (2000.0 * KN, 1e-7, -1e-7, 1e-9, 0.0), 11.6)
+    assert [point for point, _ in entry.forces] == [(-150.0, -100.0), (150.0, -100.0), (150.0, 100.0), (-150.0, 100.0)]
+    assert [force for _, force in entry.forces] == [pytest.approx((0.0, 0.0, -500.0 * KN))] * 4
+    assert entry.pulling == ()
 
 
-def test_the_tension_is_never_below_the_compression_block() -> None:
-    for column in ORACLE["columns"]:
-        for row in column["rows"]:
-            assert row["tension"] >= row["tension_block"]
+def test_the_weight_of_the_cap_does_not_relieve_the_bars() -> None:
+    """El peso, el relleno y +ΔR bajan por la columna (D-200), pero la tracción es la de su sección, con P, Mx y My: sumados a P la
+    ocultarían (172 kN contra 23, columna de 700 con 0.9D+EX)."""
+    size, line, load = (700.0, 700.0), (287.8, 287.8), (1100.0 * KN, 420.0e6, 0.0, 120.0 * KN, 0.0)
+    alone = enter(size, line, load, 15.47)
+    entry = enter(size, line, load, 15.47, (395.0 * KN, 11.0e6, 0.0))
+    assert entry.tension == alone.tension and sum(entry.tension) > 160.0 * KN
+    assert (entry.stress, entry.block) == (alone.stress, alone.block)
+    assert len(entry.parts) == 4
+    assert -math.fsum(f[2] for _, f in entry.forces) == pytest.approx(1495.0 * KN)
+    assert -math.fsum(p[0] * f[2] for p, f in entry.forces) == pytest.approx(431.0e6)
+    assert math.fsum(f[0] for _, f in entry.forces) == pytest.approx(120.0 * KN)
 
 
-def test_a_column_in_net_tension_reports_why() -> None:
-    """Precisión b de D-210: con tracción neta tira también el punto central, donde no hay barras."""
-    entry = enter((700.0, 700.0), _line(700.0, 700.0), (-200.0 * KN, 0.0, 0.0))
-    assert entry.problem and "punto central" in entry.problem
-    assert enter((700.0, 700.0), _line(700.0, 700.0), (1450.0 * KN, 0.0, 0.0)).problem == ""
+def test_the_column_section_takes_its_declared_forces() -> None:
+    """La sección va con P, Mx y My declarados, llevados al nivel de los nudos con su cortante; el resto, con el cabezal."""
+    basis, cap, analysis = _context(_project())
+    levels = (166.0, cap.h - 166.0)
+    for item in analysis.factored:
+        (load,) = item.case.columns
+        piles, ((section, extra),) = stm_module._resultants(cap, item, levels)
+        assert section == pytest.approx((load.p, load.my + 166.0 * load.vx, -load.mx + 166.0 * load.vy, load.vx, load.vy))
+        assert section[0] + extra[0] == pytest.approx(math.fsum(force[2] for force in piles))
+        assert extra[0] > 0
 
 
-def test_a_moved_corner_that_ends_in_compression_is_a_question_not_a_fail() -> None:
-    """Precisión a de D-210: ocurre solo en columnas alargadas y con e/c > 1.3 (oráculo); se reporta, no se verifica."""
-    square, _, long = ORACLE["search"]
-    assert square["moved_corner_compressed"] == 0
-    assert long["moved_corner_compressed"] > 0 and long["from_e_over_c"] > 1.3 and long["worst_share"] < 0.01
-    size, load = (long["cx"], long["cy"]), 1000.0 * KN
-    entry = enter(size, _line(*size), (load, load * 1.3125 * size[0], load * 1.5 * size[1]))
-    assert "termina comprimida" in entry.problem
+def test_a_column_in_net_tension_enters_only_by_its_bars() -> None:
+    """Con D-210 quedaba INCOMPLETE; las cuatro esquinas de las barras la equilibran."""
+    entry = enter((700.0, 700.0), (280.0, 280.0), (-200.0 * KN, 0.0, 0.0, 0.0, 0.0), 11.6)
+    assert entry.resists and entry.tension == pytest.approx((50.0 * KN,) * 4)
+    assert len(entry.forces) == len(entry.pulling) == 4
+
+
+@pytest.mark.parametrize("profile", ["aci_318_25", "nsr_10"])
+def test_the_block_stress_comes_from_the_bearing_rules_of_the_profile(profile: str) -> None:
+    """φ·0.85·f'c, sin el aumento por √(A2/A1) (D-215)."""
+    basis, *_ = _context(_project(profile))
+    phi = basis.profile.bearing.strength_reduction()
+    assert phi == 0.65
+    assert stm_module.block_limit(basis) == pytest.approx(phi * 0.85 * basis.materials.fc)
+
+
+def test_a_column_that_the_concrete_does_not_resist_fails_without_a_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Decisión del usuario (D-215): FAIL con lo que hay que cambiar, sin resolver ningún modelo."""
+    data = _project()
+    data["pile_caps"][0]["columns"][0].update(cx=350.0, cy=350.0)
+    basis, cap, analysis = _context(data)
+
+    def never(*_: Any) -> Any:
+        raise AssertionError("no debe resolver modelos")
+
+    monkeypatch.setattr(stm_module, "solve_layout", never)
+    model = stm_module.cap_stm(basis, cap, analysis)
+    assert model.status is Status.FAIL and not model.has_model
+    failed = [check for check in model.checks if check.name == stm_module.COLUMN_BEARING]
+    assert failed and all(check.status is Status.FAIL for check in failed)
+    assert "el concreto bajo la columna no resiste P y M: aumentar la columna o f'c" in failed[0].note
+
+
+def test_without_a_model_there_is_no_proposed_steel_to_check() -> None:
+    """Si el concreto no resiste, el STM no propone armado: no salen fallas de flexión ni de cuantías que no existen (D-215)."""
+    data = _project()
+    data["pile_caps"][0]["columns"][0].update(cx=350.0, cy=350.0)
+    project = validate_input(data, Project)
+    assert project.pile_soil is not None
+    basis, cap, _ = _context(data)
+    failed = {check.name for check in pile_cap_checks(basis, cap, project.pile_soil) if check.status is not Status.PASS}
+    assert stm_module.COLUMN_BEARING in failed
+    assert not any("malla" in name or "Pasadores" in name or "cuantia" in name for name in failed)
 
 
 # --- Recubrimiento de la columna y línea de pasadores ---
@@ -154,6 +211,15 @@ def _solve(data: dict[str, Any], height: float, column: float) -> tuple[Any, Any
     assert project.pile_soil is not None
     analysis = cap_analysis(basis, project.pile_caps[0], project.pile_soil)
     return basis, project.pile_caps[0], analysis, pile_cap_checks(basis, project.pile_caps[0], project.pile_soil, analysis)
+
+
+def _context(data: dict[str, Any]) -> tuple[Any, Any, Any]:
+    """La base, el cabezal y sus casos, sin resolver el STM."""
+    project = validate_input(data, Project)
+    basis = Basis(PROFILES[project.profile], project.materials, load_engine().bars, project.seismic.level)
+    assert project.pile_soil is not None
+    cap = project.pile_caps[0]
+    return basis, cap, cap_analysis(basis, cap.model_copy(update={"method": "sections"}), project.pile_soil)
 
 
 @pytest.fixture(scope="module")

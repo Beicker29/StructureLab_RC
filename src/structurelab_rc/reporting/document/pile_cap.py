@@ -236,6 +236,8 @@ def _cap_stm_model(stm: dict[str, Any]) -> list[Block]:
     blocks: list[Block] = [{"kind": "p", "text": text},
                            {"kind": "p", "text": _STM_SCENARIOS if stm.get("scenarios") else _STM_JOINT}]
     blocks += [{"kind": "alert", "text": warning} for warning in stm["warnings"]]
+    if "column_entry" in stm:
+        blocks += _column_entry(stm["column_entry"], len({item["column"] for item in stm["column_entry"]}) > 1)
     if "column_tension" in stm:
         blocks.append({"kind": "p", "text": _column_tension(stm["column_tension"])})
     if stm["diagonal_tension"]:
@@ -254,11 +256,28 @@ def _cap_stm_model(stm: dict[str, Any]) -> list[Block]:
                            "rows": members})
     return [*blocks, *_cap_stm_reinforcement(stm["reinforcement"], "column_tension" in stm)]
 
+def _column_entry(entries: list[dict[str, Any]], several: bool) -> list[Block]:
+    """Cómo entran las columnas al modelo en cada caso (D-215)."""
+    rows = [[item["case"], *([item["column"]] if several else []),
+             *(number(item[key], "kN") for key in ("N [kN]", "Mx [kN.m]", "My [kN.m]")),
+             *((f"{item['p [MPa]']:.2f}", number(item["C [kN]"], "kN"), number(item["T [kN]"], "kN")) if item["resists"]
+               else ("no resiste", "–", "–")), number(item["Nc [kN]"], "kN")] for item in entries]
+    return [{"kind": "p", "text": "Entrada de la columna (D-215): las fuerzas de su sección, llevadas al nivel de los nudos superiores, "
+                                  "se equilibran con un bloque de compresión de esfuerzo uniforme p, no mayor que φ·0.85·f'c (φ del "
+                                  "aplastamiento, sin el aumento por √(A2/A1)), y con la tracción T de sus barras, que no toman "
+                                  "compresión. A la compresión C del bloque se suma Nc, la carga del cabezal que baja por la columna (su "
+                                  "peso, el relleno, las sobrecargas y la mala ubicación de los pilotes), que no se cuenta al revisar "
+                                  "la sección. Toda la compresión entra por los centroides de las cuatro partes de un bloque, con el "
+                                  "cortante, y la tracción por la línea de las barras."},
+            {"kind": "table", "headers": ["Caso", *(["Columna"] if several else []), "N (kN)", "Mx (kN·m)", "My (kN·m)", "p (MPa)",
+                                          "C (kN)", "T (kN)", "Nc (kN)"], "rows": rows}]
+
+
+
 def _column_tension(data: dict[str, Any]) -> str:
-    """La columna en tracción (D-210): cómo entra al modelo y, si la hay, la capa intermedia."""
-    text = (f"Columna en tracción (D-210) en {', '.join(data['cases'])}: el reparto lineal de su carga deja alguna esquina en "
-            "tracción; esa fuerza entra en la línea de las barras que la toman (el centroide por áreas de las barras de la columna y "
-            "de los pasadores, D-213), y las esquinas comprimidas siguen a ±c/4.")
+    """La columna en tracción (D-210, D-215): por dónde tira y, si la hay, la capa intermedia."""
+    text = (f"Columna en tracción (D-210) en {', '.join(data['cases'])}: el bloque no equilibra solo el momento y sus barras tiran; esa "
+            "fuerza entra en su línea (el centroide por áreas de las barras de la columna y de los pasadores que la toman, D-213).")
     level = data["middle_layer [mm]"]
     if level is None:
         return text

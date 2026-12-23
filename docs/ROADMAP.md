@@ -14,10 +14,12 @@ neutras que después reutilizan las vigas.
 **Prioridad actual (decisión del usuario, 2026-12-04): módulo de bielas y tirantes (STM)** (D-184; plan, fases y
 criterios en [docs/stm/SPEC.md](stm/SPEC.md)). Falta, en este orden:
 
-1. **Entrada de la columna por el bloque de compresión** (D-210, opción 1b): con excentricidad grande, las barras verticales se
-   dimensionan hoy para más tracción que la del bloque (852 frente a 237 kN con e = 395 mm).
-2. **F5c, combinaciones desde cargas base:** diferida hasta después de F6 (decisión del usuario, 2026-12-09).
-3. **Costo de las regiones 2D:** aplazado (D-211).
+1. **Entrada de la columna por el bloque de compresión (D-215), en curso:** implementada y sin cerrar. Faltan medidas, pruebas,
+   huellas y documentación; el estado y los pasos están en [docs/stm/D-215-en-curso.md](stm/D-215-en-curso.md).
+2. **Anclaje de los tirantes pequeños** (decisión del usuario, 2026-12-23): a los verticales sobre los pilotes, de muy poca fuerza, se
+   les exige la longitud de anclaje completa, y eso descarta alturas de cabezal.
+3. **F5c, combinaciones desde cargas base:** diferida hasta después de F6 (decisión del usuario, 2026-12-09).
+4. **Costo de las regiones 2D:** aplazado (D-211).
 
 Abiertos del STM 3D (D-203, D-204), para el diagnóstico (medidos en D-209):
 
