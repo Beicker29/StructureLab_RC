@@ -6,11 +6,13 @@ escenarios que no han empezado; el que ya corre termina y se descarta.
 
 Si un proceso muere (no una excepción: p. ej., sin memoria), el grupo entero deja de servir: se abre otro, los escenarios que
 estaban en curso se resuelven otra vez y queda el aviso (LayoutPool.notice); si uno vuelve a quedarse sin su proceso,
-ProcessDied con el motivo (decisión del usuario)."""
+ProcessDied con el motivo (decisión del usuario).
+
+Los hilos de BLAS de cada proceso no se limitan: con otro número cambia el último dígito de algunas sumas y el resultado dejaría
+de ser idéntico al de un solo proceso (medición de D-214)."""
 
 from __future__ import annotations
 
-import os
 from collections.abc import Generator, Sequence
 from concurrent.futures import BrokenExecutor, CancelledError, Future, ProcessPoolExecutor
 from threading import Event, Lock
@@ -43,8 +45,6 @@ class LayoutPool:
     deaths: las veces que murió un proceso y se abrió otro grupo."""
 
     def __init__(self, profile: str, bars: Sequence[RebarSpec], workers: int) -> None:
-        # un hilo de BLAS por proceso: los demás no aceleran y reservan memoria (medición de D-214); lo heredan los procesos
-        os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
         self._given = profile, tuple(bars), workers
         self._executor = self._open()
         self._lock = Lock()

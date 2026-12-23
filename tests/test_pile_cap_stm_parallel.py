@@ -32,9 +32,10 @@ BARS = load_engine().bars
 
 
 def _parts(profile: str = "aci_318_25") -> tuple[Basis, Any, Any]:
-    """El cabezal por escenarios congelado, sin la optimización geométrica (más rápido; el reparto es el mismo)."""
+    """El cabezal por escenarios congelado, sin la optimización geométrica y con la malla de 600 mm (más rápido; el reparto es
+    el mismo)."""
     data = json.loads(frozen(profile, "cabezales", "cabezal_stm_escenarios.json").read_text(encoding="utf-8"))
-    data["pile_caps"][0]["stm"]["geometry"] = False
+    data["pile_caps"][0]["stm"] |= {"geometry": False, "grid_spacing": 600.0}
     project = validate_input(data, Project)
     return Basis(PROFILES[project.profile], project.materials, BARS, project.seismic.level), project.pile_caps[0], project.pile_soil
 
@@ -106,8 +107,11 @@ def test_the_whole_model_solves_each_scenario_once() -> None:
             seen.append(task)
             yield solve_layout(given, task)
 
-    assert cap_analysis(basis, cap, soil, run) == cap_analysis(basis, cap, soil)
+    found = cap_analysis(basis, cap, soil, run)
+    assert found == cap_analysis(basis, cap, soil)
     assert len(seen) == len(set(seen))
+    assert found.layouts is None  # la memoria no queda en el análisis, que es el de siempre
+    assert replace(found, stm=None) == analyze(cap, soil, basis.profile.pile_cap.reaction_share)
 
 
 # --- Entre procesos ---
@@ -122,11 +126,6 @@ def test_the_model_is_the_same_with_several_processes(profile: str) -> None:
     assert parallel.stm is not None and parallel.stm.has_model
     assert parallel == serial
     assert repr(parallel.stm) == repr(serial.stm)  # hasta el último dígito
-
-
-def test_the_analysis_does_not_keep_the_layouts() -> None:
-    basis, cap, soil = _parts()
-    assert cap_analysis(basis, cap, soil).layouts is None
 
 
 def test_a_stopped_runner_solves_nothing_more() -> None:
@@ -178,7 +177,7 @@ def test_a_process_that_dies_twice_ends_with_the_reason(tmp_path: Path) -> None:
 def test_the_death_of_a_process_is_reported_in_the_result(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """La verificación avisa si un proceso murió y se repitió, y si muere dos veces termina BLOCKED con el motivo."""
     data = json.loads(frozen("aci_318_25", "cabezales", "cabezal_stm_escenarios.json").read_text(encoding="utf-8"))
-    data["pile_caps"][0]["stm"]["geometry"] = False
+    data["pile_caps"][0]["stm"] |= {"geometry": False, "grid_spacing": 600.0}
     source = tmp_path / "proyecto.json"
     source.write_text(json.dumps(data), encoding="utf-8")
     original = LayoutRunner.__call__
@@ -221,13 +220,12 @@ def test_a_geometry_cut_by_the_clock_is_reported() -> None:
 # --- El diseño ---
 
 
-def _context(**design: Any) -> search.Context:
-    data: dict[str, Any] = json.loads(frozen("aci_318_25", "cabezales", "diseno_cabezal_columna.json").read_text(encoding="utf-8"))
-    data["seismic"] = {"level": "ordinary", "justification": "Prueba: el STM en el sistema sismorresistente no esta implementado."}
-    data["caps"] = data["caps"][:1]
-    data["caps"][0]["column"]["bars"] = {"designation": "#8", "count": 8}
-    data["pile_cap_design"] |= {"method": "stm", "stm": {"combinations": "joint", "geometry": False}, "fc_options": [28.0], "max_piles": 4,
-                                "h_min": 900.0, "h_max": 1100.0, "h_step": 100.0, **design}
+def _context() -> search.Context:
+    """El diseño STM congelado con su sismo en cero y la malla de 600 mm (más rápido): dos soluciones y varios descartes."""
+    data: dict[str, Any] = json.loads(frozen("aci_318_25", "cabezales", "diseno_cabezal_stm.json").read_text(encoding="utf-8"))
+    for load in data["caps"][0]["loads"]:
+        load.update({"Mx_kNm": 0.0, "My_kNm": 0.0, "Vx_kN": 0.0, "Vy_kN": 0.0})
+    data["pile_cap_design"]["stm"]["grid_spacing"] = 600.0
     project = PileCapDesignProject.model_validate(data)
     return search.Context(project, PROFILES[project.profile], BARS)
 
@@ -333,8 +331,3 @@ def test_the_stm_uses_half_the_logical_cores_by_default(monkeypatch: pytest.Monk
     for count in (1, None):
         monkeypatch.setattr(cli.os, "cpu_count", lambda count=count: count)
         assert cli._stm_workers(None) == 1
-
-
-def test_analyze_is_unchanged() -> None:
-    basis, cap, soil = _parts()
-    assert replace(cap_analysis(basis, cap, soil), stm=None) == analyze(cap, soil, basis.profile.pile_cap.reaction_share)

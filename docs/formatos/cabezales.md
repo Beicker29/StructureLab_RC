@@ -271,13 +271,15 @@ lados mayor que 2.5 con más de tres pilotes. El cabezal es el rectángulo que e
 Con `method = stm` (D-209) las candidatas (arreglo y espesor) se toman de menor a mayor cota inferior del costo (pilotes,
 concreto y retracción mínima) y la búsqueda para en la primera cuya cota no baja del mejor costo hallado. Lo geotécnico y
 lo declarado se revisan antes, sin el STM; un FAIL del STM con un espesor no cierra el arreglo. Con `--workers` (por
-omisión, los núcleos del equipo) las candidatas se evalúan en paralelo y se toman en orden: el resultado no cambia salvo
-que se alcance el tope de tiempo, que deja la mejor solución hallada con un aviso. `resumen.json` agrega, por cabezal,
+omisión, la mitad de los núcleos lógicos, D-214) los escenarios de las candidatas se resuelven en paralelo y las candidatas se
+toman en orden: el resultado no cambia salvo que se alcance el tope de tiempo, que deja la mejor solución hallada con un
+aviso. `run` y `report` reparten igual los escenarios de un cabezal que se verifica. `resumen.json` agrega, por cabezal,
 `stm`: cuántas candidatas corrieron el STM (`evaluated`), los descartes por motivo (`discards`: `soil`, `declared`,
 `geometry`, `crossings`, solo la cabida por cruces entre bielas, y `stm`, otras fallas del STM), las verificaciones que
 mandan en estos últimos (`checks`), la fracción descartada solo por cruces (`crossings_share`), el tope de tiempo
-(`time_limit`) y las candidatas en el orden en que se tomaron; y `warnings`, que la CLI imprime: el tope alcanzado y, si
-la mitad o más de las que corrieron el STM se descartó solo por cruces, el aviso de D-204.
+(`time_limit`) y las candidatas en el orden en que se tomaron; y `warnings`, que la CLI imprime: el tope alcanzado, los
+modelos que cortó el tope de la optimización geométrica, la muerte de un proceso (D-214) y, si la mitad o más de las que
+corrieron el STM se descartó solo por cruces, el aviso de D-204.
 
 La búsqueda empieza en n0 = máx(2, ⌈máx P/(η·fs·Qa)⌉) pilotes con las cargas de servicio y sube hasta `max_piles`; se
 para cuando el costo de los pilotes y del concreto mínimo ya no puede ganar. Para cada arreglo, los espesores desde

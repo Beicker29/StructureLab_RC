@@ -14,18 +14,10 @@ neutras que después reutilizan las vigas.
 **Prioridad actual (decisión del usuario, 2026-12-04): módulo de bielas y tirantes (STM)** (D-184; plan, fases y
 criterios en [docs/stm/SPEC.md](stm/SPEC.md)). Falta, en este orden:
 
-1. **Tiempo del diseño STM del cabezal** (D-209, D-212, D-213): con el sismo completo, un diseño toma de 19 a 22 min; eran 12
-   antes de D-213, que prueba primero las barras de la columna y después los pasadores. Quedan:
-   - los intentos de más con las barras de la columna cuando no se anclan en ningún nivel;
-   - el paso al LP completo cuando el conjunto inicial de barras no tiene solución (de 15 a 25 s por pasada);
-   - el tope de tiempo de la búsqueda, que se excede en lo que tardan las evaluaciones en curso.
-
-   **En curso (D-214):** escenarios sin repetir y repartidos entre procesos, con resultados idénticos. El código está escrito y falta
-   medirlo, compararlo con la base y cerrarlo; estado en [stm/D-214-en-curso.md](stm/D-214-en-curso.md).
-2. **Entrada de la columna por el bloque de compresión** (D-210, opción 1b): con excentricidad grande, las barras verticales se
+1. **Entrada de la columna por el bloque de compresión** (D-210, opción 1b): con excentricidad grande, las barras verticales se
    dimensionan hoy para más tracción que la del bloque (852 frente a 237 kN con e = 395 mm).
-3. **F5c, combinaciones desde cargas base:** diferida hasta después de F6 (decisión del usuario, 2026-12-09).
-4. **Costo de las regiones 2D:** aplazado (D-211).
+2. **F5c, combinaciones desde cargas base:** diferida hasta después de F6 (decisión del usuario, 2026-12-09).
+3. **Costo de las regiones 2D:** aplazado (D-211).
 
 Abiertos del STM 3D (D-203, D-204), para el diagnóstico (medidos en D-209):
 
@@ -37,6 +29,9 @@ Abiertos del STM 3D (D-203, D-204), para el diagnóstico (medidos en D-209):
   un **tirante vertical** a media altura bajo la columna (causas 4 a 6 de D-204).
 - **Interferencia en planta** entre las barras verticales (de la columna, pasadores y pilotes) y las franjas y mallas: no se
   verifica, y la memoria lo dice (D-213).
+- **Tiempo del diseño con el sismo completo:** de 4 a 9 min (D-214), sin otra ronda de velocidad por ahora (decisión del usuario).
+  Lo que queda lento: los intentos con las barras de la columna cuando no se anclan en ningún nivel, y el paso al LP completo
+  cuando el conjunto inicial de barras no tiene solución (de 15 a 25 s por pasada).
 
 Después, el usuario elige entre:
 

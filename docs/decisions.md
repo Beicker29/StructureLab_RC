@@ -7211,6 +7211,54 @@
   `cabezal_stm_escenarios`, `cabezal_stm_sismo`, `cabezal_stm_tres_pilotes` y `diseno_cabezal_stm`, en los dos perfiles). Las seis de
   los tres ejemplos que ya daban FAIL siguen en FAIL. Las demás no cambian.
 
+### D-214: tiempo del diseño STM del cabezal: escenarios sin repetir y en paralelo, con resultados idénticos
+
+- **Fecha:** 2026-12-23
+- **Problema:** con D-213, un diseño con el sismo completo tardaba de 13 a 18 min corriendo solo. El 98 % del tiempo son los modelos
+  de los escenarios, que se resolvían uno tras otro dentro de cada candidata y a veces repetidos. Uno por núcleo lógico, los
+  procesos se frenaban entre sí.
+- **Condición del usuario:** solo cambia cómo se reparte el trabajo. Resultados byte a byte iguales y ninguna huella distinta.
+- **Cambios:**
+  1. **Sin repetir** (`domain/pile_cap/layouts.py`): cada cabezal guarda los modelos ya resueltos. La clave son todas las entradas
+     exactas del modelo (cabezal, casos, niveles, fila, capa y entradas de la columna).
+  2. **Un solo grupo de procesos** (`design/pile_cap/stm_pool.py`): las candidatas corren en hilos y envían ahí sus escenarios. La
+     verificación (`run`, `report`) también reparte los suyos.
+  3. **Interrupción:** la candidata que se adelantó y cuya cota ya no puede ganar se detiene entre escenarios. Los registros
+     incluyen solo las candidatas que se toman en orden, así que no dependen de cuáles alcanzaron a terminar.
+  4. **Procesos por omisión del STM:** la mitad de los núcleos lógicos. `--workers` manda; las zapatas no cambian.
+- **Si un proceso muere** (decisión del usuario): su escenario se resuelve una vez más en un proceso nuevo, con aviso en el
+  resultado. Si vuelve a morir, la verificación o el diseño termina con el motivo.
+- **Topes de reloj** (decisión del usuario): si el tope de la optimización geométrica corta un modelo, el resultado lo avisa, como ya
+  hacía el de la búsqueda. En las corridas de esta decisión, antes y después, no se alcanzó ninguno: todas las optimizaciones
+  convergieron y la más larga tardó 30 s de 120.
+- **Mediciones** (i7-10700, 8 núcleos físicos y 16 lógicos, 16 GB; cada corrida sola; antes, el código de D-213):
+
+  | Caso | Procesos | Tiempo total (s) | Búsqueda (s) | Memoria máxima (GB) |
+  | --- | --- | --- | --- | --- |
+  | `diseno_cabezal_stm_sismo` ACI, antes | 16 | 1109 | 851 | 2.30 |
+  | ACI, después | 6 | 482 | 404 | 2.23 |
+  | ACI, después (dos corridas) | 8 | 541 y 554 | 465 y 480 | 2.98 |
+  | ACI, después | 10 | 577 | 502 | 3.63 |
+  | `diseno_cabezal_stm_sismo` NSR-10, antes | 16 | 794 | 714 | 1.83 |
+  | NSR-10, después | 6 | 280 | 252 | 2.51 |
+  | NSR-10, después | 8 | 266 | 240 | 3.22 |
+  | `cabezal_stm_sismo`, los dos perfiles, después | 8 | 25 y 26 | — | 1.8 |
+
+  - Con 8 procesos, el sistema reserva hasta 7.1 GB, más de lo que usa.
+  - Entre 6 y 8 no hay un ganador claro: 6 es mejor en ACI y 8 en NSR-10. Queda la mitad de los núcleos lógicos.
+  - Sin el paso 2 (solo sin repetir y con 8 procesos), la búsqueda de ACI terminaba a los 726 s.
+- **La candidata más larga de ACI** (2 filas desplazadas de 2, girado, h = 1200; 804 s sola con el código anterior) se descarta por el
+  anclaje del tirante en todos sus intentos, no por costo: su cota, 42.95 M, está bajo el costo de la ganadora, 43.95 M. No se
+  puede interrumpir antes sin cambiar el criterio de D-209.
+- **Hilos internos:** se midió limitar a uno los de cada proceso y se descartó. HiGHS ya usa uno, y en OpenBLAS no acelera y cambia
+  el último dígito de algunas sumas (1.5e-16 relativo), porque las reparte entre hilos. Por lo mismo, los últimos dígitos pueden
+  diferir entre equipos con distinto número de núcleos, también antes de esta decisión.
+- **Comparación:** `resultado.json` y `memoria.txt` de los diez ejemplos STM congelados y de los dos diseños con sismo, y
+  `proyecto.json` y `resumen.json` de los diseños, son byte a byte iguales a los de D-213, con 6, 8 y 10 procesos.
+- **Pruebas:** `tests/test_pile_cap_stm_parallel.py`, con `tests/dying_worker.py`, que mata un proceso a propósito. Ningún oráculo ni
+  huella cambia.
+- **Alcance:** es la última ronda de velocidad por ahora (decisión del usuario). Lo que queda lento, en el ROADMAP.
+
 ## Consultas abiertas
 
 ### C-017: presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163)

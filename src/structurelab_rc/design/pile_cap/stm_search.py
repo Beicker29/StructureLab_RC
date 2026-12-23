@@ -227,8 +227,10 @@ def _design_cap(ctx: Context, cap: DesignCap, fc: float, given: tuple[Callable[[
             if clock() > deadline:
                 state.expired = True
                 break
-            bound, candidate, handle = queue.popleft()
-            _take(state, bound, candidate, handle.result())
+            bound, candidate, handle = queue[0]
+            outcome = handle.result()  # sigue en la cola mientras se espera: si algo interrumpe la búsqueda, también se detiene
+            queue.popleft()
+            _take(state, bound, candidate, outcome)
             for later, _, waiting in queue:
                 if later >= state.limit:  # ya no puede ganar (D-214)
                     waiting.cancel()

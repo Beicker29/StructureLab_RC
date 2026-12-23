@@ -95,6 +95,7 @@ NSR-10, Apéndice C-A, leídas de los PDF de `references/` en la fase F5.
     la columna y los pasadores como dos grupos con una sola ubicación en el modelo, la cartilla y los planos, y la cabida de la
     pata del gancho (2026-12-22). Salen las franjas concentradas declarables (el STM ya las propone; solo tendrían
     sentido en el método por secciones) y se aplaza el costo de las regiones 2D.
+  - [x] Tiempo del diseño STM del cabezal: escenarios sin repetir y en paralelo, con resultados idénticos (D-214, 2026-12-23).
 
 Prioridad en el ROADMAP (decisión del usuario): F1–F3 (2D) ahora; F7 alineada con el módulo de cabezales.
 
