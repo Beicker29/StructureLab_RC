@@ -90,11 +90,19 @@ def _quantity(value: float | None, unit: str) -> str:
     shown = unit_of(f"x [{unit}]")[1]
     return f"{number(value, shown)} {shown}".rstrip(" –") if value is not None else "–"
 
+def _overstrength(seismic: dict[str, Any]) -> list[tuple[str, str]]:
+    """El Ωo declarado de las cargas, si lo llevan (D-226)."""
+    given = seismic.get("overstrength")
+    if given is None:
+        return []
+    why = f"; {given['justification']}" if "justification" in given else ""
+    return [("Ωo que ya multiplica al sismo (bielas y tirantes)", f"{given['factor']:g}{why}")]
+
 def _title(element: str, results: dict[str, Any], meta: list[tuple[str, str]], items: list[Located], status: str) -> Block:
     project = results["project"]
     ratios = [check["ratio"] for _, check in items if check["ratio"] is not None]
     meta = [("Proyecto", project["description"]), ("Norma", PROFILE_NAMES.get(project["profile"], project["profile"])),
-            ("Nivel sísmico declarado", project["seismic"]["level"]), *meta,
+            ("Nivel sísmico declarado", project["seismic"]["level"]), *_overstrength(project["seismic"]), *meta,
             ("Programa", f"{results['software']['name']} {results['software']['version']}")]
     return {"kind": "title", "element": element, "meta": meta, "status": status, "status_text": _status_text(status),
             "ratio": max(ratios) if ratios else None}

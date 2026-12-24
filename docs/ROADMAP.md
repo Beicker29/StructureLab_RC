@@ -11,7 +11,7 @@ neutras que después reutilizan las vigas.
 
 ## Siguiente
 
-El módulo de bielas y tirantes (STM) está terminado (D-184 a D-220); sus límites conocidos están en D-220.
+El módulo de bielas y tirantes (STM) está terminado (D-184 a D-226); sus límites conocidos están en D-220 a D-226.
 
 El usuario elige entre:
 
@@ -56,10 +56,11 @@ El usuario elige entre:
      - el control del punto 7, implementado como se propuso;
    - si los resultados son razonables: el refuerzo elegido, `resumen.json` con las geometrías probadas, y el `proyecto.json`
      diseñado con su memoria.
-10. Armado del STM del cabezal (D-213), con `cabezales/una_columna/cabezal_stm_sismo.json` (solo barras de la columna) y
+10. Armado del STM del cabezal (D-213, D-225), con `cabezales/una_columna/cabezal_stm_sismo.json` (solo barras de la columna) y
     `cabezal_stm_escenarios.json` (barras de la columna y pasadores):
     - en AutoCAD, los cortes: el gancho sobre la pila inferior, la línea de cada grupo y la orientación de las patas;
     - en DL-NET, el largo de los arranques de la columna y de los pasadores;
+    - con `pruebas/cabezal_stm_tres_pilotes.json` (h = 1350), la capa de franjas de pilote a pilote del pilote en tracción;
     - si las barras de la columna de los ejemplos (12 #8 y 8 #8, ilustrativas) son razonables.
 11. Refuerzo que propone el STM (D-217 a D-219):
     - con `cabezales/una_columna/diseno_cabezal_stm.json` de ACI, el cabezal de tres pilotes que ahora elige: el triángulo, sus franjas
@@ -193,7 +194,8 @@ N unidades (D-159); sus estribos, la convención de D-160.
 
 ## Diferido
 
-- STM (D-220): el anclaje de las barras verticales con la sección crítica de TxDOT 0-6953-1; las combinaciones desde cargas base (F5c), que
+- STM (D-220, D-226): los requisitos sísmicos de ACI 23.11.2 a 23.11.5 (hoy, solo con el sismo ya multiplicado por Ωo) y la malla
+  distribuida 3D; el anclaje de las barras verticales con la sección crítica de TxDOT 0-6953-1; las combinaciones desde cargas base (F5c), que
   exige una excepción a la regla «no se generan combinaciones»; el costo de las regiones 2D (D-211).
 - Algoritmo genético: para la geometría de la zapata combinada y la T (con el refuerzo determinista actual y la cota de
   costo del concreto) y como mejora de la calidad del óptimo del diseño por tipologías, no del tiempo.

@@ -19,6 +19,7 @@ Referencia de la entrada y la salida de la verificación de vigas, común a los 
 | `profile` | texto | Perfil normativo: `aci-318-25` o `nsr-10`. Todo el cálculo sale de él; nunca se mezcla con el otro perfil. |
 | `seismic.level` | texto | Nivel sísmico declarado por el ingeniero, en el vocabulario del perfil: `none`, `ordinary`, `intermediate`, `special` (ACI) o `DMI`, `DMO`, `DES` (NSR-10). La aplicación no lo deriva. |
 | `seismic.justification` | texto | Justificación del nivel sísmico; sale en la memoria. |
+| `seismic.overstrength` | | Opcional (D-226): solo para las bielas y tirantes con ACI (ver [STM](stm.md)). |
 | `concrete.fc` | MPa | Resistencia especificada del concreto, f'c (en los diseños no va: f'c es una variable del diseño). |
 | `concrete.type` | texto | `normalweight` (peso normal) o `lightweight` (liviano); define λ. |
 | `concrete.max_aggregate` | mm | Tamaño máximo nominal del agregado grueso (dagg), opcional. En vigas aún no se usa: la separación mínima se revisa por ahora en zapatas (D-102). |

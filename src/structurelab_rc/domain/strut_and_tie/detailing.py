@@ -30,9 +30,10 @@ from structurelab_rc.domain.development import BarAnchorage, lap_splice
 from structurelab_rc.domain.footing.detailing import bar_hook, class_note
 from structurelab_rc.domain.footing.mesh import uniform_positions
 from structurelab_rc.domain.strut_and_tie.details import TieChain
+from structurelab_rc.domain.strut_and_tie.ends import extended, hook_side, polygons, unit
 from structurelab_rc.domain.strut_and_tie.region import RegionAnalysis
 from structurelab_rc.errors import StructuredError
-from structurelab_rc.mechanics.polygon import Point, area_centroid, contains, ray_exit, scanline
+from structurelab_rc.mechanics.polygon import Point, area_centroid, scanline
 from structurelab_rc.model.strut_and_tie import StmRegion
 
 TIE_GROUP = "tirante"
@@ -40,7 +41,6 @@ MESH_HORIZONTAL = "malla horizontal"
 MESH_VERTICAL = "malla vertical"
 _ANGLE_SLACK = 1e-6  # grados: una capa a 0° o 90°
 _HORIZONTAL = 1e-3  # pendiente bajo la cual una barra es horizontal (concreto fresco bajo ella)
-_PROBE = 100.0  # mm: punto de prueba del lado del gancho
 _HALF_TURN = 180.0
 _SAME_POINT = 1e-9  # mm: un nudo sobre la cara no agrega un tramo nulo al eje
 _SHOWN_DEVIATION = 0.05  # grados: desvío de la cadena que se anota en la cartilla
@@ -68,38 +68,6 @@ def stm_concrete(region: StmRegion) -> float:
     """Volumen de concreto de la región: área del contorno menos las aberturas por el espesor, en mm³."""
     area = area_centroid(region.outline)[0] - sum(area_centroid(opening)[0] for opening in region.openings)
     return area * region.thickness
-
-
-def _polygons(region: StmRegion) -> tuple[tuple[Point, ...], ...]:
-    return (tuple(region.outline), *(tuple(opening) for opening in region.openings))
-
-
-def _inside(region: StmRegion, point: Point) -> bool:
-    return contains(point, region.outline) and not any(contains(point, opening) for opening in region.openings)
-
-
-def _hook_side(region: StmRegion, end: Point, along: Point) -> Point:
-    """La normal al eje en el extremo hacia el concreto: la del lado con concreto; con los dos, la que mira al centroide."""
-    normal = (-along[1], along[0])
-    _, cx, cy = area_centroid(region.outline)
-    sides = [side for side in (normal, (-normal[0], -normal[1]))
-             if _inside(region, (end[0] + _PROBE * side[0], end[1] + _PROBE * side[1]))]
-    if len(sides) == 1:
-        return sides[0]
-    toward = (cx - end[0]) * normal[0] + (cy - end[1]) * normal[1]
-    return normal if toward >= 0 else (-normal[0], -normal[1])
-
-
-def _unit(a: Point, b: Point) -> Point:
-    length = math.hypot(b[0] - a[0], b[1] - a[1]) or 1.0
-    return (b[0] - a[0]) / length, (b[1] - a[1]) / length
-
-
-def _extended(region: StmRegion, point: Point, outward: Point) -> Point:
-    """El extremo de la barra: desde el nudo, por outward, hasta la cara menos el recubrimiento lateral."""
-    reach = ray_exit(point, outward, _polygons(region))
-    reach = 0.0 if math.isinf(reach) else max(reach - region.reinforcement.side_cover, 0.0)
-    return point[0] + reach * outward[0], point[1] + reach * outward[1]
 
 
 def _length(path: tuple[Point, ...]) -> float:
@@ -136,7 +104,7 @@ def _bar(basis: Basis, region: StmRegion, line: _Line) -> StmBar:
     path = line.path
     sides: tuple[Point | None, Point | None] = (None, None)
     if hook is not None:
-        sides = (_hook_side(region, path[0], _unit(path[0], path[1])), _hook_side(region, path[-1], _unit(path[-2], path[-1])))
+        sides = (hook_side(region, path[0], unit(path[0], path[1])), hook_side(region, path[-1], unit(path[-2], path[-1])))
     cover = region.reinforcement.side_cover
     anchorage = BarAnchorage(db, "straight", cb=min(cover + db / 2, (line.clear_spacing + db) / 2),
                              concrete_below=_concrete_below(region, path), clear_cover=cover, clear_spacing=line.clear_spacing)
@@ -197,14 +165,14 @@ def _tie_lines(region: StmRegion, axes: list[tuple[_Axis, _Pick]]) -> list[_Line
     out = []
     for item, pick in axes:
         axis = list(item.points)
-        along = _unit(axis[0], axis[-1])
+        along = unit(axis[0], axis[-1])
         normal = (-along[1], along[0])
         bars, note = item.bars, item.note
         for layer, count in enumerate(_layer_counts(pick.count, pick.layers)):
             shift = (layer - (pick.layers - 1) / 2) * pick.pitch
             points = [(x + shift * normal[0], y + shift * normal[1]) for x, y in axis]
-            start = _extended(region, points[0], _unit(points[1], points[0]))
-            end = _extended(region, points[-1], _unit(points[-2], points[-1]))
+            start = extended(region, points[0], unit(points[1], points[0]))
+            end = extended(region, points[-1], unit(points[-2], points[-1]))
             raw = (start, *points, end)
             path = tuple(point for i, point in enumerate(raw) if i == 0 or math.dist(point, raw[i - 1]) > _SAME_POINT)
             name = item.name + (f" capa {layer + 1}" if pick.layers > 1 else "")
@@ -230,7 +198,7 @@ def _mesh_lines(region: StmRegion, basis: Basis) -> tuple[list[_Line], list[str]
         db = next(bar.diameter_mm for bar in basis.bars if bar.designation == layer.designation)
         low, high = (min(xs), max(xs)) if vertical else (min(ys), max(ys))
         for level in uniform_positions(low + cover + db / 2, high - cover - db / 2, layer.spacing):
-            for start, end in scanline(_polygons(region), level, vertical):
+            for start, end in scanline(polygons(region), level, vertical):
                 if end - start - 2 * cover <= 0:
                     continue
                 a, b = start + cover, end - cover

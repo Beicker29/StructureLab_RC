@@ -24,7 +24,7 @@ from dataclasses import dataclass, field, replace
 
 from structurelab_rc.codes.registry import StrutAndTie
 from structurelab_rc.domain.basis import Basis
-from structurelab_rc.domain.check import Check
+from structurelab_rc.domain.check import Check, check_from_errors
 from structurelab_rc.domain.development import BarAnchorage, DevelopmentLength, developed_end, development_check, required_length
 from structurelab_rc.domain.shear_strength import concrete_lambda
 from structurelab_rc.domain.status import Status
@@ -113,6 +113,37 @@ class _Context:
         return abs(force) > _ZERO * self.largest
 
 
+def seismic_stop(basis: Basis) -> Check | None:
+    """Lo que impide verificar las bielas y tirantes en el sistema sismorresistente (D-226; ACI 23.11.1(b)): los requisitos de
+    23.11.2 a 23.11.5 no están implementados (BLOCKED), salvo que el sismo venga amplificado por el Ωo declarado; uno menor que
+    el mínimo necesita la justificación del análisis detallado (INCOMPLETE)."""
+    code = basis.profile.strut_and_tie
+    minimum = code.min_overstrength()
+    if minimum is None or not code.seismic_scope(basis.seismic_level):
+        return None
+    clauses, given = code.clauses(), basis.overstrength
+    if given is None:
+        error = blocked(f"Bielas y tirantes en el sistema sismorresistente ({clauses['seismic']}) no implementado; si el sismo de las "
+                        f"cargas ya viene multiplicado por Ωo ≥ {minimum:g}, declare seismic.overstrength "
+                        f"({clauses['overstrength']}, D-226)")
+        return replace(check_from_errors(MODEL, (error,)), clause=clauses["seismic"])
+    if given.factor < minimum and given.justification is None:
+        error = incomplete(f"Ωo = {given.factor:g} < {minimum:g}: falta la justificación del análisis detallado que lo permite "
+                           f"(seismic.overstrength.justification, {clauses['overstrength']}, D-226)")
+        return replace(check_from_errors(MODEL, (error,)), clause=clauses["overstrength"])
+    return None
+
+
+def seismic_note(basis: Basis) -> str:
+    """Con qué Ωo se omiten los requisitos sísmicos de las bielas y tirantes y lo que sigue aplicando (D-226); vacía si no aplica."""
+    code, given = basis.profile.strut_and_tie, basis.overstrength
+    if given is None or not code.seismic_scope(basis.seismic_level):
+        return ""
+    why = f", justificado por análisis detallado: {given.justification}" if given.justification is not None else ""
+    return (f"Sismo de las cargas ya multiplicado por Ωo = {given.factor:g} (declarado{why}): no aplican 23.11.2 a 23.11.5 "
+            f"({code.clauses()['overstrength']}); el Capítulo 18 sigue aplicando y no se verifica (D-226)")
+
+
 def stm_checks(basis: Basis, layout: LayoutResult, domain: Domain, loads: Sequence[Sequence[float]],
                details: StmDetails) -> tuple[Check, ...]:
     """Las verificaciones de F5b-1 del layout con la geometría de details (D-192)."""
@@ -120,9 +151,8 @@ def stm_checks(basis: Basis, layout: LayoutResult, domain: Domain, loads: Sequen
     clauses = code.clauses()
     if layout.formulation == SINGLE_AREA:
         return (Check(MODEL, Status.BLOCKED, (blocked("single_area solo valida contra lo publicado; el diseño usa two_areas (D-187)"),)),)
-    if code.seismic_scope(basis.seismic_level):
-        error = blocked(f"Bielas y tirantes en el sistema sismorresistente ({clauses['seismic']}) no implementado")
-        return (Check(MODEL, Status.BLOCKED, (error,), clause=clauses["seismic"]),)
+    if (stopped := seismic_stop(basis)) is not None:
+        return (stopped,)
     lam = concrete_lambda(basis.profile, basis.materials)
     if isinstance(lam, StructuredError):
         return (Check(MODEL, Status.BLOCKED, (lam,)),)

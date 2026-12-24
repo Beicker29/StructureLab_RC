@@ -44,6 +44,8 @@ _STM_CONVENTIONS = (
 
 
 _STM_LIMITATIONS = (
+    "Sistema sismorresistente (ACI 23.11): solo con el sismo ya multiplicado por Ωo; 23.11.2 a 23.11.5 no están implementados "
+    "(D-226).",
     "Combinaciones generadas desde cargas base (F5c), tirantes en varias capas, despiece de la malla con ángulos distintos de "
     "0° y 90°, choque entre la malla y los tirantes, 3D y cabezales (F7): pendientes.",
 )

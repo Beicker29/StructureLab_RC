@@ -82,7 +82,7 @@ class Context:
     def basis(self, fc: float) -> Basis:
         m = self.project.materials
         materials = Materials(fc=fc, fy=m.fy, fyt=m.fyt, concrete=m.concrete, coating=m.coating, max_aggregate=m.max_aggregate)
-        return Basis(self.profile, materials, self.bars, self.project.seismic.level)
+        return Basis(self.profile, materials, self.bars, self.project.seismic.level, self.project.seismic.overstrength)
 
     def spec(self, designation: str) -> RebarSpec:
         return next(bar for bar in self.bars if bar.designation == designation)

@@ -681,10 +681,11 @@ def _dowels(item: Marked, axis: str, at: float) -> tuple[list[Entity], Point | N
         return [], None
     # La pata y el fuste de la cartilla (D-158, D-166): así el pasador dibujado mide su longitud de corte.
     leg, straight, _ = piece_legs(item.pieces[0]) if len(item.pieces) == 1 else (0.0, place.span[1] - place.span[0], 0.0)
+    foot = place.span[0] + (place.rise if axis == "y" else 0.0)  # las patas a lo largo de y van encima de las de x (D-221)
     entities: list[Entity] = []
     for side in (-1.0, 1.0):
         u = centre[along] + side * offset[along]
-        points = ((u + (side if place.outward else -side) * leg, place.span[0]), (u, place.span[0]), (u, place.span[0] + straight))
+        points = ((u + (side if place.outward else -side) * leg, foot), (u, foot), (u, foot + straight))
         entities.append(Polyline(item.layer, points, mark=measured_mark(item, points)))
     return entities, (centre[along] + offset[along], (place.span[0] + place.span[1]) / 2)
 

@@ -199,7 +199,7 @@ def _starter_checks(basis: Basis, footing: FootingBase, support: Support) -> tup
     for item in support.starters:
         bar = BarAnchorage(specs[item.designation].diameter_mm, "compression")
         required_ldc = required_length(basis.profile, basis.materials, bar, basis.seismic_level)
-        checks.append(replace(development_check(DOWELS_ANCHORAGE, required_ldc, footing.h - item.foot), member=footing.id,
+        checks.append(replace(development_check(DOWELS_ANCHORAGE, required_ldc, footing.h - item.seat), member=footing.id,
                               note="; ".join(filter(None, (support.note, f"{item.title} {item.designation}")))))
     return checks, area
 

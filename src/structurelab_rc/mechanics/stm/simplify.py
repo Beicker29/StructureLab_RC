@@ -13,7 +13,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
-from structurelab_rc.mechanics.stm.ground import GroundStructure
+from structurelab_rc.mechanics.stm.ground import GroundStructure, on_segment
 from structurelab_rc.mechanics.stm.layout import LayoutOptions, LayoutResult, optimize_layout
 from structurelab_rc.mechanics.stm.solid import RECTANGLE, area_nodes
 
@@ -408,6 +408,35 @@ def crossovers(truss: Truss, tol: float, subset: Iterable[int] | None = None, ar
     grown = Truss(tuple(nodes), truss.bars, (*truss.origin, *([None] * extra)), (*truss.restraints, *([(False,) * dim] * extra)),
                   tuple((*load, *([0.0] * (dim * extra))) for load in truss.loads), (*truss.axes, *([(True,) * dim] * extra)))
     return grown.rebuild(list(range(len(nodes))), bars), len(used)
+
+
+def split_overlaps(gs: GroundStructure, layout: LayoutResult, tol: float) -> GroundStructure | None:
+    """Las barras del modelo sin superposiciones (D-225): dos barras colineales superpuestas son una sola pieza, con la suma de sus
+    fuerzas en el tramo común. La barra que pasa por el extremo de otra paralela que la recorre se parte en ese nudo. Los nudos no
+    cambian y el modelo anterior sigue siendo factible en los tramos, con las barras de ruido que cierran su equilibrio exacto (las que
+    llevan alguna fuerza sin ser miembros, D-194). None si no hay ninguna. tol, relativa al largo de la barra."""
+    active = [gs.bars[member.bar] for member in layout.members]
+    away: dict[int, list[Coordinates]] = {}
+    for a, b in active:
+        p, q = gs.nodes[a], gs.nodes[b]
+        away.setdefault(a, []).append(tuple(v - u for u, v in zip(p, q, strict=True)))
+        away.setdefault(b, []).append(tuple(u - v for u, v in zip(p, q, strict=True)))
+    pieces: dict[tuple[int, int], None] = {}
+    for a, b in active:
+        start = gs.nodes[a]
+        whole = tuple(v - u for u, v in zip(start, gs.nodes[b], strict=True))
+        length = math.hypot(*whole)
+        inner = [(math.dist(start, gs.nodes[node]), node) for node, ways in away.items()
+                 if on_segment(gs.nodes[node], start, gs.nodes[b], tol * length)
+                 and any(_sine_norms(whole, way) <= tol * length * math.hypot(*way) for way in ways)]
+        chain = [a, *(node for _, node in sorted(inner)), b]
+        pieces |= dict.fromkeys((min(m, n), max(m, n)) for m, n in itertools.pairwise(chain))
+    if set(pieces) == {(min(bar), max(bar)) for bar in active}:
+        return None
+    members = {member.bar for member in layout.members}
+    noise = [bar for index, bar in enumerate(gs.bars) if index not in members and any(forces[index] for forces in layout.forces)]
+    bars = tuple(pieces | dict.fromkeys((min(bar), max(bar)) for bar in noise))
+    return GroundStructure(gs.dim, gs.nodes, bars, tuple(math.dist(gs.nodes[a], gs.nodes[b]) for a, b in bars), gs.extra_nodes)
 
 
 def struts_of(layout: LayoutResult) -> list[int]:

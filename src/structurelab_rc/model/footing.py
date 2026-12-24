@@ -228,8 +228,9 @@ class Band(_Input):
 
 
 class BandLayer(_Input):
-    """La capa intermedia del cabezal que propone el STM cuando la columna queda en tracción (D-210): la cota z de sus barras
-    sobre la cara inferior (mm) y sus franjas, paralelas a x y a y, en dos niveles."""
+    """Una capa de barras dentro del cabezal, que propone el STM: la intermedia, cuando la columna queda en tracción (D-210), con sus
+    franjas paralelas a x y a y, en dos niveles; o la de los pilotes, cuando uno queda en tracción (D-225), con franjas de pilote a
+    pilote. level es la cota z de la capa sobre la cara inferior (mm)."""
 
     level: PositiveFloat
     bands: tuple[Band, ...] = Field(min_length=1)

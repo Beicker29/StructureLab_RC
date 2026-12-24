@@ -7479,7 +7479,198 @@
   base (F5c) y el costo de las regiones 2D (D-211).
 - **Límites conocidos, sin más desarrollo por ahora:** cruces por ancho entre bielas, ángulos menores de 25° por geometría, interferencia en
   planta entre las barras verticales y las franjas, y el tiempo del diseño con el sismo completo (D-203, D-204, D-213, D-214). Los que se
-  verifican dan FAIL; la interferencia en planta no se verifica y la memoria lo dice.
+  verifican dan FAIL; la interferencia en planta no se verifica y la memoria lo dice (desde D-221 se acomoda y se verifica).
+
+### D-221: el STM acomoda en planta todo el refuerzo que propone
+
+- **Fecha:** 2026-12-24
+- **Decisión del usuario:** el programa propone todo el refuerzo del STM y también tiene que acomodarlo: ninguna barra ocupa el sitio de
+  otra. Reemplaza el límite de D-213 y D-220 («la interferencia en planta no se verifica»).
+- **Lo medido antes:** en los ocho cabezales congelados con STM, las patas de los ganchos bajo la columna se cruzaban en el mismo nivel
+  (de 28 a 42 parejas) y, en los seis con barras en el pilote, una o dos franjas no cabían entre ellas; en las regiones 2D, el tirante
+  ocupaba 157 mm de los 149 que deja la malla.
+- **Una sola posición en planta** por barra vertical, que leen el diseño, las verificaciones y los planos
+  (`domain/footing/verticals.py`): las de la columna, una en cada esquina y las demás parejas por los lados (hipótesis: su reparto es del
+  diseño de la columna); los pasadores, en los huecos entre ellas.
+- **Patas de los ganchos bajo la columna (elección del usuario):** hacia adentro y en dos niveles. Las que van a lo largo de x, con las de
+  las esquinas, sobre la pila inferior; las de y, un diámetro más arriba (`rise`). Dos opuestas pasan una al lado de la otra con un giro
+  φ, sen φ = db/(2L). Los anclajes de todas se miden desde el nivel más alto (`seat`), del lado de la seguridad, y todas se cortan a la
+  longitud de las del nivel inferior.
+- **Barras del pilote:** a `pile.cover` más el refuerzo transversal más db/2. El recubrimiento es opcional (elección del usuario); sin él,
+  75 mm, el de concreto contra el suelo: ACI Tabla 20.5.1.3.4 y NSR-10 C.7.7.1(a). Una franja cabe solo si cabe con cualquier giro de la
+  canasta del pilote circular (elección del usuario), en cada pilote por separado; en obra las barras se corren dentro de la franja.
+- **Cómo se acomoda:** las barras de cada franja se corren lo menos posible; si no caben, otro diámetro o más capas (D-197); las franjas
+  que se montan en planta van en niveles distintos, aunque sus ejes no se crucen; la malla superior se corre entera por filas y, si no
+  basta, se cierra de 25 en 25 mm.
+- **Verificación:** «Barras: choque en planta». Si nada cabe, FAIL con el motivo. Las barras que se cruzan se pueden tocar.
+- **Regiones 2D:** el ancho útil del tirante descuenta los planos de la malla de las caras (una barra de cada capa por cara) y las barras
+  caben entre los planos interiores. «Gancho: cabida de la pata» revisa la pata dentro del canto; si no cabe, se elige otro extremo.
+- **Límites conocidos:** no se revisan las patas de la columna contra las barras de un pilote que quede bajo ella, los pilotes mal
+  ubicados, la malla de fondo sobre los pilotes (se corre en obra) ni dos tirantes 2D que se cruzan a lo ancho del espesor.
+- **Efecto en los ejemplos congelados:** los que cumplían siguen cumpliendo y los que no, siguen sin cumplir.
+
+  | Ejemplo | Antes | Ahora |
+  | --- | --- | --- |
+  | `diseno_cabezal_stm` (los dos perfiles) | cumple | cumple, con el mismo armado y el segundo nivel de ganchos |
+  | `cabezal_stm_sismo`, ACI | cumple, franjas de 136 kg | cumple, 179 kg (#6 → #9: menos barras entre las del pilote); malla #7 a 125 → #6 a 100 |
+  | `cabezal_stm_sismo`, NSR-10 | cumple, 136 kg | cumple, 203 kg; igual cambio de malla |
+  | `cabezal_stm_tres_pilotes` (los dos) | no cumple, 142 kg | no cumple, 195 kg: las franjas principales en dos capas |
+  | `cabezal_stm_escenarios` (los dos) | no cumple, 490 kg | no cumple, 740 kg, y una franja no cabe (5 por capa y entran 2) |
+  | Regiones 2D (las cuatro) | cumplen, tirante de 3 #6 | cumplen, 2 #8 |
+
+- **Dos casos que dejan de cumplir**, los dos porque entre las 6 #6 declaradas de un pilote de 400 entran como máximo 3 #9 por capa, las
+  franjas pasan a dos capas y los ganchos de la columna suben unos 100 mm:
+  - ACI, columna de 700 con 8 #10 y h = 1200: cumple desde h = 1300, o con 1200 sin barras declaradas en el pilote;
+  - NSR-10, la misma columna con 12 #8 y 14 #5 y h = 1350: cumple desde h = 1400.
+- **Pruebas que cambian de datos, no de criterio:** esas dos pasan a h = 1300 y 1400 (y la pareja en ACI, a 1500, para seguir viendo la
+  capa por encima de su mínimo); la de las barras que suben hasta los nudos (D-216), de h = 1200 a 1300, porque con 1200 las pasadas ya
+  no oscilan; la de los tirantes 2D en dos capas, de 200 a 230 mm de espesor. Las que miden el anclaje de los ganchos lo hacen desde el
+  nivel más alto.
+- **Implementación:** `mechanics/bar_placing.py`, `domain/footing/verticals.py`, `domain/footing/bands.py`, `domain/pile_cap/placing.py`,
+  `domain/strut_and_tie/ends.py`. El plano de franjas muestra cada barra en su sitio y las verticales que la cruzan.
+- **Oráculo:** `tests/oracles/derive_bar_placing.py`. Pruebas: `tests/test_bar_placing.py` y `tests/test_pile_cap_stm_placing.py`.
+
+### D-222: cada barra de una franja del STM, con su largo dentro del recubrimiento
+
+- **Fecha:** 2026-12-24
+- **Problema (desde D-201):** todas las barras de una franja se cortaban con el largo de su eje. En las diagonales, las exteriores pasaban
+  hasta 222 mm del límite del recubrimiento, unos 145 mm por fuera de la cara del concreto, y el anclaje se medía en el eje. Lo mostró el
+  plano de D-221, que dibuja cada barra.
+- **Decisión del usuario:** cada barra se corta con su propio largo, dentro del recubrimiento, y el anclaje de la franja se revisa con la
+  más corta. La alternativa era cortarlas todas al largo de la más corta (una sola marca, pero las centrales no llegan a la esquina).
+- **Extremo de cada barra:** hasta donde sus dos esquinas quedan al recubrimiento de los lados del contorno, sin pasar del extremo del eje
+  de la franja. Antes el recubrimiento se medía a lo largo del eje: en una diagonal de 45° dejaba 53 mm en lugar de 75.
+- **Anclaje:** al largo disponible en el eje se le resta, en cada extremo, lo que termina antes la barra más corta. En un contorno convexo
+  es siempre una de las exteriores. Del lado de la seguridad: no se cuenta con que la zona nodal también es más corta en ese borde.
+- **Elección de las barras:** el largo que necesita cada diámetro y extremo incluye ese recorte (el mayor de los dos extremos).
+- **Cartilla y planos:** una corrida por cada largo, «franja inferior 1 (1)», «(2)»…
+- **Efecto en los ejemplos congelados:** ninguno cambia de armado ni de estado; cambian los largos de corte y la capacidad del anclaje. El
+  caso más justo de los que cumplen: unos 528 mm disponibles contra 441.
+- **Límite conocido:** al correr en obra una barra para pasar entre las del pilote, su extremo puede acercarse a la cara lo mismo que se
+  corre.
+- **Implementación:** `domain/footing/bands.py` (la única fuente del sitio y del largo de cada barra de una franja) y `TieBars.cuts`.
+- **Oráculo:** `tests/oracles/derive_band_ends.py` (seis casos). Pruebas: `tests/test_pile_cap_stm_ends.py`.
+
+### D-223: las franjas del STM, en sus propias vistas del plano del cabezal
+
+- **Fecha:** 2026-12-24
+- **Pedido del usuario:** los planos se veían muy cargados; separar en otras vistas.
+- **Plantas del refuerzo inferior y superior:** solo la malla, como en el cabezal por secciones.
+- **Plantas de franjas:** una por cara (inferior, intermedia y superior). Si una cara tiene más de cuatro franjas y las hay rectas y
+  oblicuas, dos. Cada barra de una capa en su sitio y con su largo (D-221, D-222); el código de la franja (I1, M1, S1…) en un círculo
+  fuera del contorno, con llamada a su eje; las cotas de los ejes de las rectas a los bordes, y las barras verticales que las cruzan.
+- **Cuadro de franjas:** una fila por cada largo: barras, capas, ancho, cota sobre la cara inferior, largo de corte y marca.
+- **Cortes:** cada franja como un punto (o una línea, si es paralela al corte) con su código, en una fila sin que se monten: las inferiores y
+  las intermedias, debajo de los pilotes; las superiores, encima de los demás rótulos. Antes llevaban el rótulo completo.
+- **Alcance:** solo dibujo. No cambia el cálculo, la cartilla ni los planos de los cabezales por secciones.
+- **Límite conocido:** en los cabezales con esquinas recortadas, la malla sigue con un rótulo por cada largo en los cortes (D-167).
+- **Implementación:** `domain/pile_cap/bands_drawing.py`. Pruebas: `tests/test_pile_cap_stm_drawing.py`.
+
+### D-224: el armado del STM del cabezal va de pilote a pilote, y la malla ayuda solo si hace falta
+
+- **Fecha:** 2026-12-24. **Corrige D-201** (tirantes horizontales en cualquier dirección).
+- **Problema:** en el cabezal de tres pilotes con sismo salían franjas torcidas entre las barras de la columna y los pilotes, que nadie
+  construiría. El modelo de menor volumen pone tirantes entre dos puntos cualesquiera, y cada escenario los suyos.
+- **Decisión del usuario:** nada de reglas artificiales; criterios mecánicos reales y de la práctica. Primero se fija el armado que se
+  construye y el modelo busca el flujo de fuerzas en él: el eje del refuerzo es el del tirante (ACI 23.8.1, NSR-10 C-A.4.2).
+- **Tirantes de las caras inferior y superior:**
+  1. solo en las franjas, las líneas de pilote a pilote (cualquier par), del ancho del pilote;
+  2. si así no hay equilibrio en un escenario, también en la malla, en x o en y, con un desvío de hasta `chain_angle` (5°). Es el caso
+     del cabezal de dos pilotes: la columna es más ancha que la línea de pilotes y el empuje a lo ancho lo toman las barras transversales.
+- **Sin cambio:** la capa intermedia en x y en y (D-210) y los tirantes verticales (D-201, D-213).
+- **La malla como tirante:** lo arman las barras de su dirección que caen en wt = 2·(h − d) (D-185; las barras del ancho del tirante,
+  MNL-17 E5, Step 7). La barra que comparten dos tirantes del mismo escenario que se solapan lleva la suma. Si la malla queda Δ más
+  adentro que los nudos, Ats,req crece z/(z − Δ); con un desvío θ, 1/cos²θ. Si no alcanza, la malla se hace más densa (D-217).
+- **Optimización geométrica:** los nudos de las capas de acero no se mueven: sus tirantes van por la línea de las barras.
+- **Descartado, medido:** ponderar el acero por su energía de deformación (con cargas y reacciones fijas da el mismo modelo) y la malla
+  como tirante desde el principio (en tres pilotes tomaba de 1 a 28 mm², con más anclajes que no cumplen; en `escenarios` subía a #10 a
+  100 mm sin arreglar nada).
+- **Efecto** (franjas y su acero):
+
+  | Ejemplo | Antes | Ahora | Estado |
+  |---|---|---|---|
+  | `cabezal_stm_tres_pilotes` | 8, 193 kg | 6, 182 kg | FAIL, igual |
+  | `cabezal_stm_escenarios` | 13, 740 kg | 6, 562 kg | FAIL, igual |
+  | `cabezal_stm_sismo` | 10 (ACI) y 14 (NSR) | las mismas | PASS, igual |
+  | `diseno_cabezal_stm` | 3 (ACI) y 5 (NSR) | las mismas | PASS, igual |
+
+- **Límite conocido:** no se revisa que las barras de la malla de un tirante queden simétricas respecto a su eje.
+- **Implementación:** `steel_lines` y `mesh_steel` en `mechanics/stm/layout.py`, `solve_layout` en `domain/pile_cap/stm.py` y
+  `design/pile_cap/mesh_ties.py`. Oráculo a mano: `tests/oracles/derive_stm_steel_lines.py`. Pruebas: `tests/test_stm_steel_lines.py` y
+  `tests/test_pile_cap_stm_lines.py`.
+
+### D-225: el pilote en tracción y los tirantes del STM, solo hasta donde sus barras se anclan
+
+- **Fecha:** 2026-12-24. Completa D-210 y D-224 y atiende los límites de D-220 sobre ángulos y bielas superpuestas.
+- **Problema:** en el cabezal de tres pilotes con sismo un pilote tira. El modelo llevaba esa tracción por las barras del pilote hasta los
+  nudos superiores, pero ellas terminan bajo la pila superior y ahí no se anclan: ninguna altura cumplía. Con cuatro pilotes, el mismo
+  defecto en fuerzas pequeñas hacía que solo cumpliera la columna de 700.
+- **Decisión del usuario:** dejar el STM terminado con criterios mecánicos reales (D-224). Un tirante termina donde sus barras se
+  desarrollan (ACI 23.8.2, NSR-10 C-A.4.3); el modelo se busca con esa condición, en vez de encontrarla después como falla.
+- **1. Barras del pilote:**
+  - hacia abajo siguen en el pilote: su largo ahí es diseño del pilote y no se revisa en el cabezal;
+  - hacia arriba, si en los nudos superiores no se anclan, sus tirantes llegan solo hasta la cota donde terminan menos ℓdh, sin contar la
+    zona nodal extendida (conservador, como D-210). La cota puede bajar entre pasadas, nunca subir;
+  - si un pilote queda en tracción, a esa cota va una **capa de franjas de pilote a pilote** (cara `pilotes`, código T), del ancho del
+    pilote, con su centroide ponderado en la cota. Los pilotes que no tiran solo llevan el tope.
+- **2. Capa intermedia (D-210):** en cada fila, los nudos llegan hasta donde la barra permitida que menos largo pide, con su mejor
+  extremo, todavía se ancla antes del recubrimiento.
+- **3. Bielas que no se pueden verificar:** la optimización no conoce el ángulo mínimo de 25° entre biela y tirante (ACI 23.2.7, NSR-10
+  C-A.2.5) ni que dos bielas no ocupan el mismo sitio. Donde pasa, el modelo se repite sin esas bielas, hasta 4 veces y con un volumen de
+  hasta 1.1 veces el mínimo; queda el que menos casos deja. El 1.1 separa lo medido: los arreglos naturales cuestan hasta un 15 % y los
+  degenerados, con decenas de bielas, más del 60 %.
+- **4. Barras superpuestas:** dos barras colineales del modelo que se superponen son una sola pieza, con la suma de sus fuerzas en el
+  tramo común. Antes salían dos franjas iguales, una sobre otra. Vale también en las regiones 2D, que no cambian.
+- **Dos capas a la misma altura:** FAIL («Tirante: franja»): aumentar h.
+- **Efecto:**
+
+  | Cabezal | Antes | Ahora |
+  | --- | --- | --- |
+  | Tres pilotes, ACI | no cumplía con ninguna altura | cumple desde h = 1200 |
+  | Tres pilotes, NSR-10 | no cumplía con ninguna altura | cumple desde h = 1300 (con menos no resisten las bielas) |
+  | Cuatro pilotes, ACI, columna de 600 y 800, h = 1200 | no cumplía | cumple |
+  | Cuatro pilotes, ACI, columna de 700 con 8 #10, h = 1200 (perdido en D-221) | no cumplía | cumple |
+  | Cuatro pilotes, NSR-10, columna de 700 con 14 #5, h = 1350 (perdido en D-221) | no cumplía | cumple |
+  | `cabezal_stm_sismo` (los dos) | cumple | cumple |
+  | `cabezal_stm_tres_pilotes` (h = 1000) y `cabezal_stm_escenarios` (h = 900) | no cumplen | no cumplen: son muy bajos |
+
+- **Pruebas:** las dos que D-221 pasó a h = 1300 y 1400 vuelven a sus datos (1200 y 1350). El caso en que la capa intermedia sube sobre su
+  mínimo ahora es la columna de 800 en NSR-10 con h = 1500.
+- **Límites conocidos:** si la reparación no logra un modelo sin esos casos, la verificación da FAIL. La capa de los pilotes no se declara.
+- **Implementación:** `vertical_steel_ceilings` y `strut_cuts` en `mechanics/stm/layout.py`, `split_overlaps` en `simplify.py`,
+  `anchored_span` en `design/pile_cap/stm.py`, `layer_levels` en `domain/footing/bands.py` y `_anchored`, `_solve_open` y `_faults` en
+  `domain/pile_cap/stm.py`. Oráculo a mano: `tests/oracles/derive_stm_pile_tension.py`. Pruebas: `tests/test_pile_cap_pile_tension.py`.
+
+### D-226: el sismo amplificado por Ωo en las bielas y tirantes, la malla 3D y los archivos congelados del cierre del STM
+
+- **Fecha:** 2026-12-24. Decisión del usuario; cierra los pendientes del STM.
+- **1. Sistema sismorresistente (ACI 23.11, SDC D a F: nivel `special`):**
+  - **Norma:** 23.11.1 exige (a) el Capítulo 18 y (b) 23.11.2 a 23.11.5, salvo que el sismo E del elemento se multiplique por
+    Ωo ≥ 2.5, o por uno menor justificado con un análisis detallado.
+  - **Decisión:** el usuario declara el Ωo que **ya multiplica** al sismo en las cargas: `seismic.overstrength`, con `factor` y
+    `justification`. El programa no amplifica nada (D-003). Vale para todos los elementos con bielas y tirantes del proyecto.
+  - **Estados con `special`:**
+
+    | Ωo declarado | STM |
+    | --- | --- |
+    | ninguno | BLOCKED: 23.11.2 a 23.11.5 no están implementados |
+    | ≥ 2.5 | se verifica como en los demás niveles |
+    | < 2.5 con `justification` | se verifica como en los demás niveles |
+    | < 2.5 sin `justification` | INCOMPLETE |
+
+  - El Capítulo 18 sigue aplicando y no se verifica: lo dicen el resultado y la memoria.
+  - NSR-10 C-A no tiene requisitos sísmicos para las bielas y tirantes: declarar el campo en ese perfil es un error de entrada.
+  - Sin Ωo, el cabezal se detiene antes de buscar el modelo.
+- **2. Malla distribuida 3D (ACI 23.5):** queda como límite conocido. Solo hace falta si el borde está muy cerca de una biela interior
+  (no se cumple 23.5.3(b)); el mensaje pide ampliar el elemento.
+- **3. Archivos congelados (cambio registrado, por D-221 a D-226):**
+  - `cabezal_stm_tres_pilotes`: h de 1000 a 1350 en los dos perfiles, para que cumpla. La copia de iterar no se toca.
+  - `cabezal_stm_escenarios` sigue con h = 900, como ejemplo de un cabezal que no cumple.
+  - `derived_pile_cap_stm_cost.json`: el armado de la candidata es otro (D-221 a D-225); el acero pasa de 252.18 a 377.91 kg y el costo, de
+    21 586 039 a 22 137 347.
+  - Huellas: cambian las 12 con STM: el armado, sus planos, la cartilla y las limitaciones de la memoria. En `diseno_cabezal_stm`, además, el
+    diseño elegido. Cumplen todas menos las dos de `cabezal_stm_escenarios`. Las otras 90 no cambian.
+- **Pruebas:** `tests/test_stm_overstrength.py`. Con Ωo, los números son iguales a los del nivel ordinario.
 
 ## Consultas abiertas
 

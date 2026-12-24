@@ -10,7 +10,7 @@ from structurelab_rc.errors import StructuredError, incomplete, invalid_input
 from structurelab_rc.model.catalog import RebarSpec
 from structurelab_rc.model.combined import CombinedFooting
 from structurelab_rc.model.footing import BarSet, ColumnBars, Dowels, FootingBody
-from structurelab_rc.model.project import Member, Project, Station
+from structurelab_rc.model.project import Member, Project, SeismicFacts, Station
 from structurelab_rc.model.reinforcement import BarPosition, BarSpacing, Stirrups
 from structurelab_rc.model.retaining_wall import RetainingWall
 from structurelab_rc.model.strut_and_tie import StmRegion
@@ -18,10 +18,19 @@ from structurelab_rc.model.strut_and_tie import StmRegion
 CHECK_NAME = "Validacion de entrada"
 
 
-def _profile_errors(project: Project, profile: Profile) -> Iterator[StructuredError]:
-    if project.seismic.level not in profile.seismic.seismic_levels():
+def seismic_errors(facts: SeismicFacts, profile: Profile) -> Iterator[StructuredError]:
+    """El nivel sísmico existe en el perfil, y el Ωo de las bielas y tirantes solo se declara si el perfil lo usa (D-226)."""
+    if facts.level not in profile.seismic.seismic_levels():
         levels = ", ".join(sorted(profile.seismic.seismic_levels()))
-        yield invalid_input(f"El nivel sismico '{project.seismic.level}' no existe en {profile.id}; valores: {levels}")
+        yield invalid_input(f"El nivel sismico '{facts.level}' no existe en {profile.id}; valores: {levels}")
+    if facts.overstrength is not None and profile.strut_and_tie.min_overstrength() is None:
+        clause = profile.strut_and_tie.clauses()["seismic"]
+        yield invalid_input(f"seismic.overstrength no aplica en {profile.id}: {clause} no tiene requisitos sismicos para las bielas y "
+                            "tirantes; quite el campo (D-226)")
+
+
+def _profile_errors(project: Project, profile: Profile) -> Iterator[StructuredError]:
+    yield from seismic_errors(project.seismic, profile)
     if profile.strength_assumptions.beta1(project.materials.fc) is None:
         yield invalid_input(f"{profile.id} no define beta1 para fc = {project.materials.fc} MPa")
 

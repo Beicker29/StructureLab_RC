@@ -43,34 +43,51 @@ Hipótesis del módulo (la norma no las fija):
 from __future__ import annotations
 
 import math
-from collections.abc import Generator, Sequence
+from collections.abc import Callable, Generator, Sequence
 from contextlib import closing
 from dataclasses import dataclass, replace
 from functools import partial
+from itertools import combinations, pairwise
 from typing import Literal
 
-from structurelab_rc.design.pile_cap.stm import CapReinforcement, propose, top_mesh, with_pile_ends
+from structurelab_rc.design.pile_cap.mesh_ties import TOP, failing_directions, with_mesh_ties
+from structurelab_rc.design.pile_cap.stm import CapReinforcement, anchored_span, clear_top, propose, top_mesh, with_pile_ends
 from structurelab_rc.domain.basis import Basis
 from structurelab_rc.domain.check import Check
-from structurelab_rc.domain.footing.mesh import mat_stack
+from structurelab_rc.domain.footing.bands import cap_layers, layer_levels
+from structurelab_rc.domain.footing.mesh import layered_height, mat_stack
 from structurelab_rc.domain.pile_cap.column_entry import ColumnEntry, Force, column_bar_line, enter
 from structurelab_rc.domain.pile_cap.flexure import flexure_checks
 from structurelab_rc.domain.pile_cap.layouts import Built, Entries, Layouts, LayoutTask, Run
 from structurelab_rc.domain.pile_cap.loads import CapAnalysis, FactoredCap, column_faces_along
 from structurelab_rc.domain.pile_cap.outline import chord
+from structurelab_rc.domain.pile_cap.placing import placing_checks
 from structurelab_rc.domain.pile_cap.shear import CapStrength, cap_strength
-from structurelab_rc.domain.pile_cap.starters import centroid_line, leg_checks, place_starters
+from structurelab_rc.domain.pile_cap.starters import centroid_line, leg_checks, pile_bar_end, place_starters
 from structurelab_rc.domain.status import Status
-from structurelab_rc.domain.strut_and_tie.checks import ANGLE, DISTRIBUTED, STRUT, TIE_ANCHOR, tie_development
+from structurelab_rc.domain.strut_and_tie.checks import (
+    ANGLE,
+    DISTRIBUTED,
+    STRUT,
+    TIE_ANCHOR,
+    seismic_note,
+    seismic_stop,
+    tie_development,
+)
 from structurelab_rc.domain.strut_and_tie.details import AreaPlate, SolidDetails, TieBars
 from structurelab_rc.domain.strut_and_tie.region import reported_layout
-from structurelab_rc.domain.strut_and_tie.solid_checks import DIAGONAL_TENSION_CATEGORY, solid_checks
+from structurelab_rc.domain.strut_and_tie.solid_checks import (
+    DIAGONAL_TENSION_CATEGORY,
+    solid_checks,
+    strut_clashes,
+    strut_tie_angles,
+)
 from structurelab_rc.domain.strut_and_tie.strengths import lp_stresses
 from structurelab_rc.errors import StructuredError, blocked, incomplete
 from structurelab_rc.mechanics.stm.domain import TOLERANCE_FACTOR, effective_domain
 from structurelab_rc.mechanics.stm.geometry import START_JOINT, START_LP, GeometryOptions, optimize_geometry
 from structurelab_rc.mechanics.stm.ground import GroundStructure, ground_structure
-from structurelab_rc.mechanics.stm.layout import LayoutOptions, LayoutResult, optimize_layout
+from structurelab_rc.mechanics.stm.layout import LayoutOptions, LayoutResult, StrutCut, optimize_layout
 from structurelab_rc.mechanics.stm.solid import PrismDomain, area_nodes, prism
 from structurelab_rc.mechanics.stm.solver import OPTIMAL, SolverUnavailable
 from structurelab_rc.model.footing import Dowels, Mat
@@ -92,14 +109,17 @@ _PLATE_LEVEL = 0.5  # mm: un nudo en el nivel de una placa (la tolerancia de cab
 _LEVEL_PASSES = 5  # D-201: el STM inicial y hasta cuatro repeticiones con los nudos en el centroide de las franjas
 _EXACT = 1e-6  # mm: la cota y la línea de las barras de la columna que supone el modelo son las del armado (D-213)
 _LEVEL_TOLERANCE = 5.0  # mm: lo que el centroide de una franja puede quedar sobre los nudos sin repetir el STM
+_REPAIRS = 4  # repeticiones del modelo sin las bielas que no caben o llegan muy cerca de un tirante (D-225)
+_REPAIR_COST = 1.1  # lo que puede crecer el volumen en ellas; con más, las fuerzas dan un rodeo (medido, D-225)
+_ANGLE_SLACK = 1e-9  # grados: la tolerancia de la verificación del ángulo
 _LAYER_STEP = 50.0  # mm: cada subida de la capa intermedia sobre z_min cuando ahí el modelo no cumple (D-210)
 _LAYER_RISES = 5  # subidas de la capa que se prueban después de z_min (D-210)
 _HYPOTHESIS = ("Hipotesis del modulo: brazo 2d − h = {lever:.0f} mm (nudos inferiores en el centroide del refuerzo inferior, a "
                "h − d = {bottom:.0f} mm de la cara inferior, y superiores a la misma distancia de la cara superior), "
                "conservador frente a MNL-17 E5 (29 in con este criterio, 29.5 in en el libro); reacciones del cabezal "
-               "rigido (guia CRSI, como E5) con la mala ubicacion (+ΔR); tirantes horizontales en cualquier direccion (con "
-               "desempate hacia x e y) y verticales solo bajo la columna o sobre un pilote; una franja por cadena de "
-               "tirantes, del ancho del pilote o de wt (D-201)")
+               "rigido (guia CRSI, como E5) con la mala ubicacion (+ΔR); tirantes horizontales solo en las franjas de "
+               "pilote a pilote, del ancho del pilote, y en la malla si con ellas no hay equilibrio "
+               "(D-224), y verticales solo bajo la columna o sobre un pilote (D-201)")
 
 
 @dataclass(frozen=True)
@@ -154,6 +174,9 @@ class CapStm:
     tension: tuple[str, ...] = ()  # D-210: los casos con alguna esquina de la columna en tracción
     entries: tuple[tuple[str, str, ColumnEntry], ...] = ()  # D-215: caso, columna y cómo entra
     layer: float | None = None  # D-210: la cota de la capa intermedia, si el modelo la admite (mm sobre la cara inferior)
+    hung: float | None = None  # D-225: la cota de la capa de los pilotes en tracción, si el modelo la admite (mm)
+    unanchored: tuple[str, ...] = ()  # D-225: los pilotes cuyas barras no se anclan en el modelo
+    pulling: tuple[str, ...] = ()  # D-225: los pilotes en tracción en algún caso
     lift: float = 0.0  # D-216: lo que suben las barras inferiores para que su centroide quede en los nudos (mm)
     cut: int = 0  # D-214: los modelos, de todos los intentos, que cortó el tope de la optimización geométrica
 
@@ -177,18 +200,18 @@ Starters = tuple[tuple[Starter, ...], ...]  # por columna, las barras que entran
 @dataclass(frozen=True)
 class _Dowelling:
     """Las barras verticales que supone un modelo (D-210, D-213): por columna, sus grupos y la distancia de su eje a la línea por
-    donde entra la tracción; la cota de la capa intermedia (None: sin ella) y los avisos."""
+    donde entra la tracción; la cota de la capa intermedia y la de la capa de los pilotes (D-225; None: sin ella) y los avisos."""
 
     starters: Starters
     lines: tuple[tuple[float, float], ...]
     layer: float | None
     notices: tuple[str, ...]
+    hung: float | None = None
 
     def matches(self, other: _Dowelling) -> bool:
         """Si los dos ponen la tracción en la misma línea y la capa en la misma cota (_EXACT)."""
         pairs = [(a, b) for mine, theirs in zip(self.lines, other.lines, strict=True) for a, b in zip(mine, theirs, strict=True)]
-        if self.layer is not None and other.layer is not None:
-            pairs.append((self.layer, other.layer))
+        pairs += [(a, b) for a, b in ((self.layer, other.layer), (self.hung, other.hung)) if a is not None and b is not None]
         return all(abs(a - b) <= _EXACT for a, b in pairs)
 
 
@@ -201,9 +224,11 @@ def initial_starters(basis: Basis, cap: PileCap, alone: bool) -> Starters:
     return tuple(place_starters(basis, cap, column, column.dowels or least, alone) for column in cap.columns)
 
 
-def _dowelling(basis: Basis, cap: PileCap, starters: Starters, rise: float | None) -> _Dowelling | StructuredError:
-    """La línea de la tracción de cada columna y, con rise, la cota de la capa: rise (mm) sobre z_min = la cota del gancho más el
-    mayor ℓdh de los grupos que toman la tracción, sin contar la zona nodal extendida (conservador, D-210, D-213)."""
+def _dowelling(basis: Basis, cap: PileCap, starters: Starters, rise: float | None,
+               hung: float | None = None) -> _Dowelling | StructuredError:
+    """La línea de la tracción de cada columna y, con rise, la cota de la capa: rise (mm) sobre z_min = la cota del gancho más alto más el
+    mayor ℓdh de los grupos que toman la tracción, sin contar la zona nodal extendida (conservador, D-210, D-213). hung, la
+    cota de la capa de los pilotes (D-225)."""
     specs = {spec.designation: spec for spec in basis.bars}
     lines, notices, needs = [], [], []
     for column, own in zip(cap.columns, starters, strict=True):
@@ -218,8 +243,8 @@ def _dowelling(basis: Basis, cap: PileCap, starters: Starters, rise: float | Non
                                      specs[item.designation])
             if isinstance(length, StructuredError):
                 return length
-            needs.append(item.foot + length.length)
-    return _Dowelling(starters, tuple(lines), max(needs) + rise if rise is not None and needs else None, tuple(notices))
+            needs.append(item.seat + length.length)
+    return _Dowelling(starters, tuple(lines), max(needs) + rise if rise is not None and needs else None, tuple(notices), hung)
 
 
 def _allowed(basis: Basis, cap: PileCap, analysis: CapAnalysis) -> CapStrength | CapStm:
@@ -233,6 +258,8 @@ def _allowed(basis: Basis, cap: PileCap, analysis: CapAnalysis) -> CapStrength |
         message = (f"{clause}: un pilote a {offset:.0f} mm del eje de la columna, mas de 2 veces la altura sobre "
                    f"el pilote ({depth_above:.0f} mm); el cabezal se verifica por secciones")
         return replace(_stop(cap, Status.BLOCKED, blocked(message, member=cap.id), clause), permitted=False)
+    if (stopped := seismic_stop(basis)) is not None:  # D-226: sin el Ωo del sismo no se busca un modelo que no se puede verificar
+        return _stop(cap, stopped.status, replace(stopped.errors[0], details={"member": cap.id}), stopped.clause)
     undeclared = [column.id for column in cap.columns if column.bars is None]
     if undeclared:  # decisión del usuario (D-213): no se suponen
         message = (f"Faltan las barras de la columna {', '.join(undeclared)} (columns[].bars): con el STM entran al cabezal con su "
@@ -266,10 +293,42 @@ def _searched(basis: Basis, cap: PileCap, analysis: CapAnalysis) -> CapStm:
     # D-201 (decisión del usuario): los nudos inferiores van en el centroide ponderado de las franjas inferiores (D-185);
     # si se aparta del nivel supuesto (al principio, el de la malla provisional), el STM se repite con ese nivel, hasta
     # _LEVEL_PASSES veces; si no converge o el brazo 2d − h deja de ser positivo, FAIL con el motivo.
-    base = _settled(basis, cap, analysis, strength, (initial_starters(basis, cap, False), None, cap.h - strength.depth))
+    base = _anchored(basis, cap, analysis, strength, (initial_starters(basis, cap, False), None, cap.h - strength.depth))
     if not base.tension or base.status is not Status.FAIL or _failed(base) & _BEYOND_THE_LAYER:
         return base
     return _with_layer(basis, cap, analysis, strength, base)
+
+
+def _hung_level(basis: Basis, cap: PileCap) -> float | None:
+    """La cota más alta donde las barras del pilote ya están ancladas (D-225): el final de la barra, bajo la pila superior (D-213), menos
+    su ℓdh (ACI 25.4.3, NSR-10 C.12.5), sin contar la zona nodal extendida (conservador, como la capa intermedia, D-210). None sin
+    barras o si el gancho no está implementado para ellas."""
+    bars = cap.pile.anchorage
+    if bars is None:
+        return None
+    spec = next(item for item in basis.bars if item.designation == bars.designation)
+    length = tie_development(basis, TieBars(bars.designation, 1, cap.bottom_cover, end="hook90", cover=cap.cover), spec)
+    return None if isinstance(length, StructuredError) else pile_bar_end(basis, cap, cap.top) - length.length
+
+
+def _anchored(basis: Basis, cap: PileCap, analysis: CapAnalysis, strength: CapStrength,  # noqa: PLR0913
+              given: tuple[Starters, float | None, float], *, hung: float | None = None) -> CapStm:
+    """_settled con los tirantes sobre los pilotes hasta donde sus barras se anclan (D-225): si en el modelo llegan a los nudos superiores
+    y ahí no se anclan, se repite con esa cota de tope (hung) y, en los escenarios con un pilote en tracción, con una capa de franjas de
+    pilote a pilote en ella. Si así no hay modelo, el primero con el motivo. Con hung, desde el principio."""
+    if hung is not None:
+        return _settled(basis, cap, analysis, strength, given, hung=hung)
+    built = _settled(basis, cap, analysis, strength, given)
+    level = _hung_level(basis, built.cap) if built.unanchored and built.cap is not None else None
+    if level is None or built.cap is None:
+        return built
+    starters = tuple(column.starters for column in built.cap.columns)
+    held = _settled(basis, cap, analysis, strength, (starters, given[1], built.reinforcement.depth or given[2]), hung=level)
+    if held.has_model:
+        return held
+    first, *rest = built.checks
+    note = f"{first.note}. Con los tirantes de los pilotes solo hasta {level:.0f} mm tampoco: {_reasons(held)} (D-225)"
+    return replace(built, checks=(replace(first, note=note), *rest))
 
 
 def _with_layer(basis: Basis, cap: PileCap, analysis: CapAnalysis, strength: CapStrength, base: CapStm) -> CapStm:
@@ -279,11 +338,12 @@ def _with_layer(basis: Basis, cap: PileCap, analysis: CapAnalysis, strength: Cap
     start = base.reinforcement.depth or cap.h - strength.depth
     stacked = cap if base.cap is None else cap.model_copy(update={"bottom": base.cap.bottom})
     settled = initial_starters(basis, stacked, False) if base.cap is None else tuple(column.starters for column in base.cap.columns)
-    tried = _raised(basis, cap, analysis, strength, (settled, start, _RISES))
+    tried = _raised(basis, cap, analysis, strength, (settled, start, _RISES, base.hung))
     reasons = [_tried_text("Con la capa intermedia tampoco cumple", tried, "D-210")]
     if tried[-1].status is not Status.PASS and any(_unanchored(built) for built in tried):
+        held = next((built.hung for built in reversed(tried) if built.hung is not None), base.hung)
         rises = (None, *_RISES) if _failed(base) <= {TIE_ANCHOR, CAP_STM} else _RISES
-        tried = _raised(basis, cap, analysis, strength, (initial_starters(basis, stacked, True), start, rises))
+        tried = _raised(basis, cap, analysis, strength, (initial_starters(basis, stacked, True), start, rises, held))
         reasons.append(_tried_text("Con pasadores que toman toda la tracción tampoco", tried, "D-213"))
     if tried[-1].status is Status.PASS:
         return tried[-1]
@@ -305,15 +365,17 @@ def _unanchored(built: CapStm) -> bool:
 
 
 def _raised(basis: Basis, cap: PileCap, analysis: CapAnalysis, strength: CapStrength,
-            given: tuple[Starters, float, Sequence[float | None]]) -> list[CapStm]:
+            given: tuple[Starters, float, Sequence[float | None], float | None]) -> list[CapStm]:
     """El STM con la capa intermedia en el nivel más bajo que cumple (D-210, decisión del usuario): en z_min y, si no cumple,
     cada _LAYER_STEP hacia arriba, hasta _LAYER_RISES veces; las barras quedan ancladas en todos. Devuelve los intentos: el último
     es el que cumple, si alguno. given = (las barras supuestas de cada columna, la distancia de partida de los nudos a la cara
-    inferior, las subidas que se prueban, None sin la capa)."""
-    starters, start, rises = given
+    inferior, las subidas que se prueban, None sin la capa, y el tope de los tirantes de los pilotes, si ya hizo falta: el del primer
+    intento que lo pide sigue en los demás, D-225)."""
+    starters, start, rises, hung = given
     tried: list[CapStm] = []
     for rise in rises:
-        tried.append(_settled(basis, cap, analysis, strength, (starters, rise, start)))
+        tried.append(_anchored(basis, cap, analysis, strength, (starters, rise, start), hung=hung))
+        hung = hung if tried[-1].hung is None else tried[-1].hung
         if tried[-1].status in {Status.PASS, Status.BLOCKED}:  # BLOCKED: no implementado, no depende del nivel
             break
     return tried
@@ -333,19 +395,20 @@ def _reasons(built: CapStm) -> str:
     return ", ".join(f"{name} ({failed.count(name)})" for name in dict.fromkeys(failed))
 
 
-def _settled(basis: Basis, cap: PileCap, analysis: CapAnalysis, strength: CapStrength,
-             given: tuple[Starters, float | None, float]) -> CapStm:
+def _settled(basis: Basis, cap: PileCap, analysis: CapAnalysis, strength: CapStrength,  # noqa: PLR0913
+             given: tuple[Starters, float | None, float], *, hung: float | None = None) -> CapStm:
     """El STM con los nudos inferiores en el centroide de sus franjas (D-201) y, con la columna en tracción, sus barras en la línea y
     a la cota del armado que propone (D-213); given = (barras supuestas de cada columna, la subida de la capa intermedia sobre
     z_min, o None sin ella, y la distancia de partida de los nudos a la cara inferior, D-210). Cada pasada supone lo que propuso
-    la anterior; si en _LEVEL_PASSES no coinciden, las barras suben hasta los nudos de una de ellas (_lifted, D-216) y, si no se puede,
-    FAIL con el motivo."""
+    la anterior; con hung (la cota supuesta de la capa de los pilotes, D-225), la capa baja si las barras del pilote o
+    la pila superior que resultan lo piden, y no vuelve a subir: donde se anclan de más también cumplen. Si en _LEVEL_PASSES no
+    coinciden, las barras suben hasta los nudos de una de ellas (_lifted, D-216) y, si no se puede, FAIL con el motivo."""
     starters, rise, needed = given
     reason = ""
     passes: list[tuple[float, float, Starters]] = []  # nudos supuestos, centroide que resulta y barras de la columna
     for _ in range(_LEVEL_PASSES):
         distance = needed
-        assumed = _dowelling(basis, cap, starters, rise)
+        assumed = _dowelling(basis, cap, starters, rise, hung)
         if isinstance(assumed, StructuredError):
             return _stop(cap, Status.BLOCKED, assumed)
         built = _cap_model(basis, cap, analysis, replace(strength, depth=cap.h - distance), assumed)
@@ -354,10 +417,11 @@ def _settled(basis: Basis, cap: PileCap, analysis: CapAnalysis, strength: CapStr
         needed = built.reinforcement.depth or distance  # sin franjas inferiores, los nudos quedan donde estaban
         starters = tuple(column.starters for column in built.cap.columns)
         passes.append((distance, needed, starters))
-        proposed = _dowelling(basis, cap, starters, rise)
+        hung = _lowered(basis, built.cap, hung)
+        proposed = _dowelling(basis, cap, starters, rise, hung)
         if isinstance(proposed, StructuredError):
             return _stop(cap, Status.BLOCKED, proposed)
-        located = not built.tension or assumed.matches(proposed)
+        located = not (built.tension or hung is not None) or assumed.matches(proposed)
         if located and abs(needed - distance) <= _LEVEL_TOLERANCE:
             return built
         if cap.h - 2 * needed <= 0:
@@ -365,18 +429,25 @@ def _settled(basis: Basis, cap: PileCap, analysis: CapAnalysis, strength: CapStr
                                             f"brazo 2d − h = {cap.h - 2 * needed:.0f} mm no es positivo")
         reason = (f"tras {_LEVEL_PASSES} pasadas el centroide de las franjas ({needed:.1f} mm de la cara inferior) no coincide con el "
                   f"nivel de los nudos ({distance:.1f} mm) a {_LEVEL_TOLERANCE:.0f} mm" if located else
-                  f"tras {_LEVEL_PASSES} pasadas la cota del gancho o la línea de las barras de la columna que supone el modelo no "
-                  "son las del armado que propone (D-213)")
-    return _lifted(basis, cap, analysis, strength, (passes, rise)) or _unconverged(cap, built, reason)
+                  f"tras {_LEVEL_PASSES} pasadas la cota del gancho o la línea de las barras de la columna o del pilote que supone el "
+                  "modelo no son las del armado que propone (D-213)")
+    return _lifted(basis, cap, analysis, strength, (passes, rise, hung)) or _unconverged(cap, built, reason)
+
+
+def _lowered(basis: Basis, cap: PileCap, hung: float | None) -> float | None:
+    """La cota de la capa de los pilotes para el armado que resulta (D-225): la supuesta o, si con él se anclan más abajo, esa."""
+    level = None if hung is None else _hung_level(basis, cap)
+    return hung if hung is None or level is None else min(hung, level)
 
 
 def _lifted(basis: Basis, cap: PileCap, analysis: CapAnalysis, strength: CapStrength,
-            given: tuple[Sequence[tuple[float, float, Starters]], float | None]) -> CapStm | None:
+            given: tuple[Sequence[tuple[float, float, Starters]], float | None, float | None]) -> CapStm | None:
     """El STM de la pasada cuyas barras quedan debajo de los nudos por menos distancia, con todo el refuerzo inferior subido hasta
     ellos (D-216, decisión del usuario): el eje del refuerzo coincide con el del tirante (ACI 23.8.1, NSR-10 C-A.4.2). Las pasadas
     oscilan porque las capas son un número entero. El nivel de los nudos no cambia; la subida se corrige si con ella cambian las
-    barras elegidas. given = (las pasadas, la subida de la capa intermedia). None si en ninguna quedan debajo o si esa no cierra."""
-    passes, rise = given
+    barras elegidas. given = (las pasadas, la subida de la capa intermedia, la
+    cota de la de los pilotes, D-225). None si en ninguna quedan debajo o si esa no cierra."""
+    passes, rise, hung = given
     below = [item for item in passes if item[0] - item[1] > _LEVEL_TOLERANCE]
     if not below:
         return None
@@ -384,16 +455,18 @@ def _lifted(basis: Basis, cap: PileCap, analysis: CapAnalysis, strength: CapStre
     lift = distance - centroid
     for _ in range(_LEVEL_PASSES):
         raised = cap.model_copy(update={"bottom_cover": cap.bottom_cover + lift})
-        assumed = _dowelling(basis, raised, own, rise)
+        assumed = _dowelling(basis, raised, own, rise, hung)
         if isinstance(assumed, StructuredError):
             return None
         built = _cap_model(basis, cap, analysis, replace(strength, depth=cap.h - distance), assumed, lift=lift)
         if not built.has_model or built.cap is None:
             return None
         own = tuple(column.starters for column in built.cap.columns)
-        proposed = _dowelling(basis, raised, own, rise)
+        hung = _lowered(basis, built.cap, hung)
+        proposed = _dowelling(basis, raised, own, rise, hung)
         gap = distance - (built.reinforcement.depth or distance)
-        if abs(gap) <= _EXACT and not isinstance(proposed, StructuredError) and (not built.tension or assumed.matches(proposed)):
+        if abs(gap) <= _EXACT and not isinstance(proposed, StructuredError) and (not (built.tension or hung is not None)
+                                                                                 or assumed.matches(proposed)):
             return built
         lift += gap
         if lift < 0:
@@ -406,6 +479,37 @@ def _unconverged(cap: PileCap, built: CapStm, reason: str) -> CapStm:
     check = Check(CAP_STM, Status.FAIL, member=cap.id,
                   note=f"Nivel de los nudos (hipotesis del modulo): {reason}; aumentar h, las barras permitidas o max_layers")
     return replace(built, status=Status.FAIL, checks=(*built.checks, check))
+
+
+def _pulled_piles(cap: PileCap, items: Sequence[FactoredCap]) -> tuple[str, ...]:
+    """Los pilotes que quedan en tracción en alguno de los casos."""
+    return tuple(pile.id for index, pile in enumerate(cap.piles) if any(item.reaction(index) < 0 for item in items))
+
+
+def _no_room(dowels: _Dowelling, bottom: float, top: float) -> str | None:
+    """Por qué las cotas de los nudos y de las capas (la de los pilotes, solo si alguno tira) no caben una sobre otra; None si caben."""
+    if top <= bottom:
+        return f"El brazo 2d − h = {top - bottom:.0f} mm no es positivo: el cabezal es muy delgado para el STM"
+    if dowels.hung is not None and dowels.hung <= max(bottom, dowels.layer or 0.0):
+        return (f"La capa de los pilotes en tracción ({dowels.hung:.0f} mm) no queda encima de las otras: sus barras no desarrollan en el "
+                "cabezal")
+    if dowels.layer is not None and dowels.layer >= top:
+        return (f"La capa intermedia ({dowels.layer:.0f} mm) no cabe bajo los nudos superiores ({top:.0f} mm): las barras verticales no "
+                "desarrollan en el cabezal")
+    return None
+
+
+def _head(basis: Basis, cap: PileCap, levels: tuple[float, float], lift: float) -> Check:
+    """La fila del STM del cabezal con sus hipótesis: la cota de los nudos (levels), el Ωo del sismo (D-226) y lo que suben las barras
+    inferiores (lift, D-216)."""
+    bottom, top = levels
+    notes = [_HYPOTHESIS.format(lever=top - bottom, bottom=bottom)]
+    if seismic := seismic_note(basis):
+        notes.append(seismic)
+    if lift:
+        notes.append(f"Las barras inferiores suben {lift:.1f} mm, con soportes más altos, para que su centroide quede en los nudos: "
+                     f"recubrimiento inferior de {cap.bottom_cover:.1f} mm (D-216)")
+    return Check(CAP_STM, Status.PASS, clause=basis.profile.pile_cap.clauses()["strut_and_tie"], member=cap.id, note=". ".join(notes))
 
 
 def _cap_model(basis: Basis, cap: PileCap, analysis: CapAnalysis, strength: CapStrength,  # noqa: PLR0913, PLR0914
@@ -421,23 +525,15 @@ def _cap_model(basis: Basis, cap: PileCap, analysis: CapAnalysis, strength: CapS
     cap = cap.model_copy(update={"bottom_cover": cap.bottom_cover + lift, "columns": tuple(
         column.model_copy(update={"starters": own}) for column, own in zip(cap.columns, dowels.starters, strict=True))})
     clauses = basis.profile.pile_cap.clauses()
-    bottom, top = cap.h - strength.depth, strength.depth
-    if top <= bottom:
-        return _stop(cap, Status.INCOMPLETE, incomplete(f"El brazo 2d − h = {top - bottom:.0f} mm no es positivo: el cabezal es muy "
-                                                        "delgado para el STM", member=cap.id))
-    if dowels.layer is not None and dowels.layer >= top:
-        return _stop(cap, Status.INCOMPLETE, incomplete(f"La capa intermedia ({dowels.layer:.0f} mm) no cabe bajo los nudos superiores "
-                                                        f"({top:.0f} mm): las barras verticales no desarrollan en el cabezal",
-                                                        member=cap.id))
+    # y la capa de los pilotes, si alguno tira (D-225)
+    bottom, top, strips = cap.h - strength.depth, strength.depth, dowels.hung if _pulled_piles(cap, analysis.factored) else None
+    if (reason := _no_room(replace(dowels, hung=strips), bottom, top)) is not None:
+        return _stop(cap, Status.INCOMPLETE, incomplete(reason, member=cap.id))
     diagonal = _diagonal(basis, cap, analysis.factored, strength, top - bottom)
     code = basis.profile.strut_and_tie
     passes = bool(diagonal) and all(item.vu <= item.capacity for item in diagonal)
     row = DIAGONAL_TENSION_CATEGORY if passes else (code.strut_category(INTERIOR, False) or "")
-    head = Check(CAP_STM, Status.PASS, clause=clauses["strut_and_tie"], member=cap.id,
-                 note=_HYPOTHESIS.format(lever=top - bottom, bottom=bottom))
-    if lift:
-        head = replace(head, note=f"{head.note}. Las barras inferiores suben {lift:.1f} mm, con soportes más altos, para que su centroide "
-                                  f"quede en los nudos: recubrimiento inferior de {cap.bottom_cover:.1f} mm (D-216)")
+    head = _head(basis, cap, (bottom, top), lift)
     parts = _scenario_parts(cap, analysis.factored)
     entered, entries, bearing = _entered(basis, cap, parts, (bottom, top), dowels.lines)
     pulled = tuple(dict.fromkeys(case for case, _, entry in entries if entry.pulling))
@@ -446,7 +542,8 @@ def _cap_model(basis: Basis, cap: PileCap, analysis: CapAnalysis, strength: CapS
                       diagonal=tuple(diagonal), tension=pulled, entries=entries)
     share = cap.stm.model_copy(update={"time_limit": cap.stm.time_limit / len(parts)})  # D-202: el tope de la GO, repartido
     own = declared if len(parts) == 1 else declared.model_copy(update={"stm": share})
-    models = _models(analysis.layouts or Layouts(basis, solve_layouts), own, (parts, entered), ((bottom, top), row, dowels.layer))
+    models = _models(analysis.layouts or Layouts(basis, solve_layouts), own, (parts, entered),
+                     ((bottom, top), row, dowels.layer, dowels.hung))
     if isinstance(models, CapStm):
         return replace(models, checks=(head, *_diagonal_checks(cap, diagonal, clauses), *models.checks), levels=(bottom, top), row=row,
                        diagonal=tuple(diagonal), tension=pulled, entries=entries)
@@ -454,21 +551,24 @@ def _cap_model(basis: Basis, cap: PileCap, analysis: CapAnalysis, strength: CapS
                            concrete=basis.materials.concrete)
     layouts = [built[0] for _, _, built in models]
     real = prism(cap.outline, (), cap.pile.embedment, cap.h)
-    levels = (bottom, top) if dowels.layer is None else (bottom, top, dowels.layer)
-    offered = partial(propose, basis, cap, layouts, stresses, levels, failing=partial(_failing_bottom, basis, cap, analysis))
+    offered = partial(propose, basis, cap, layouts, stresses, (bottom, top, dowels.layer, strips),
+                      failing=partial(_failing_bottom, basis, cap, analysis))
     # D-203: el extremo y el diámetro de cada franja con el largo que mide la verificación del anclaje
     reach = _reach(basis, cap, models, offered(), (real, row == DIAGONAL_TENSION_CATEGORY))
-    proposal = _with_top(basis, cap, analysis, bool(pulled), offered(available=reach))
+    proposal = _with_top(basis, cap, analysis, (bool(pulled), bottom), offered(available=reach))
     designed = _designed(cap, proposal)
     found: list[Check] = []
     warnings: list[str] = []
     scenarios: list[CapScenario] = []
+    unanchored: list[str] = []  # D-225
     for index, (label, items, (layout, loads, plates, own_warnings)) in enumerate(models):
         details = SolidDetails(cover=cap.cover, plates=tuple(plate for _, plate in plates), ties=proposal.scenario_ties[index],
                                chains=proposal.scenario_chains[index], diagonal_tension=row == DIAGONAL_TENSION_CATEGORY)
         names = tuple(item.case.case for item in items)
         for check in solid_checks(basis, layout, real, loads, details):
             found.append(_scenario_check(_relabel(cap, check), label, names))
+            unanchored += [item.owner for item in proposal.verticals if item.source == "pile" and item.scenario == index
+                           and check.name == TIE_ANCHOR and check.status is Status.FAIL and item.bar == _bar_of(check)]
         warnings += [f"{label}: {warning}" if label else warning for warning in own_warnings]
         if label:
             scenarios.append(CapScenario(label, names, layout, loads, plates, tuple(own_warnings)))
@@ -477,29 +577,34 @@ def _cap_model(basis: Basis, cap: PileCap, analysis: CapAnalysis, strength: CapS
         head = replace(head, note=head.note + ". Avisos: " + "; ".join(warnings))
     checks = (head, *_diagonal_checks(cap, diagonal, clauses), *bearing, *found,
               *leg_checks(basis, designed, any(item.source == "pile" and item.count for item in proposal.verticals)),
-              *_proposal_checks(cap, proposal, [label for label, _, _ in models]), *_stack_checks(basis, designed))
+              *_proposal_checks(cap, proposal, [label for label, _, _ in models]), *_stack_checks(basis, designed),
+              *placing_checks(basis, designed))
     status = Status.FAIL if any(c.status is Status.FAIL for c in checks) else Status.PASS
     if scenarios:
         return CapStm(status, checks, (bottom, top), row, None, (), tuple(item.case.case for item in analysis.factored), (),
                       tuple(diagonal), tuple(warnings), reinforcement=proposal, cap=designed, scenarios=tuple(scenarios), tension=pulled,
-                      layer=dowels.layer, entries=entries, lift=lift)
+                      layer=dowels.layer, entries=entries, lift=lift, hung=dowels.hung, unanchored=tuple(dict.fromkeys(unanchored)),
+                      pulling=_pulled_piles(cap, analysis.factored))
     layout, loads, plates, _ = models[0][2]
     return CapStm(status, checks, (bottom, top), row, layout, loads, tuple(item.case.case for item in analysis.factored), plates,
                   tuple(diagonal), tuple(warnings), reinforcement=proposal, cap=designed, tension=pulled, layer=dowels.layer,
-                  entries=entries, lift=lift)
+                  entries=entries, lift=lift, hung=dowels.hung, unanchored=tuple(dict.fromkeys(unanchored)),
+                  pulling=_pulled_piles(cap, analysis.factored))
 
 
 Models = list[tuple[str, tuple[FactoredCap, ...], Built]]  # por escenario: su rótulo, sus casos y su modelo
 
 
 def _models(layouts: Layouts, cap: PileCap, scenarios: tuple[Sequence[tuple[str, tuple[FactoredCap, ...]]], Sequence[Entries]],
-            given: tuple[tuple[float, float], str, float | None]) -> Models | CapStm:
+            given: tuple[tuple[float, float], str, float | None, float | None]) -> Models | CapStm:
     """El modelo de cada escenario, o el primero que no se pudo armar con su rótulo en las notas. scenarios = (rótulo y casos,
     entrada de las columnas); given = (cotas de los nudos inferiores y superiores, fila, cota de la capa intermedia, que solo
-    cambia los escenarios con la columna en tracción, D-210)."""
+    cambia los escenarios con la columna en tracción, D-210, y el tope de los tirantes de los pilotes, que lleva su capa solo en los
+    que tienen un pilote en tracción, D-225)."""
     parts, entered = scenarios
-    levels, row, layer = given
-    tasks = [LayoutTask(cap, items, levels, row, layer if any(entry.pulling for own in entries for entry in own) else None, entries)
+    levels, row, layer, hung = given
+    tasks = [LayoutTask(cap, items, levels, row, layer if any(entry.pulling for own in entries for entry in own) else None, entries,
+                        hung, bool(_pulled_piles(cap, items)))
              for (_, items), entries in zip(parts, entered, strict=True)]
     models: Models = []
     with closing(layouts.solve(tasks)) as solved:
@@ -528,21 +633,30 @@ def _failing_bottom(basis: Basis, cap: PileCap, analysis: CapAnalysis, mat: Mat)
     return tuple(check.name for check in checks if "malla inferior" in check.name and check.status is Status.FAIL)
 
 
-def _with_top(basis: Basis, cap: PileCap, analysis: CapAnalysis, pulled: bool, proposal: CapReinforcement) -> CapReinforcement:
+def _with_top(basis: Basis, cap: PileCap, analysis: CapAnalysis, given: tuple[bool, float],
+              proposal: CapReinforcement) -> CapReinforcement:
     """La propuesta con la malla superior que pide el momento negativo por secciones (D-140, D-210): si sus verificaciones no
     cumplen sin ella y, con la columna en tracción, también la que acompaña a las franjas superiores, que así lleva solo su
     acero de flexión y no el de retracción (lo cubre la inferior, D-140). Con la pila superior definitiva, las barras del pilote
-    terminan bajo ella (D-213)."""
+    terminan bajo ella (D-213). Sus barras pasan entre las verticales de la columna (D-221) y toman sus tirantes, si los hay (D-224).
+    given = (si la columna tira, la distancia de los nudos a su cara)."""
+    pulled, node = given
     designed = _designed(cap, proposal)
 
     def resists(top: Mat | None) -> bool:
-        checks = flexure_checks(basis, designed.model_copy(update={"top": top}), analysis)
+        with_it = designed.model_copy(update={"top": top})
+        if failing_directions(basis, with_it, proposal.mesh_ties, node, TOP):
+            return False
+        checks = flexure_checks(basis, with_it, analysis)
         return not any("malla superior" in check.name and check.status is Status.FAIL for check in checks)
 
-    if resists(proposal.top) and not (pulled and proposal.top is not None):
-        return with_pile_ends(basis, cap, proposal)
-    top = top_mesh(basis, cap, proposal.top.bands if proposal.top is not None else (), resists)
-    return with_pile_ends(basis, cap, replace(proposal, top=top))
+    top = proposal.top
+    if not resists(top) or (pulled and top is not None):
+        top = top_mesh(basis, cap, top.bands if top is not None else (), resists)
+    if top is not None:
+        top = clear_top(basis, designed, top)
+    ties = with_mesh_ties(basis, designed.model_copy(update={"top": top}), proposal.mesh_ties, node, proposal.scenario_ties)
+    return with_pile_ends(basis, cap, replace(proposal, top=top, scenario_ties=ties, tie_bars=ties[0] if ties else {}))
 
 
 def block_limit(basis: Basis) -> float:
@@ -588,10 +702,14 @@ def _reach(basis: Basis, cap: PileCap, models: Models, proposal: CapReinforcemen
         details = SolidDetails(cover=cap.cover, plates=tuple(plate for _, plate in plates), ties=proposal.scenario_ties[index],
                                chains=proposal.scenario_chains[index], diagonal_tension=diagonal)
         for check in solid_checks(basis, layout, real, loads, details):
-            if check.name == TIE_ANCHOR and check.capacity is not None and check.member.startswith("barra "):
-                bar = int(check.member.split()[1])
+            if check.name == TIE_ANCHOR and check.capacity is not None and (bar := _bar_of(check)) is not None:
                 out[(index, bar)] = min(out.get((index, bar), math.inf), check.capacity)
     return out
+
+
+def _bar_of(check: Check) -> int | None:
+    """La barra del modelo de una verificación de solid_checks, si es de una."""
+    return int(check.member.split()[1]) if check.member.startswith("barra ") else None
 
 
 def _designed(cap: PileCap, proposal: CapReinforcement) -> PileCap:
@@ -602,7 +720,7 @@ def _designed(cap: PileCap, proposal: CapReinforcement) -> PileCap:
                     for column in cap.columns)
     pile = cap.pile.model_copy(update={"anchorage": proposal.pile_anchorage}) if proposal.pile_anchorage is not None else cap.pile
     return cap.model_copy(update={"bottom": proposal.bottom or cap.bottom, "top": proposal.top, "columns": columns, "pile": pile,
-                                   "middle": proposal.middle})
+                                   "middle": proposal.middle, "pile_layer": proposal.pile_layer})
 
 
 def _scenario_parts(cap: PileCap, factored: Sequence[FactoredCap]) -> list[tuple[str, tuple[FactoredCap, ...]]]:
@@ -651,8 +769,21 @@ def _proposal_checks(cap: PileCap, proposal: CapReinforcement, labels: Sequence[
 
 def _stack_checks(basis: Basis, cap: PileCap) -> list[Check]:
     """FAIL si el paquete de barras de una cara, con sus franjas en niveles, es más alto que el cabezal menos el recubrimiento de la
-    otra cara (D-216): puede pasar con muchas franjas que se cruzan."""
+    otra cara (D-216): puede pasar con muchas franjas que se cruzan. También si dos capas del cabezal, o una y la pila de una cara, ocupan
+    la misma altura (D-225)."""
     out = []
+    diameters = {spec.designation: spec.diameter_mm for spec in basis.bars}
+    spans = [("la pila inferior", 0.0, mat_stack(cap.bottom, basis.bars, cap.bottom_cover).top)]
+    for face, layer in cap_layers(cap):
+        halves = [layered_height(band.layers, diameters[band.designation], band.layer_spacing) / 2 for band in layer.bands]
+        centres = layer_levels(layer, face, diameters)
+        spans.append((f"la capa {face}", min(z - half for z, half in zip(centres, halves, strict=True)),
+                      max(z + half for z, half in zip(centres, halves, strict=True))))
+    spans.append(("la pila superior", pile_bar_end(basis, cap, cap.top), cap.h))
+    if len(spans) > 2:  # noqa: PLR2004 - con capas adentro
+        out += [Check(TIE_BAND, Status.FAIL, clause="23.8.1 / C-A.4.2", member=cap.id, demand=below[2], capacity=above[1], unit="mm",
+                      note=f"las barras de {below[0]} y de {above[0]} ocupan la misma altura: aumentar h (D-225)")
+                for below, above in pairwise(sorted(spans, key=lambda item: item[1])) if below[2] > above[1] + _BAND_SLACK]
     for face, mat, start, other in (("inferior", cap.bottom, cap.bottom_cover, cap.cover),
                                     ("superior", cap.top, cap.cover, cap.bottom_cover)):
         if mat is None or (top := mat_stack(mat, basis.bars, start).top) <= cap.h - other:
@@ -752,9 +883,10 @@ def solve_layouts(basis: Basis, tasks: Sequence[LayoutTask]) -> Generator[Built 
 def solve_layout(basis: Basis, task: LayoutTask) -> Built | CapStm:  # noqa: C901, PLR0914
     """El layout 3D del cabezal (F7a) con las cargas de cada caso mayorado. El armado construible (D-210): el acero horizontal, solo
     en las cotas de sus capas (los nudos de una capa no cambian de cota); con la capa intermedia, el vertical bajo la
-    columna, solo por encima de ella."""
+    columna, solo por encima de ella; el vertical sobre un pilote, solo hasta donde se anclan sus barras (task.hung, D-225), con una capa
+    ahí si algún pilote tira (task.strips)."""
     cap, factored, (bottom, top), row, layer, entries = task.cap, task.factored, task.levels, task.row, task.layer, task.entries
-    materials = basis.materials
+    ceiling, hung, materials = task.hung, task.hung if task.strips else None, basis.materials
     stresses = lp_stresses(basis.profile, materials.fc, materials.fy, category=row or None, concrete=materials.concrete)
     if stresses.status is not Status.PASS:
         return CapStm(stresses.status, (Check(CAP_STM, stresses.status, stresses.errors, member=cap.id),))
@@ -776,9 +908,9 @@ def solve_layout(basis: Basis, task: LayoutTask) -> Built | CapStm:  # noqa: C90
         domain = PrismDomain(effective_domain(cap.outline, (), cap.cover), bottom, top)
         if layer is not None:  # la capa: las filas y las columnas que pasan por las esquinas traccionadas, con los nudos inferiores
             plan = [node.point for node in domain.grid(spacing) if node.point[2] == bottom] + [p for p in wanted if p[2] == bottom]
-            rows = sorted({(x, y, layer) for x in {p[0] for p in plan} for _, y in pulled}
-                          | {(x, y, layer) for x, _ in pulled for y in {p[1] for p in plan}})
-            wanted = (*wanted, *(p for p in rows if domain.contains_point(p, _BAND_SLACK)))
+            wanted = (*wanted, *_layer_points(basis, cap, (plan, pulled), layer, bottom))
+        if hung is not None:
+            wanted = tuple(dict.fromkeys((*wanted, *_strip_points(cap, hung, spacing))))
         gs = ground_structure(domain, spacing, wanted, overlapping=options.joint_fraction > 0)
     except ValueError as error:
         return _stop(cap, Status.INCOMPLETE, incomplete(f"No se armo el dominio del STM: {error}", member=cap.id))
@@ -786,42 +918,91 @@ def solve_layout(basis: Basis, task: LayoutTask) -> Built | CapStm:  # noqa: C90
     shape: Literal["rectangle", "circle"] = "circle" if cap.pile.shape == "circular" else "rectangle"
     # Cada pilote en su nudo central y cada columna en sus puntos: cargas concentradas, como E5.
     node_of = dict(zip(wanted, gs.extra_nodes, strict=True))
-    pile_nodes = [[node_of[pile]] for pile in piles]
-    column_nodes = [[node_of[point] for point in points] for points in entry_points]
     loads = tuple(_loads(cap, item, own, task.levels, (node_of, len(gs.nodes))) for item, own in zip(factored, entries, strict=True))
     restraints = _stability(gs, list(gs.extra_nodes[:len(piles) + len(firsts)]), tol)
-    # D-201 (decisión del usuario, reemplaza la restricción x/y de F7c): los tirantes horizontales en cualquier dirección,
-    # con un desempate hacia x e y; los verticales, solo bajo la columna o sobre un pilote (pasadores o anclaje).
+    # D-224 (decisión del usuario, corrige D-201): los tirantes de las caras van donde el cabezal lleva su armado principal, las franjas
+    # de pilote a pilote (ACI 23.8.1, NSR-10 C-A.4.2: el eje del refuerzo es el del tirante) y, solo si con ellas no hay equilibrio,
+    # también la malla, en x o en y (design/pile_cap/mesh_ties.py); los de la capa intermedia, en x o en y
+    # (D-210); los verticales, solo bajo la columna o sobre un pilote (pasadores o anclaje, D-201).
     layout_options = LayoutOptions(stresses.sigma_t, stresses.sigma_c, initial_length=_INITIAL * spacing,
                                    joint_fraction=options.joint_fraction, vertical_steel_zones=_vertical_zones(cap),
                                    vertical_angle=math.radians(options.chain_angle), preferred_axes=_PLAN_AXES,
                                    preference=_PREFERENCE,
                                    vertical_steel_floors=() if layer is None else ((layer,) * len(cap.columns) + (-math.inf,) * len(piles)),
-                                   horizontal_steel_levels=((bottom, False), (top, False), *(() if layer is None else ((layer, True),))))
+                                   vertical_steel_ceilings=(() if ceiling is None else
+                                                            ((math.inf,) * len(cap.columns) + (ceiling,) * len(piles))),
+                                   horizontal_steel_levels=((bottom, False), (top, False), *(() if layer is None else ((layer, True),)),
+                                                            *(() if hung is None else ((hung, False),))),
+                                   steel_lines=tuple(((a.x, a.y), (b.x, b.y)) for a, b in combinations(cap.piles, 2)))
+    # las placas: (rótulo, nudos de origen, centro, tamaño)
+    areas: list[PlateArea] = [(f"pilote {pile.id}", [node_of[at]], at, (cap.pile.size, cap.pile.size), shape)
+                              for pile, at in zip(cap.piles, piles, strict=True)]
+    areas += [(f"columna {column.id}", [node_of[point] for point in points], (column.offset_x, column.offset_y, top),
+               (column.cx, column.cy), "rectangle") for column, points in zip(cap.columns, entry_points, strict=True)]
+    plates_of = partial(_plates, areas)
+    real = prism(cap.outline, (), cap.pile.embedment, cap.h)
+
+    def faults(solved: Solved) -> list[StrutCut]:
+        details = SolidDetails(cover=cap.cover, plates=tuple(plate for _, plate in plates_of(solved)),
+                               diagonal_tension=row == DIAGONAL_TENSION_CATEGORY)
+        return _faults(basis, cap, gs, solved, (details, real))
+
     try:
-        solved = _solve(cap, (gs, restraints, loads), layout_options, (domain, layer))
-        if isinstance(solved, str):  # el conjunto inicial del member adding no ancla los tirantes: el LP completo
-            solved = _solve(cap, (gs, restraints, loads), replace(layout_options, initial_length=None), (domain, layer))
+        solved: Solved | str = ""
+        for mesh in (False, True):
+            for initial in (layout_options.initial_length, None):  # None, si el conjunto inicial no ancla los tirantes: el LP completo
+                if isinstance(solved, str):
+                    solved = _solve_open(cap, (gs, restraints, loads), replace(layout_options, mesh_steel=mesh, initial_length=initial),
+                                         (domain, (domain.z0, domain.z1, layer, hung)), faults)
     except SolverUnavailable as error:
         return _stop(cap, Status.BLOCKED, blocked(str(error), member=cap.id))
     if isinstance(solved, str):
         return _stop(cap, Status.INCOMPLETE, incomplete(f"No se obtuvo el modelo de bielas y tirantes: {solved}", member=cap.id))
     layout, loads, origin, warnings = solved
     warnings += _residual(layout, loads, factored)
-    # D-204: cada placa toma sus nudos de origen y todo nudo del modelo dentro de su área y en su nivel (los que la
-    # optimización geométrica o un cruce dejaron allí); las bielas entre ellos son internas a la zona (D-192).
+    return layout, tuple(tuple(load) for load in loads), plates_of(solved), warnings
+
+
+PlateArea = tuple[str, list[int], tuple[float, float, float], tuple[float, float], Literal["rectangle", "circle"]]
+
+
+def _plates(areas: Sequence[PlateArea], solved: Solved) -> tuple[tuple[str, AreaPlate], ...]:
+    """Las placas de un modelo (D-204): cada una toma sus nudos de origen y todo nudo del modelo dentro de su área y en su nivel (los que la
+    optimización geométrica o un cruce dejaron allí); las bielas entre ellos son internas a la zona (D-192)."""
+    layout, _, origin, _ = solved
     used = {node for member in layout.members for node in member.nodes}
-    plates: list[tuple[str, AreaPlate]] = []
-    areas = [(f"pilote {pile.id}", nodes, (pile.x, pile.y, bottom), (cap.pile.size, cap.pile.size), shape)
-             for pile, nodes in zip(cap.piles, pile_nodes, strict=True)]
-    areas += [(f"columna {column.id}", nodes, (column.offset_x, column.offset_y, top), (column.cx, column.cy), "rectangle")
-              for column, nodes in zip(cap.columns, column_nodes, strict=True)]
+    out = []
     for name, nodes, centre, size, form in areas:
         inside = {j for j in area_nodes(layout.nodes, centre, size, form, _PLATE_LEVEL) if j in used}
         taken = tuple(sorted({j for j, o in enumerate(origin) if o in nodes} | inside))
         if taken:
-            plates.append((name, AreaPlate(taken, size, form, centre[:2])))
-    return layout, tuple(tuple(load) for load in loads), tuple(plates), warnings
+            out.append((name, AreaPlate(taken, size, form, centre[:2])))
+    return tuple(out)
+
+
+def _layer_points(basis: Basis, cap: PileCap, given: tuple[Sequence[tuple[float, ...]], Sequence[tuple[float, float]]], layer: float,
+                  bottom: float) -> list[tuple[float, float, float]]:
+    """Los nudos de la capa intermedia (D-210): las filas y las columnas que pasan por los puntos por donde tira la columna, con los
+    nudos inferiores. Un tirante solo puede terminar donde sus barras se anclan (ACI 23.8.2, NSR-10 C-A.4.3): en cada fila, los nudos
+    llegan hasta donde la menor barra permitida, con el extremo declarado o el mejor de los posibles, alcanza su longitud de
+    desarrollo (D-225). given = (nudos inferiores, puntos por donde tira la columna)."""
+    plan, pulled = given
+    out: dict[tuple[float, float, float], None] = {}
+    for x, y in pulled:
+        for axis, at in ((0, y), (1, x)):
+            limits = anchored_span(basis, cap, ((x, y), axis), (2 * bottom, layer))
+            stops = sorted({point[axis] for point in plan if limits[0] < point[axis] < limits[1]} | {*limits, (x, y)[axis]})
+            out |= dict.fromkeys((stop, at, layer) if axis == 0 else (at, stop, layer) for stop in stops)
+    return sorted(out)
+
+
+def _strip_points(cap: PileCap, level: float, spacing: float) -> list[tuple[float, float, float]]:
+    """Los nudos de la capa de los pilotes (D-225): sobre las líneas de pilote a pilote, cada spacing o menos."""
+    points = []
+    for a, b in combinations(cap.piles, 2):
+        parts = max(1, math.ceil(math.dist((a.x, a.y), (b.x, b.y)) / spacing - _BAND_SLACK))
+        points += [(a.x + (b.x - a.x) * k / parts, a.y + (b.y - a.y) * k / parts, level) for k in range(parts + 1)]
+    return points
 
 
 def _vertical_zones(cap: PileCap) -> tuple[tuple[float, float, float, float], ...]:
@@ -834,13 +1015,57 @@ def _vertical_zones(cap: PileCap) -> tuple[tuple[float, float, float, float], ..
 Solved = tuple[LayoutResult, tuple[tuple[float, ...], ...], tuple[int | None, ...], list[str]]
 
 
+def _solve_open(cap: PileCap, problem: tuple[GroundStructure, dict[int, tuple[bool, ...]], tuple[tuple[float, ...], ...]],
+                layout_options: LayoutOptions, given: tuple[PrismDomain, tuple[float | None, ...]],
+                faults: Callable[[Solved], list[StrutCut]]) -> Solved | str:
+    """El modelo de _solve con una geometría que se pueda verificar (D-225): el LP no sabe que una biela no puede llegar a menos de 25° de
+    un tirante de su nudo (ACI 23.2.7, NSR-10 C-A.2.5) ni que dos bielas no pueden ocupar el mismo sitio. Donde pasa (faults), se repite
+    sin esas bielas, hasta _REPAIRS veces y sin que el volumen pase de _REPAIR_COST veces el mínimo. Es otro modelo en equilibrio, no otra
+    condición. Devuelve el que menos casos deja, el primero si empatan, y las verificaciones dicen lo que quede."""
+    solved = _solve(cap, problem, layout_options, given)
+    if isinstance(solved, str):
+        return solved
+    limit = _REPAIR_COST * solved[0].volume
+    best, fewest = solved, math.inf
+    cuts: dict[StrutCut, None] = {}
+    for repair in range(_REPAIRS + 1):
+        if repair:
+            solved = _solve(cap, problem, replace(layout_options, strut_cuts=tuple(cuts)), given)
+        if isinstance(solved, str) or solved[0].volume > limit:
+            break
+        found = faults(solved)
+        if len(found) < fewest:
+            best, fewest = solved, len(found)
+        if not found:
+            break
+        cuts |= dict.fromkeys(found)
+    return best
+
+
+def _faults(basis: Basis, cap: PileCap, gs: GroundStructure, solved: Solved, details: tuple[SolidDetails, PrismDomain]) -> list[StrutCut]:
+    """Las bielas de un modelo que _solve_open quita (D-225): las que llegan a un tirante con menos del ángulo mínimo y, de cada dos que
+    se superponen, la de menor fuerza, con las que salen del mismo nudo a menos de chain_angle de ella."""
+    layout, loads, origin, _ = solved
+    limit = basis.profile.strut_and_tie.min_strut_tie_angle()
+    found = [StrutCut(tuple(layout.nodes[node]), way, math.radians(limit)) for node, _, angle, way in strut_tie_angles(layout)
+             if angle < limit - _ANGLE_SLACK]
+    for pair in strut_clashes(basis, layout, details[1], loads, details[0]):
+        weak = min(pair, key=lambda member: -min(member.forces))
+        a, b = (layout.nodes[node] for node in weak.nodes)
+        way = tuple((q - p) / math.dist(a, b) for p, q in zip(a, b, strict=True))
+        source = next((origin[node] for node in weak.nodes if origin[node] is not None), None)
+        if source is not None:
+            found.append(StrutCut(tuple(gs.nodes[source]), way, math.radians(cap.stm.chain_angle)))
+    return list(dict.fromkeys(found))
+
+
 def _solve(cap: PileCap, problem: tuple[GroundStructure, dict[int, tuple[bool, ...]], tuple[tuple[float, ...], ...]],
-           layout_options: LayoutOptions, given: tuple[PrismDomain, float | None]) -> Solved | str:
+           layout_options: LayoutOptions, given: tuple[PrismDomain, tuple[float | None, ...]]) -> Solved | str:
     """El layout (con la GO si se pide) y el modelo reportado en equilibrio (region.reported_layout): (layout, cargas,
     origen de cada nudo final, avisos), o el motivo si el LP no es óptimo. SolverUnavailable pasa. El área de cada columna es una sola
-    zona nodal: las bielas que quedan enteras en ella se cruzan sin nudo (D-215)."""
+    zona nodal: las bielas que quedan enteras en ella se cruzan sin nudo (D-215). given = (el prisma, las cotas de las capas)."""
     gs, restraints, loads = problem
-    domain, layer = given
+    domain, steel = given
     options = cap.stm
     warnings: list[str] = []
     try:
@@ -848,7 +1073,7 @@ def _solve(cap: PileCap, problem: tuple[GroundStructure, dict[int, tuple[bool, .
             start = START_JOINT if options.joint_fraction > 0 else START_LP
             geometry = optimize_geometry(gs, restraints, loads, layout_options,
                                          GeometryOptions(spacing=options.grid_spacing, start=start, time_limit=options.time_limit,
-                                                         movable=_movable(gs, restraints, loads, (domain.z0, domain.z1, layer)),
+                                                         movable=_movable(gs, restraints, loads, steel),
                                                          nodal_areas=tuple(((c.offset_x, c.offset_y, domain.z1), (c.cx, c.cy))
                                                                            for c in cap.columns)),
                                          domain)
@@ -870,17 +1095,14 @@ def _solve(cap: PileCap, problem: tuple[GroundStructure, dict[int, tuple[bool, .
 
 
 def _movable(gs: GroundStructure, restraints: dict[int, tuple[bool, ...]], loads: Sequence[Sequence[float]],
-             levels: tuple[float, float, float | None]) -> dict[int, tuple[bool, ...]]:
-    """Los ejes en que la GO mueve los nudos de las capas de acero (D-210): los de las caras, solo en planta, y los de la capa
-    intermedia, ninguno (sus barras van en x y en y); los cargados y los apoyados siguen fijos."""
+             levels: Sequence[float | None]) -> dict[int, tuple[bool, ...]]:
+    """Los nudos de las capas de acero no se mueven en la GO: sus tirantes van por la línea de sus barras (D-210, D-224)."""
     out: dict[int, tuple[bool, ...]] = {}
     for node, point in enumerate(gs.nodes):
         if any(restraints.get(node, ())) or any(load[_DIM * node + axis] != 0.0 for load in loads for axis in range(_DIM)):
             continue
-        if levels[2] is not None and abs(point[2] - levels[2]) <= _BAND_SLACK:
+        if any(level is not None and abs(point[2] - level) <= _BAND_SLACK for level in levels):
             out[node] = (False, False, False)
-        elif min(abs(point[2] - levels[0]), abs(point[2] - levels[1])) <= _BAND_SLACK:
-            out[node] = (True, True, False)
     return out
 
 

@@ -47,7 +47,7 @@ class SparseMatrix:
     shape: tuple[int, int]
 
 
-def _on_segment(point: Coordinates, a: Coordinates, b: Coordinates, tol: float) -> bool:
+def on_segment(point: Coordinates, a: Coordinates, b: Coordinates, tol: float) -> bool:
     """Si el punto está sobre el segmento ab, fuera de sus extremos (a menos de tol de la recta y entre ellos)."""
     d = [q - p for p, q in zip(a, b, strict=True)]
     length2 = sum(c * c for c in d)
@@ -113,9 +113,9 @@ def ground_structure(domain: Domain | PrismDomain, spacing: float, extra_points:
                 if ia is not None and b < grid_count:
                     if math.gcd(*(abs(i - j) for i, j in zip(ia, indices[b], strict=True))) != 1:
                         continue
-                    if added and any(_on_segment(nodes[e], pa, pb, tol) for e in added):
+                    if added and any(on_segment(nodes[e], pa, pb, tol) for e in added):
                         continue
-                elif any(_on_segment(nodes[k], pa, pb, tol) for k in range(len(nodes)) if k not in (a, b)):
+                elif any(on_segment(nodes[k], pa, pb, tol) for k in range(len(nodes)) if k not in (a, b)):
                     continue
             length = math.dist(pa, pb)
             if length > limit:

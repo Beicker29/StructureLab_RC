@@ -6,6 +6,16 @@ modelo se genera por optimización de layout (D-184): ground structure, LP de vo
 adding, optimización geométrica y nudos en los cruces de bielas (D-186 a D-191). Las combinaciones llegan mayoradas y
 declaradas; no se generan. El STM necesita el extra `opt`.
 
+**Sistema sismorresistente (D-226).** Con `seismic.level = special` (ACI 23.11), las bielas y tirantes de las regiones y de los cabezales
+quedan BLOCKED, salvo que el sismo de las cargas **ya venga multiplicado** por Ωo y se declare; el programa no lo amplifica:
+
+| Campo | Tipo | Descripción |
+| --- | --- | --- |
+| `seismic.overstrength.factor` | ≥ 1 | Ωo que ya multiplica a E en las cargas mayoradas. Con 2.5 o más no aplican 23.11.2 a 23.11.5 (23.11.1(b)). |
+| `seismic.overstrength.justification` | texto | El análisis detallado que permite un Ωo menor que 2.5; sin ella, INCOMPLETE. |
+
+El Capítulo 18 sigue aplicando y no se verifica. Con NSR-10 el campo es un error: C-A no tiene requisitos sísmicos.
+
 Unidades de entrada: mm, MPa y kN. Ejemplos en `examples/<perfil>/stm/`.
 
 ## Entrada: cada región
@@ -54,7 +64,7 @@ uno interior no se mueve, D-185). Un punto fuera del elemento da INCOMPLETE.
 | `mesh_bars` | `#3`, `#4`, `#5` | Barras entre las que se elige la malla distribuida propuesta (D-219). |
 
 Selección (D-194): la menor área ≥ Ats,req, con n = máx(n_mín, ⌈Ats,req/Ab⌉) barras en una capa a lo ancho del espesor
-(n·db + (n − 1)·s ≤ t − 2·recubrimiento lateral); se prefiere una designación común a todos los tirantes (la de menor
+(n·db + (n − 1)·s ≤ t − 2·recubrimiento lateral − los planos de la malla de las caras, y entre los planos interiores si los hay, D-221); se prefiere una designación común a todos los tirantes (la de menor
 volumen de acero). Varias capas (D-197): solo si algo no cabe en una capa, en capas iguales y alineadas (hasta
 `max_layers`), con el centroide del grupo a `cover` de la cara (D-185), separación libre entre capas de 25 mm (ACI 25.2.2;
 NSR C.7.6.2) y la capa exterior a no menos de `side_cover` de la cara: cover − (k − 1)/2·(db + 25) − db/2 ≥ side_cover. Si

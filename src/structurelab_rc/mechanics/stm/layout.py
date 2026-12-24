@@ -65,6 +65,16 @@ _LEVEL = 1e-6  # tolerancia de las cotas y de la alineación del armado construi
 
 
 @dataclass(frozen=True)
+class StrutCut:
+    """Las bielas que el modelo no puede usar (D-225): las que llegan a point (las coordenadas de un nudo) a menos de angle (rad) de la
+    recta de direction (vector unitario)."""
+
+    point: tuple[float, ...]
+    direction: tuple[float, ...]
+    angle: float
+
+
+@dataclass(frozen=True)
 class LayoutOptions:
     """σt y σc (tensiones límite de tirante y biela, números en F2), peso del acero en el objetivo, largo del conjunto
     inicial del member adding (None: todas las barras, sin member adding), umbral de área de los miembros (fracción del
@@ -75,10 +85,14 @@ class LayoutOptions:
     (rectángulos en planta: centro x, y y semilados), si se da, deja llevar acero a una barra casi vertical (a menos de
     vertical_angle de z, en rad) solo si sus dos extremos caen en planta dentro de una misma zona (las demás, a_t = 0);
     vertical_steel_floors (D-210; en el orden de las zonas), la cota por debajo de la cual la vertical de esa zona no lleva
-    acero (el tramo de desarrollo de la barra); horizontal_steel_levels (D-210), las cotas de las capas de acero horizontal,
-    cada una con si solo admite barras alineadas con preferred_axes: fuera de ellas, a_t = 0 (None: en cualquier cota);
+    acero (el tramo de desarrollo de la barra), y vertical_steel_ceilings (D-225), la cota por encima de la cual no lo lleva;
+    horizontal_steel_levels (D-210), las cotas de las capas de acero horizontal,
+    cada una con si solo admite barras alineadas con preferred_axes: fuera de ellas, a_t = 0 (None: en cualquier cota); steel_lines
+    (D-224), los segmentos en planta por donde va el acero de las demás capas (None: por cualquier parte)
+    y, con mesh_steel, también a no más de vertical_angle de preferred_axes;
     preferred_axes y preference: el costo del acero de las barras no alineadas con esos ejes (a menos de vertical_angle)
-    se multiplica por (1 + preference), un desempate entre soluciones de igual volumen, no una restricción."""
+    se multiplica por (1 + preference), un desempate entre soluciones de igual volumen, no una restricción; strut_cuts, las
+    bielas excluidas (a_c = 0, D-225; solo con two_areas)."""
 
     sigma_t: float
     sigma_c: float
@@ -92,10 +106,14 @@ class LayoutOptions:
     time_limit: float = math.inf
     vertical_steel_zones: tuple[tuple[float, float, float, float], ...] | None = None
     vertical_steel_floors: tuple[float, ...] = ()
+    vertical_steel_ceilings: tuple[float, ...] = ()
     horizontal_steel_levels: tuple[tuple[float, bool], ...] | None = None
+    steel_lines: tuple[tuple[tuple[float, float], tuple[float, float]], ...] | None = None
+    mesh_steel: bool = False
     vertical_angle: float = 0.0
     preferred_axes: tuple[tuple[float, ...], ...] = ()
     preference: float = 0.0
+    strut_cuts: tuple[StrutCut, ...] = ()
 
     @property
     def blocks(self) -> int:
@@ -175,6 +193,7 @@ class _Problem:
     length_scale: float = 1.0
     joint_length: float = 0.0  # s, en las unidades de la entrada
     no_steel: Any = None  # barras sin acero posible (vertical_steel_zones, D-201); None: todas pueden llevarlo
+    no_concrete: Any = None  # barras que no pueden ser bielas (strut_cuts, D-225); None: todas pueden
     steel_factor: Any = None  # factor del costo del acero por barra (preferred_axes, D-201); None: 1
 
 
@@ -255,6 +274,8 @@ def _solve(problem: _Problem, active: Any, loads: Any, options: LayoutOptions, c
     keep = np.ones(cost.size, dtype=bool)
     if problem.no_steel is not None and options.formulation == TWO_AREAS:  # a_t = 0 en las barras sin acero posible (D-201)
         keep[:s] = ~problem.no_steel[active]
+    if problem.no_concrete is not None and options.formulation == TWO_AREAS:  # a_c = 0 en las bielas excluidas (D-225)
+        keep[s: 2 * s] = ~problem.no_concrete[active]
     solution = solver.solve_lp(cost[keep].tolist(), matrix if keep.all() else _columns(matrix, keep), (lower.tolist(), upper.tolist()),
                                (col_lower[keep].tolist(), col_upper[keep].tolist()), backend=options.backend, crossover=crossover,
                                time_limit=time_limit)
@@ -297,6 +318,8 @@ def _violations(problem: _Problem, displacements: Any, options: LayoutOptions) -
     if problem.no_steel is not None:  # sin acero posible, la barra no se agrega por tracción (D-201)
         tension = np.where(problem.no_steel, 0.0, tension)
     compression = np.clip(-elongation, 0.0, None).sum(axis=0)
+    if problem.no_concrete is not None:  # ni por compresión, si no puede ser biela (D-225)
+        compression = np.where(problem.no_concrete, 0.0, compression)
     return np.maximum(options.sigma_t * tension / (options.w_steel * costs), options.sigma_c * compression / costs)
 
 
@@ -324,16 +347,17 @@ def _scaled(gs: GroundStructure, restraints: Mapping[int, tuple[bool, ...]], loa
     length_scale = float(problem.lengths.max()) if problem.lengths.size else 1.0
     problem = replace(problem, lengths=problem.lengths / length_scale, costs=(problem.lengths + joint) / length_scale,
                       force_scale=force_scale, length_scale=length_scale, joint_length=joint,
-                      no_steel=steel_forbidden(gs, problem.cosines, options), steel_factor=_steel_factor(problem.cosines, options))
+                      no_steel=steel_forbidden(gs, problem.cosines, options), no_concrete=_cut_struts(gs, problem.cosines, options),
+                      steel_factor=_steel_factor(problem.cosines, options))
     return problem, forces, forces / force_scale
 
 
 def steel_forbidden(gs: GroundStructure, cosines: Any, options: LayoutOptions) -> Any:
-    """Las barras que no pueden llevar acero (D-201): con vertical_steel_zones, las casi verticales (|c_z| ≥
-    cos(vertical_angle)) cuyos extremos no caen en planta en una misma zona y las oblicuas en 3D (ni horizontales, |c_z|
-    ≤ sin(vertical_angle), ni verticales: su refuerzo no tiene cómo armarse); con vertical_steel_floors, las verticales que
-    bajan de la cota de su zona y, con horizontal_steel_levels, las horizontales fuera de las capas (D-210); None sin zonas
-    declaradas."""
+    """Las barras que no pueden llevar acero (D-201): con vertical_steel_zones, las casi verticales (|c_z| ≥ cos(vertical_angle)) cuyos
+    extremos no caen en planta en una misma zona y las oblicuas en 3D (ni horizontales, |c_z| ≤ sin(vertical_angle), ni verticales: su
+    refuerzo no tiene cómo armarse); con vertical_steel_floors y vertical_steel_ceilings, las verticales que bajan o suben de la cota de
+    su zona (D-210, D-225) y, con horizontal_steel_levels, las horizontales fuera de las capas (D-210) y, con steel_lines, las de las
+    demás capas que no van por uno de sus segmentos ni, con mesh_steel, en preferred_axes (D-224); None sin zonas declaradas."""
     if options.vertical_steel_zones is None or gs.dim < 3:  # noqa: PLR2004 - solo en 3D
         return None
     import numpy as np
@@ -346,18 +370,58 @@ def steel_forbidden(gs: GroundStructure, cosines: Any, options: LayoutOptions) -
     inside = np.zeros(len(gs.bars), dtype=bool)
     heights = np.asarray(gs.nodes, dtype=np.float64)[:, 2][bars]
     floors = options.vertical_steel_floors or (-math.inf,) * len(options.vertical_steel_zones)
-    for (cx, cy, hx, hy), floor in zip(options.vertical_steel_zones, floors, strict=True):
+    ceilings = options.vertical_steel_ceilings or (math.inf,) * len(options.vertical_steel_zones)
+    for (cx, cy, hx, hy), floor, ceiling in zip(options.vertical_steel_zones, floors, ceilings, strict=True):
         within = (np.abs(points[:, 0] - cx) <= hx + TOLERANCE_FACTOR) & (np.abs(points[:, 1] - cy) <= hy + TOLERANCE_FACTOR)
-        inside |= within[bars[:, 0]] & within[bars[:, 1]] & (heights.min(axis=1) >= floor - _LEVEL)
+        reach = (heights.min(axis=1) >= floor - _LEVEL) & (heights.max(axis=1) <= ceiling + _LEVEL)
+        inside |= within[bars[:, 0]] & within[bars[:, 1]] & reach
     forbidden = (vertical & ~inside) | oblique
     if options.horizontal_steel_levels is None:
         return forbidden
     axes = np.asarray(options.preferred_axes, dtype=np.float64).reshape(-1, gs.dim)
-    aligned = (np.abs(np.asarray(cosines, dtype=np.float64) @ axes.T) >= 1 - _LEVEL).any(axis=1)
+    along = np.abs(np.asarray(cosines, dtype=np.float64) @ axes.T)
+    aligned = (along >= 1 - _LEVEL).any(axis=1)
+    placed = np.ones(len(gs.bars), dtype=bool) if options.steel_lines is None else _on_lines(points, bars, options.steel_lines)
+    if options.steel_lines is not None and options.mesh_steel:
+        placed |= (along >= math.cos(options.vertical_angle) - _LEVEL).any(axis=1)
     layered = np.zeros(len(gs.bars), dtype=bool)
     for level, only_axes in options.horizontal_steel_levels:
-        layered |= (np.abs(heights - level) <= _LEVEL).all(axis=1) & (aligned if only_axes else True)
+        layered |= (np.abs(heights - level) <= _LEVEL).all(axis=1) & (aligned if only_axes else placed)
     return forbidden | (~vertical & ~layered)
+
+
+def _cut_struts(gs: GroundStructure, cosines: Any, options: LayoutOptions) -> Any:
+    """Las barras que strut_cuts excluye como bielas (D-225); None sin cortes."""
+    if not options.strut_cuts:
+        return None
+    import numpy as np
+
+    nodes, unit = np.asarray(gs.nodes, dtype=np.float64), np.asarray(cosines, dtype=np.float64)
+    bars = np.asarray(gs.bars, dtype=np.int64).reshape(len(gs.bars), 2)
+    size = max(characteristic_length(gs), TOLERANCE_FACTOR)
+    out = np.zeros(len(bars), dtype=bool)
+    for cut in options.strut_cuts:
+        at = np.linalg.norm(nodes - np.asarray(cut.point, dtype=np.float64), axis=1) <= _LEVEL * size
+        near = np.abs(unit @ np.asarray(cut.direction, dtype=np.float64)) > math.cos(cut.angle) + TOLERANCE_FACTOR
+        out |= (at[bars[:, 0]] | at[bars[:, 1]]) & near
+    return out
+
+
+def _on_lines(points: Any, bars: Any, lines: Sequence[tuple[tuple[float, float], tuple[float, float]]]) -> Any:
+    """Las barras con los dos extremos, en planta, sobre un mismo segmento (D-224)."""
+    import numpy as np
+
+    out = np.zeros(len(bars), dtype=bool)
+    for start, end in lines:
+        origin, along = np.asarray(start, dtype=np.float64), np.subtract(end, start)
+        length = float(np.hypot(*along))
+        slack = _LEVEL * max(length, 1.0)
+        offset = points - origin
+        run = offset @ along / length
+        aside = np.abs(offset[:, 0] * along[1] - offset[:, 1] * along[0]) / length
+        on = (aside <= slack) & (run >= -slack) & (run <= length + slack)
+        out |= on[bars[:, 0]] & on[bars[:, 1]]
+    return out
 
 
 def _steel_factor(cosines: Any, options: LayoutOptions) -> Any:

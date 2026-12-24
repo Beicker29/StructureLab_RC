@@ -727,7 +727,7 @@ el de NSR-10 (escaneado), el índice del PDF es la página impresa + 10.
 | Tirante | 23.7.2: Fnt = Ats·fy (+ Atp·Δfp); 23.8.1: eje del refuerzo = eje del tirante; 23.8.5: la fuerza se desarrolla donde el centroide sale de la zona nodal extendida (489–491) | C-A.4.1 (C-A-6); C-A.4.2; C-A.4.3.1–C-A.4.3.4 (C-473, C-474) |
 | Nudo | 23.9.1: Fnn = fce·Anz; 23.9.2: fce = 0.85·βc·βn·f′c; Tabla 23.9.2 βn: 1.0 / 0.80 / 0.60; 23.9.4: Anz, la menor entre la cara ⟂ a Fus y la sección ⟂ a la resultante (491, 492) | C-A.5.1 (rotulada «(A-7)»): Fnn = fce·Anz; (C-A-8) 0.85·βn·f′c; C-A.5.2.1–3: 1.0 / 0.80 / 0.60 (C-475, C-476) |
 | Aplastamiento (A2) | 22.8.3.2: A2, base del mayor tronco de pirámide 1V:2H contenido en el apoyo (468, 469) | no aplica a βc |
-| Sísmico | 23.11 (SDC D–F): fce × 0.8, tirantes a 1.25fy (494–496) | no tiene |
+| Sísmico | 23.11 (SDC D–F): fce × 0.8, tirantes a 1.25fy; 23.11.1(b): no aplican 23.11.2–23.11.5 si E va multiplicado por Ωo ≥ 2.5 (494–496); D-226 | no tiene |
 | Solo comentario | ws = wt·cosθ + ℓb·sinθ (Fig. R23.2.6b); wt de una capa = db + 2·recubrimiento y wt,max = Fnt/(fce·bs) (R23.8.1); ℓanc (R23.8.4) | C-RA.1 y Fig. C-RA.1.5; C-RA.4.2; C-RA.4.3 |
 
 Erratas o ambigüedades del original anotadas:

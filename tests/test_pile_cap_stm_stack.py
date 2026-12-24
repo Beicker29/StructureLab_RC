@@ -22,10 +22,11 @@ from structurelab_rc.domain.footing.detailing import bar_hook, footing_runs
 from structurelab_rc.domain.footing.mesh import mat_rows, mat_stack
 from structurelab_rc.domain.pile_cap.checks import cap_analysis, pile_cap_checks
 from structurelab_rc.domain.pile_cap.flexure import flexure_checks
-from structurelab_rc.domain.pile_cap.starters import HOOK_FIT, centroid_line, leg_checks, place_starters
+from structurelab_rc.domain.pile_cap.starters import centroid_line, leg_checks, place_starters
 from structurelab_rc.domain.status import Status
 from structurelab_rc.domain.strut_and_tie.checks import tie_development
 from structurelab_rc.domain.strut_and_tie.details import TieBars
+from structurelab_rc.domain.strut_and_tie.ends import HOOK_FIT
 from structurelab_rc.engine import report_file
 from structurelab_rc.model.footing import Band, BarSet, Dowels, Mat
 from structurelab_rc.model.loader import ProjectLoadError, validate_input
@@ -243,7 +244,8 @@ def test_the_column_bars_suffice_without_dowels(solved: tuple[Any, Any, Any, lis
 
 
 def _same_location(basis: Any, analysis: Any, checks: list[Any]) -> None:
-    """Cota, línea y pata de cada grupo, iguales en el modelo, los anclajes y el despiece."""
+    """Cota, línea y pata de cada grupo, iguales en el modelo, los anclajes y el despiece. Con las patas en dos niveles, el anclaje se
+    mide desde el más alto (seat, D-221)."""
     model = analysis.stm
     designed = model.cap
     (column,) = designed.columns
@@ -260,7 +262,9 @@ def _same_location(basis: Any, analysis: Any, checks: list[Any]) -> None:
                                 SPECS[item.designation])
         assert isinstance(found, DevelopmentLength)
         lengths.append(found.length)
-    rise = model.layer - foot - max(lengths)
+    seats = {item.seat for item in column.starters}
+    assert seats == {foot + item.rise for item in column.starters} and len(seats) == 1
+    rise = model.layer - seats.pop() - max(lengths)
     assert rise == pytest.approx(50.0 * round(rise / 50.0), abs=1e-5) and 0.0 <= round(rise) <= 250.0
     ties = [ties[item.bar] for item in model.reinforcement.verticals if item.source == "column"
             for ties in (model.reinforcement.scenario_ties[item.scenario],)]
@@ -268,7 +272,7 @@ def _same_location(basis: Any, analysis: Any, checks: list[Any]) -> None:
     for tie in ties:
         groups = (tie, *tie.extra)
         assert [(own.designation, own.count, own.end, own.low) for own in groups] == [
-            (item.designation, item.count // 2, item.end, item.foot) for item in carrying]
+            (item.designation, item.count // 2, item.end, item.seat) for item in carrying]
     runs = [run for run in footing_runs(basis, designed, None) if run.placement is not None and run.placement.along == "z"]
     assert [(run.group, run.designation, run.count) for run in runs] == [
         ({"column": "barras de la columna", "dowels": "pasadores"}[item.group], item.designation, item.count) for item in column.starters]
@@ -277,7 +281,7 @@ def _same_location(basis: Any, analysis: Any, checks: list[Any]) -> None:
         assert run.placement.span[0] == pytest.approx(item.foot) and run.placement.cross == item.line
         assert run.placement.outward is (item.leg == "outward")
     anchorage = [check for check in checks if check.name == DOWELS_ANCHORAGE]
-    assert [check.capacity for check in anchorage] == pytest.approx([designed.h - item.foot for item in column.starters])
+    assert [check.capacity for check in anchorage] == pytest.approx([designed.h - item.seat for item in column.starters])
     (area,) = [check for check in checks if check.name == DOWELS_AREA]
     assert area.capacity == pytest.approx(sum(item.count * SPECS[item.designation].area_mm2 for item in column.starters))
 
@@ -294,15 +298,17 @@ def test_the_bands_and_the_mesh_are_detailed_where_the_model_puts_them(solved: t
     stack = mat_stack(designed.bottom, basis.bars, designed.bottom_cover)
     assert stack.bands == pytest.approx(proposed)
     levels = {run.group: run.placement.level for run in footing_runs(basis, designed, None) if run.placement is not None}
-    for number, z in enumerate(proposed, start=1):
-        assert levels[f"franja inferior {number}"] == pytest.approx(z)
+    for number, z in enumerate(proposed, start=1):  # una corrida por cada largo de sus barras (D-222)
+        own = [level for group, level in levels.items() if group.split(" (")[0] == f"franja inferior {number}"]
+        assert own and own == pytest.approx([z] * len(own))
     for direction in ("x", "y"):
         assert levels[f"malla inferior {direction}"] == pytest.approx(stack.rows[direction])
 
 
 def test_when_the_column_bars_do_not_develop_the_dowels_take_the_tension() -> None:
     """ACI con h = 1200 y 8 #10: no se anclan en ningún nivel (las 12 #8 sí, D-215); los pasadores toman toda la tracción y las
-    barras de la columna siguen entrando con su gancho."""
+    barras de la columna siguen entrando con su gancho. Con las dos capas de franjas de D-221 dejó de cumplir, porque un tirante de la
+    capa intermedia terminaba donde ninguna barra se ancla; con los nudos donde sí (D-225), cumple."""
     basis, _, analysis, checks = _solved("aci_318_25", 1200.0, bars=("#10", 8))
     assert [check for check in checks if check.status is not Status.PASS] == []
     column, dowels = analysis.stm.cap.columns[0].starters

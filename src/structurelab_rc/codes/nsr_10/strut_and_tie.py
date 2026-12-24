@@ -42,6 +42,7 @@ def clauses() -> dict[str, str]:
         "tie_width": "C-RA.4.2",
         "anchorage_length": "C-RA.4.3",
         "seismic": "C-A",
+        "overstrength": "",
     }
 
 
@@ -173,6 +174,11 @@ def distributed_reinforcement(layers: Sequence[tuple[float, float, float]], thic
 def seismic_scope(level: str) -> bool:
     """El Apéndice C-A no tiene requisitos sísmicos propios: nunca."""
     return False
+
+
+def min_overstrength() -> float | None:
+    """El Apéndice C-A no tiene requisitos sísmicos que un Ωo permita omitir: ninguno."""
+    return None
 
 
 def distributed_required() -> bool:

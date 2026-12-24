@@ -101,9 +101,10 @@ def test_the_node_level_follows_the_envelope(stm: Any) -> None:
 
 @pytest.fixture(scope="module")
 def raised() -> tuple[Any, Any]:
-    """NSR-10, columna de 600 y h = 1200: con los nudos en 208 mm el centroide queda en 215, y con ellos en 215, en 208."""
+    """NSR-10, columna de 600 y h = 1300: las pasadas oscilan y las barras suben 21 mm. Con h = 1200, el caso de antes, las franjas que
+    caben entre las barras del pilote ya no oscilan (D-221)."""
     data = json.loads(frozen("nsr_10", "cabezales", "cabezal_stm_escenarios.json").read_text(encoding="utf-8"))
-    data["pile_caps"][0]["h"] = 1200.0
+    data["pile_caps"][0]["h"] = 1300.0
     project = validate_input(data, Project)
     basis = Basis(PROFILES[project.profile], project.materials, BARS, project.seismic.level)
     cap, soil = project.pile_caps[0], project.pile_soil

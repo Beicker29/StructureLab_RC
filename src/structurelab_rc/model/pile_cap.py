@@ -75,12 +75,22 @@ class PileAnchorage(_Input):
 class PileType(_Input):
     """El pilote del cabezal: sección circular (size = diámetro) o cuadrada (size = lado) y empotramiento en el cabezal.
     Sus capacidades van en el suelo (PileCapSoil). anchorage: las barras del pilote ancladas en el cabezal (opcional; el
-    STM las pide si el modelo tiene un tirante vertical sobre el pilote, D-201)."""
+    STM las pide si el modelo tiene un tirante vertical sobre el pilote, D-201). cover: el recubrimiento de esas barras hasta su
+    refuerzo transversal (mm); sin él, el mínimo del perfil: con él se ubican para acomodar entre ellas las franjas (D-221)."""
 
     shape: Literal["circular", "square"]
     size: PositiveFloat
     embedment: NonNegativeFloat
     anchorage: PileAnchorage | None = None
+    cover: PositiveFloat | None = None
+
+    @model_serializer(mode="wrap")
+    def _without_empty_cover(self, handler: SerializerFunctionWrapHandler) -> dict[str, object]:
+        """Sin recubrimiento declarado, el campo no se escribe (D-221)."""
+        data: dict[str, object] = handler(self)
+        if self.cover is None:
+            data.pop("cover", None)
+        return data
 
     @property
     def side(self) -> float:
@@ -123,7 +133,8 @@ class Starter(_Input):
     """Un grupo de barras verticales que entra al cabezal bajo una columna (D-213): las barras de la columna o los pasadores,
     con su única ubicación, que leen el modelo, los anclajes, el despiece, los planos y la memoria: la cota de su extremo
     inferior (foot, el exterior del gancho, en mm sobre la cara inferior), la distancia del eje de la columna a su línea en x
-    y en y, hacia dónde va la pata (None: no hay pata o no cabe) y si toma la tracción de la columna."""
+    y en y, hacia dónde va la pata (None: no hay pata o no cabe) y si toma la tracción de la columna. rise: lo que suben, sobre
+    foot, las barras con la pata a lo largo de y cuando se cruza con las de x (D-221; 0, todas a la misma cota)."""
 
     group: Literal["column", "dowels"]
     designation: str
@@ -133,6 +144,12 @@ class Starter(_Input):
     line: tuple[float, float]
     leg: Literal["inward", "outward"] | None
     tension: bool
+    rise: NonNegativeFloat = 0.0
+
+    @property
+    def seat(self) -> float:
+        """La cota de los ganchos más altos del grupo: con ella se miden los anclajes de todas sus barras (D-221)."""
+        return self.foot + self.rise
 
     @property
     def title(self) -> str:
@@ -245,14 +262,16 @@ class PileCap(FootingBody):
     reactions_include_weight: bool | None = None
     clipped_corners: tuple[CornerClip, ...] = ()
     middle: BandLayer | None = None  # la capa intermedia que propone el STM (D-210)
+    pile_layer: BandLayer | None = None  # la capa de los pilotes en tracción que propone el STM (D-225)
     allows_bands: ClassVar[bool] = True  # las franjas que propone el STM (D-201)
 
     @model_serializer(mode="wrap")
     def _without_empty_layer(self, handler: SerializerFunctionWrapHandler) -> dict[str, object]:
-        """Sin capa intermedia, el cabezal se escribe como antes de D-210."""
+        """Las capas que no hay no se escriben: el cabezal sin ellas queda como antes de D-210 y D-225."""
         data: dict[str, object] = handler(self)
-        if self.middle is None:
-            data.pop("middle", None)
+        for name in ("middle", "pile_layer"):
+            if getattr(self, name) is None:
+                data.pop(name, None)
         return data
 
     @model_validator(mode="before")
@@ -262,9 +281,9 @@ class PileCap(FootingBody):
         cabezal lleva una malla provisional con la menor barra permitida a 300 mm, que el STM reemplaza."""
         if not isinstance(data, dict) or data.get("method") != "stm":
             return data
-        if any(key in data for key in ("bottom", "top", "middle")):
-            raise ValueError(f"el cabezal '{data.get('id', '')}' usa method = stm: la malla (bottom, top, middle) no se declara, la "
-                             "propone el STM (D-201)")
+        if any(key in data for key in ("bottom", "top", "middle", "pile_layer")):
+            raise ValueError(f"el cabezal '{data.get('id', '')}' usa method = stm: la malla (bottom, top, middle, pile_layer) no se "
+                             "declara, la propone el STM (D-201)")
         options = data.get("stm") or {}
         bars = (options.get("reinforcement") or {}).get("bars") or CapStmReinforcement().bars
         provisional = {"designation": bars[0], "spacing": _PROVISIONAL_SPACING, "end": "hook90"}
@@ -293,6 +312,8 @@ class PileCap(FootingBody):
             raise ValueError(f"el cabezal '{self.id}' declara franjas (bands): solo las propone el STM (method = stm, D-201)")
         if self.method != "stm" and self.middle is not None:
             raise ValueError(f"el cabezal '{self.id}' declara la capa intermedia (middle): solo la propone el STM (D-210)")
+        if self.method != "stm" and self.pile_layer is not None:
+            raise ValueError(f"el cabezal '{self.id}' declara la capa de los pilotes (pile_layer): solo la propone el STM (D-225)")
         return self
 
     def scenarios(self) -> tuple[tuple[int, ...], ...]:

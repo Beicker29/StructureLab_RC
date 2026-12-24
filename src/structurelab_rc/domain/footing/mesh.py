@@ -13,9 +13,12 @@ import math
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 
+from structurelab_rc.domain.footing.verticals import vertical_points
+from structurelab_rc.mechanics.bar_placing import shifted_row
 from structurelab_rc.model.catalog import RebarSpec
 from structurelab_rc.model.combined import CombinedFooting
 from structurelab_rc.model.footing import Band, BarSet, FootingBody, Mat
+from structurelab_rc.model.pile_cap import PileCap
 
 _TOLERANCE = 1e-6
 
@@ -195,6 +198,8 @@ def mat_rows(footing: FootingBody | CombinedFooting, mat: Mat, bars: Sequence[Re
     for direction, from_face in stack.rows.items():
         bar_set: BarSet = getattr(mat, direction)
         rows[direction] = _row(footing, direction, (bar_set, specs[bar_set.designation]), (from_face, lateral))
+    if isinstance(footing, PileCap) and mat is footing.top:
+        rows = {direction: _clear_row(footing, mat, row, bars) for direction, row in rows.items()}
     if mat.bands:  # las franjas del cabezal (D-201): cada una aporta As·cos²θ en la dirección de las barras de la fila
         for direction, row in rows.items():
             areas = [band_area(band.count * specs[band.designation].area_mm2,
@@ -206,6 +211,22 @@ def mat_rows(footing: FootingBody | CombinedFooting, mat: Mat, bars: Sequence[Re
                 area * (footing.h - z) for area, z in zip(areas, stack.bands, strict=True))
             rows[direction] = replace(own, depth=moment / own.area) if own.area > 0 else own
     return rows
+
+
+def _clear_row(cap: PileCap, mat: Mat, row: BarRow, bars: Sequence[RebarSpec]) -> BarRow:
+    """La fila de la malla superior corrida entera, a la misma separación, para que sus barras pasen entre las verticales que entran
+    bajo las columnas (D-221); igual si no se cruzan o si no hay corrimiento que sirva (lo dice domain/pile_cap/placing.py)."""
+    axis = 1 if row.direction == "x" else 0
+    diameters = {bar.designation: bar.diameter_mm for bar in bars}
+    obstacles = [(point[axis], diameter) for column in cap.columns for point, diameter in vertical_points(column, diameters)]
+    if not obstacles:
+        return row
+    edge = row.width / 2 - cap.cover - row.diameter / 2
+    moved = shifted_row(row.positions, row.diameter, (-edge, edge), obstacles, lambda own: _outside_bands(row, own, mat.bands))
+    if moved is None or moved == row.positions:
+        return row
+    clear = replace(row, positions=moved)
+    return clear if row.band is None else replace(clear, band_positions=positions_within(clear, row.band))
 
 
 _PARALLEL_BAND = math.radians(1.0)  # una franja a menos de esto de la dirección de la fila la reemplaza en su ancho

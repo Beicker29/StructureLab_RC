@@ -32,16 +32,18 @@ from structurelab_rc.design.strut_and_tie.mesh import propose_mesh
 from structurelab_rc.domain.basis import Basis
 from structurelab_rc.domain.check import Check
 from structurelab_rc.domain.status import Status, aggregate
-from structurelab_rc.domain.strut_and_tie.checks import MODEL, TIE_AREA, stm_checks
+from structurelab_rc.domain.strut_and_tie.checks import MODEL, TIE_AREA, seismic_note, stm_checks
 from structurelab_rc.domain.strut_and_tie.details import DistributedMesh, MeshLayer, Plate, StmDetails, TieBars, TieChain
+from structurelab_rc.domain.strut_and_tie.ends import leg_check, leg_room
 from structurelab_rc.domain.strut_and_tie.strengths import LpStresses, TieDemand, lp_stresses, tie_requirements
 from structurelab_rc.errors import StructuredError, blocked, incomplete
 from structurelab_rc.mechanics.polygon import Point
 from structurelab_rc.mechanics.stm.domain import TOLERANCE_FACTOR, Domain, effective_domain, project_point
-from structurelab_rc.mechanics.stm.geometry import START_JOINT, START_LP, GeometryOptions, optimize_geometry
+from structurelab_rc.mechanics.stm.geometry import CROSSING, START_JOINT, START_LP, GeometryOptions, optimize_geometry
 from structurelab_rc.mechanics.stm.ground import GroundStructure, ground_structure
 from structurelab_rc.mechanics.stm.layout import LayoutOptions, LayoutResult, optimize_layout
 from structurelab_rc.mechanics.stm.loads import combine, nodal_forces, nodes_on_segment, segment_restraints, uniform_load
+from structurelab_rc.mechanics.stm.simplify import split_overlaps
 from structurelab_rc.mechanics.stm.solver import OPTIMAL, SolverUnavailable
 from structurelab_rc.model.strut_and_tie import StmPlaced, StmRegion
 
@@ -224,7 +226,23 @@ def reported_layout(gs: GroundStructure, restraints: Mapping[int, tuple[bool, ..
     umbral bajado lo justo para retener toda barra que trabaje por encima del ruido (WORKING de la mayor fuerza). Es el
     mismo LP, así que da la misma solución con todas sus barras reportadas. El re-LP sobre el subconjunto estricto de las
     retenidas resultó infactible en la armadura de la GO: su geometría cierra el equilibrio exacto con barras de ruido
-    (~0.05 N, área nula) al nivel de la tolerancia del LP; lo que queda sin reportar es ese ruido."""
+    (~0.05 N, área nula) al nivel de la tolerancia del LP; lo que queda sin reportar es ese ruido. Dos barras colineales
+    superpuestas se reportan como una sola pieza por tramos, con la suma de sus fuerzas donde coinciden (split_overlaps, D-225)."""
+    layout = _retained(gs, restraints, loads, layout, options, warnings)
+    split = split_overlaps(gs, layout, CROSSING)
+    if split is None:
+        return layout
+    single = replace(options, initial_length=None, joint_fraction=0.0, threshold=min(options.threshold, _keeping(layout)))
+    parts = optimize_layout(split, restraints, loads, single)
+    if parts.status != OPTIMAL:
+        warnings.append(f"El LP con las barras superpuestas partidas no es óptimo ({parts.status}): se reporta el anterior")
+        return layout
+    return parts
+
+
+def _retained(gs: GroundStructure, restraints: Mapping[int, tuple[bool, ...]], loads: Sequence[Sequence[float]],  # noqa: PLR0913, PLR0917
+              layout: LayoutResult, options: LayoutOptions, warnings: list[str]) -> LayoutResult:
+    """El modelo con todas sus barras con fuerza (D-194; ver reported_layout)."""
     if not _dropped(layout):
         return layout
     retained = optimize_layout(gs, restraints, loads, replace(options, threshold=min(options.threshold, _keeping(layout))))
@@ -420,9 +438,12 @@ def region_checks(basis: Basis, analysis: RegionAnalysis, ties: Mapping[int, Tie
     real = effective_domain(region.outline, region.openings, 0.0)
     found = list(stm_checks(basis, analysis.layout, Domain(real.outline, real.openings), analysis.loads, details))
     found.insert(0, tie_requirements(analysis.layout, analysis.stresses).check)
+    found += leg_check(basis, region, _end_legs(region, analysis.layout, ties, chains))
     notes = [*analysis.warnings, *warnings]
     if notes:
         found.insert(0, Check(MODEL, Status.PASS, note="Avisos: " + "; ".join(notes)))
+    if note := seismic_note(basis):
+        found.insert(0, Check(MODEL, Status.PASS, clause=basis.profile.strut_and_tie.clauses()["overstrength"], note=note))
     out = []
     for check in found:
         bar = check.member.removeprefix("barra ")
@@ -430,6 +451,15 @@ def region_checks(basis: Basis, analysis: RegionAnalysis, ties: Mapping[int, Tie
             check = replace(check, status=Status.FAIL, note="; ".join(filter(None, (check.note, unfit[int(bar)]))))
         out.append(replace(check, member=f"{region.id}/{check.member}" if check.member else region.id))
     return tuple(out)
+
+
+def _end_legs(region: StmRegion, layout: LayoutResult, ties: Mapping[int, TieBars],
+              chains: Sequence[TieChain]) -> dict[str, tuple[TieBars, float]]:
+    """Las barras de cada cadena de tirantes (o de cada tirante, sin cadenas) y el alto para la pata de su gancho (D-221)."""
+    members = {member.bar: member.nodes for member in layout.members}
+    axes = [(chain.bars[0], chain.nodes) for chain in chains] or [(bar, members[bar]) for bar in ties]
+    return {f"barra {bar}": (ties[bar], leg_room(region, [(layout.nodes[node][0], layout.nodes[node][1]) for node in nodes]))
+            for bar, nodes in axes if bar in ties}
 
 
 def _scenario_checks(basis: Basis, analysis: RegionAnalysis, scenarios: Sequence[ScenarioTies],

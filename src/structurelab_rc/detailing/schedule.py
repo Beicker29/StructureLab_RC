@@ -62,6 +62,7 @@ class Placement:
     slope: float = 0.0  # barras x inclinadas en planta (D-167): dy/dx desde el centro de span; en la pantalla, dx/dz (D-176)
     vertical: bool = False  # barras a lo largo de y en una cara vertical (la pantalla del muro, D-175): positions son z
     outward: bool = False  # barras "z": la pata del pie hacia afuera de la columna (D-213)
+    rise: float = 0.0  # barras "z": lo que suben las que llevan la pata a lo largo de y (D-221)
 
 
 @dataclass(frozen=True)

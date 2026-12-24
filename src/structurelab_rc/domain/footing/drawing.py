@@ -66,7 +66,7 @@ from structurelab_rc.model.pile_cap import PileCap
 
 # Símbolo de corte del arranque de columna (D-158), como el plano de referencia: sale de la columna 0.25 de su lado, el
 # quiebre va a 0.15 del lado desde el eje, con pasos de 2 mm y alturas de 4 mm de papel.
-MIDDLE = "franja intermedia"  # el grupo de las barras de la capa intermedia del cabezal (D-210)
+STRIP = "franja "  # el grupo de las barras de una franja del STM del cabezal, que se dibujan aparte (D-223)
 _BREAK_MARGIN = 0.25
 _BREAK_AT = 0.15
 _BREAK_STEP = 2.0
@@ -77,7 +77,7 @@ _TABLE = (("Tipo", 24.0), ("Dimensiones lx x ly x h (m)", 50.0), ("Malla inferio
           ("Cant.", 12.0))
 
 
-def _marked(element: str, runs: list[BarRun], rows: tuple[list[ScheduleRow], float]) -> list[Marked]:
+def marked_runs(element: str, runs: list[BarRun], rows: tuple[list[ScheduleRow], float]) -> list[Marked]:
     schedule, stock = rows
     return numbered(runs, run_marks(element, runs, stock), stock, schedule)
 
@@ -152,11 +152,12 @@ def isolated_views(drawing: Drawing, footing: FootingBody, detail: tuple[list[Ba
                    body: tuple[str, dict[str, list[Entity]]]) -> list[View]:
     """Zapata aislada o cabezal: planta, cortes X-X e Y-Y por las columnas (por el eje medio si hay varias, D-143) y
     cartilla; detail = (corridas, (cartilla, longitud comercial), unidades del tipo); body = (capa del contorno del
-    concreto, ZAPATA o CABEZAL, y lo que se dibuja bajo la base en cada corte "x" e "y": los pilotes, D-166)."""
+    concreto, ZAPATA o CABEZAL, y lo que se dibuja además en cada corte "x" e "y": los pilotes bajo la base, D-166, y las franjas del
+    STM, que tienen sus propias plantas, D-223)."""
     runs, rows, units = detail
     layer, below = body
     schedule, _ = rows
-    marked = _marked(footing.id, runs, rows)
+    marked = [item for item in marked_runs(footing.id, runs, rows) if not item.run.group.startswith(STRIP)]
     drawing.titles[footing.id] = element_title(footing.id, footing.h)
     h, pedestal = footing.h, footing.pedestal_height
     all_columns = footing.all_columns
@@ -178,24 +179,13 @@ def isolated_views(drawing: Drawing, footing: FootingBody, detail: tuple[list[Ba
     return [
         geometry_view(drawing, ("geometria", f"Planta de geometria {footing.id}"), (outline, []), labels,
                       (footing.cover, f"Espesor h = {_metres_text(h)}; pedestal {_metres_text(pedestal)}.")),
-        *_layered_plans(drawing, footing.id, ([outline], columns), marked, h / 2),
+        *_plans(drawing, (footing.id, ""), ([outline], columns), marked, h / 2),
         section_view(drawing, ("corte_x", "Corte X-X"), ("x", cut_y), marked,
                      ([rectangle(layer, (-lx / 2, 0.0), (lx / 2, h))], [*stubs_x, *below.get("x", [])], faces_x, True)),
         section_view(drawing, ("corte_y", "Corte Y-Y"), ("y", cut_x), marked,
                      ([rectangle(layer, (-ly / 2, 0.0), (ly / 2, h))], [*stubs_y, *below.get("y", [])], faces_y, True)),
         cartilla_view(drawing, footing.id, schedule, units),
     ]
-
-
-def _layered_plans(drawing: Drawing, element: str, outline: tuple[list[Polyline], list[tuple[str, Polyline]]], marked: list[Marked],
-                   split: float) -> list[View]:
-    """Las plantas del refuerzo inferior y superior y, si el cabezal lleva capa intermedia (D-210), la suya aparte."""
-    middle = [item for item in marked if item.run.group.startswith(MIDDLE)]
-    views = _plans(drawing, (element, ""), outline, [item for item in marked if item not in middle], split)
-    if middle:
-        views.append(plan_view(drawing, ("planta_intermedia", f"Planta capa intermedia {element} z={middle[0].place.level / 1000:.2f}"),
-                               outline, middle, (0.0, True)))
-    return views
 
 
 def _plans(drawing: Drawing, names: tuple[str, str], outline: tuple[list[Polyline], list[tuple[str, Polyline]]],
@@ -215,7 +205,7 @@ def combined_views(drawing: Drawing, footing: CombinedFooting, runs: list[BarRun
     """Zapata combinada o T invertida: planta, alzado longitudinal, un corte transversal por columna y cartilla (de una
     unidad y, si el tipo se construye units > 1 veces, de las N unidades, D-159)."""
     schedule, _ = rows
-    marked = _marked(footing.id, runs, rows)
+    marked = marked_runs(footing.id, runs, rows)
     drawing.titles[footing.id] = element_title(footing.id, footing.h)
     lx, ly, h, top, pedestal = footing.lx, footing.ly, footing.h, footing.total_height, footing.pedestal_height
     beam = footing.beam

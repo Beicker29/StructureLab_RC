@@ -44,6 +44,7 @@ def clauses() -> dict[str, str]:
         "tie_width": "R23.8.1",
         "anchorage_length": "R23.8.4",
         "seismic": "23.11",
+        "overstrength": "23.11.1(b)",
     }
 
 
@@ -97,6 +98,7 @@ _TWO_PLANES_THICKNESS = 250.0
 _MAX_PLANE_SPACING = 600.0
 _GRID_LAYERS = 2  # malla ortogonal: dos capas
 _MIN_PLANES = 2  # 23.5.2(d): al menos dos planos, uno cerca de cada cara
+_MIN_OVERSTRENGTH = 2.5  # 23.11.1(b): Ωo
 _ORTHOGONAL_TOLERANCE = 1.0  # grados: dos capas a 90° ± 1° forman la malla ortogonal de la fila (a)
 
 
@@ -194,6 +196,12 @@ def distributed_reinforcement(layers: Sequence[tuple[float, float, float]], thic
 def seismic_scope(level: str) -> bool:
     """23.11: las regiones del sistema sismorresistente en SDC D, E o F (nivel special del perfil) siguen 23.11."""
     return level == "special"
+
+
+def min_overstrength() -> float | None:
+    """23.11.1(b): el Ωo mínimo del sismo E con el que no aplican 23.11.2 a 23.11.5 (sin análisis detallado que justifique uno
+    menor). El Capítulo 18 sigue aplicando (23.11.1(a))."""
+    return _MIN_OVERSTRENGTH
 
 
 def distributed_required() -> bool:

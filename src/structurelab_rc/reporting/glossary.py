@@ -102,6 +102,7 @@ CHECKS: tuple[tuple[str, str, str, str], ...] = (
     ("Cabezal: cortante de las bielas", "strut_and_tie", "Vu", "φ0.42·tanθ·λ·λs·√f'c·bw·d"),
     ("Tirante: franja", "strut_and_tie", "", ""),
     ("Gancho: cabida de la pata", "development", "pata", "espacio"),
+    ("Barras: choque en planta", "development", "necesario", "disponible"),  # D-221
     ("Cabezal:", "requirements", "mínimo", "declarado"),
     ("Desarrollo malla", "development", "ℓ requerida", "ℓ disponible"),
     ("Desarrollo barras", "development", "ℓ requerida", "ℓ disponible"),

@@ -25,11 +25,12 @@ import math
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 
-from structurelab_rc.detailing.schedule import BarRun, Hook, Placement
+from structurelab_rc.detailing.schedule import BarRun, Hook, Placement, bend_width, hook_length
 from structurelab_rc.domain.basis import Basis
 from structurelab_rc.domain.beam.geometry import placed_bars
 from structurelab_rc.domain.development import BarAnchorage, lap_splice
 from structurelab_rc.domain.flexure_strength import RectangularSection, required_area
+from structurelab_rc.domain.footing.bands import band_groups, cap_layers, layer_levels
 from structurelab_rc.domain.footing.combined_beam import (
     beam_member,
     covered_width,
@@ -57,7 +58,7 @@ from structurelab_rc.model.combined import CombinedColumn, CombinedFooting
 from structurelab_rc.model.footing import Band, Column, Dowels, Footing, FootingBody, Soil
 from structurelab_rc.model.pile_cap import CapColumn, PileCap, Starter
 from structurelab_rc.model.project import Section
-from structurelab_rc.model.reinforcement import ReinforcementLayout, Stirrups
+from structurelab_rc.model.reinforcement import BarEnd, ReinforcementLayout, Stirrups
 
 _BAR_135 = 135  # gancho de 135° en una barra (D-134)
 _CLASS_B_NOTE = "sin As requerido por analisis en la zona del empalme"
@@ -98,6 +99,17 @@ def bar_hook(basis: Basis, db: float, end: str) -> Hook | None:
     return Hook(angle, detailing.hook_bend_diameter(db), detailing.hook_extension(db, angle))
 
 
+def leg_length(basis: Basis, designation: str, end: BarEnd) -> float:
+    """La pata de la cartilla del gancho de una barra (hook_length, D-147), con 180° no menor que el ancho del doblez
+    (bend_width, D-207); 0 si es recta. En mm."""
+    db = _spec(basis.bars, designation).diameter_mm
+    hook = bar_hook(basis, db, end)
+    if hook is None:
+        return 0.0
+    leg = hook_length(hook, db)
+    return max(leg, bend_width(hook, db)) if end == "hook180" else leg
+
+
 def bar_hooks(basis: Basis, db: float, end: str) -> tuple[Hook | None, Hook | None]:
     hook = bar_hook(basis, db, end)
     return hook, hook
@@ -129,34 +141,35 @@ def _row_run(basis: Basis, row: BarRow, given: tuple[str, float, tuple[Hook | No
 _BAND_STEEP = 1e6  # pendiente en planta por encima de la cual la franja va como barras paralelas a Y
 
 
-def _band_runs(basis: Basis, footing: FootingBody, bands: Sequence[Band], name: str, levels: Sequence[float]) -> list[BarRun]:
+def _band_runs(basis: Basis, cap: PileCap, bands: Sequence[Band], name: str, levels: Sequence[float]) -> list[BarRun]:
     """Las franjas que propone el STM del cabezal (D-201): una corrida por franja, recta u oblicua en planta (el Placement
-    inclinado de D-167: barras x con pendiente; casi paralela a Y, barras y), de extremo a extremo de su eje, con el
-    extremo y las capas de la franja, a la cota de su nivel en la pila (mat_stack, D-213), y el empalme por traslapo con la
-    clase B (sin demanda por análisis en la corrida). Las de la capa intermedia (D-210) van a los dos lados de su cota: el
-    nivel 0 debajo y el 1 encima. levels, la cota de cada una."""
+    inclinado de D-167: barras x con pendiente; casi paralela a Y, barras y) o, si sus barras terminan antes por el contorno, una por
+    cada largo, en el sitio de una de sus barras (D-222, bands.py), con el extremo y las capas de la franja, a la cota de su nivel en
+    la pila (mat_stack, D-213), y el empalme por traslapo con la clase B (sin demanda por análisis en la corrida).
+    levels, la cota de cada una."""
     runs = []
     for number, (band, z) in enumerate(zip(bands, levels, strict=True), start=1):
         spec = _spec(basis.bars, band.designation)
-        (x0, y0), (x1, y1) = band.start, band.end
-        if abs(x1 - x0) * _BAND_STEEP > abs(y1 - y0):
-            slope = (y1 - y0) / (x1 - x0)
-            place = Placement("x", ((y0 + y1) / 2,), z, (min(x0, x1), max(x0, x1)), slope=slope)
-        else:
-            place = Placement("y", ((x0 + x1) / 2,), z, (min(y0, y1), max(y0, y1)))
         clear = basis.profile.development.min_layer_spacing()
-        bar = BarAnchorage(spec.diameter_mm, "straight", cb=footing.bottom_face_cover + spec.diameter_mm / 2, clear_cover=footing.cover,
+        bar = BarAnchorage(spec.diameter_mm, "straight", cb=cap.bottom_face_cover + spec.diameter_mm / 2, clear_cover=cap.cover,
                            clear_spacing=clear)
         lap = lap_splice(basis.profile, basis.materials, bar, (1.0, 0.5 if band.count > 1 else 1.0))
-        group = f"franja {name} {number}"
         hooks = bar_hooks(basis, spec.diameter_mm, band.bar_end)
-        if isinstance(lap, StructuredError):
-            runs.append(BarRun(group, band.designation, spec.diameter_mm, spec.mass_kg_m, band.count, band.length, hooks, note=lap.message,
-                               placement=place))
-        else:
-            runs.append(BarRun(group, band.designation, spec.diameter_mm, spec.mass_kg_m, band.count, band.length, hooks, lap[0],
-                               note=class_note(lap[1], None), placement=place))
+        groups = band_groups(basis, cap, band, name)
+        for part, (line, count) in enumerate(groups, start=1):
+            group = f"franja {name} {number}" + (f" ({part})" if len(groups) > 1 else "")
+            run = BarRun(group, band.designation, spec.diameter_mm, spec.mass_kg_m, count, math.dist(*line), hooks,
+                         placement=_band_place(line, z))
+            runs.append(replace(run, note=lap.message) if isinstance(lap, StructuredError)
+                        else replace(run, lap=lap[0], note=class_note(lap[1], None)))
     return runs
+
+
+def _band_place(line: tuple[tuple[float, float], tuple[float, float]], z: float) -> Placement:
+    (x0, y0), (x1, y1) = line
+    if abs(x1 - x0) * _BAND_STEEP > abs(y1 - y0):
+        return Placement("x", ((y0 + y1) / 2,), z, (min(x0, x1), max(x0, x1)), slope=(y1 - y0) / (x1 - x0))
+    return Placement("y", ((x0 + x1) / 2,), z, (min(y0, y1), max(y0, y1)))
 
 
 def class_note(splice_class: str, ratio: float | None) -> str:
@@ -189,7 +202,7 @@ def _starter_run(basis: Basis, footing: FootingBody, column: CapColumn, item: St
     assert run is not None
     return replace(run, group=item.title, placement=Placement("z", (column.offset_x, column.offset_y), item.foot,
                                                               (item.foot, item.foot + run.length), item.line,
-                                                              outward=item.leg == "outward"))
+                                                              outward=item.leg == "outward", rise=item.rise))
 
 
 def _dowel_run(basis: Basis, dowels: Dowels | Starter | None, embed: float, pedestal: float, column: str) -> BarRun | None:
@@ -324,13 +337,14 @@ def footing_runs(basis: Basis, footing: FootingBody, envelope: Envelope | None, 
                                (spacing, name == "inferior", (h, cover), ratio), span)
                 if run is not None:
                     runs.append(run)
-        if mat.bands:
+        if mat.bands and isinstance(footing, PileCap):
             bottom = name == "inferior"
             stack = mat_stack(mat, basis.bars, footing.bottom_face_cover if bottom else cover)
             runs += _band_runs(basis, footing, mat.bands, name, [z if bottom else h - z for z in stack.bands])
-    if isinstance(footing, PileCap) and footing.middle is not None:  # la capa intermedia del STM (D-210)
-        halves = [_spec(basis.bars, band.designation).diameter_mm / 2 * (1 if band.level else -1) for band in footing.middle.bands]
-        runs += _band_runs(basis, footing, footing.middle.bands, "intermedia", [footing.middle.level + half for half in halves])
+    if isinstance(footing, PileCap):  # la capa intermedia y la de los pilotes del STM (D-210, D-225)
+        diameters = {spec.designation: spec.diameter_mm for spec in basis.bars}
+        for face, layer in cap_layers(footing):
+            runs += _band_runs(basis, footing, layer.bands, face, layer_levels(layer, face, diameters))
     rows = mat_rows(footing, footing.bottom, basis.bars)
     embed = h - footing.bottom_face_cover - rows["x"].diameter - rows["y"].diameter
     labels = column_labels(footing)

@@ -34,6 +34,7 @@ Tiene los campos de la zapata aislada ([zapatas](zapatas.md)): `id`, `quantity` 
 | `pile.shape` | | `circular` o `square`. |
 | `pile.size` | mm | Diámetro o lado. El punzonamiento usa el cuadrado de igual área. |
 | `pile.embedment` | mm | Empotramiento del pilote en el cabezal. |
+| `pile.cover` | mm | Opcional (D-221). Recubrimiento de las barras del pilote hasta su refuerzo transversal, para acomodar entre ellas las franjas del STM. Por omisión, 75 mm (ACI Tabla 20.5.1.3.4; NSR-10 C.7.7.1(a)). |
 | `piles[]` | | `id`, `x`, `y` (mm, respecto al centroide del cabezal) y, con cargas de los pilotes, `loads`. |
 | `mislocation_mm` | mm | Tolerancia de mala ubicación de los pilotes, obligatoria. Con ACI 318-25, menor que 75 mm no cumple (13.4.1.4). |
 | `method` | | `sections` (por omisión, la guía CRSI) o `stm`, el modelo de bielas y tirantes 3D, que propone el refuerzo y reemplaza el cortante en una y dos direcciones (D-200, D-201; abajo). Con `stm`, `bottom` y `top` no se declaran: error si vienen. |
@@ -140,12 +141,14 @@ se mantienen sobre el cabezal con el armado propuesto.
   brazo deja de ser positivo, FAIL) y superiores a la misma distancia de la cara superior (brazo 2d − h); cada pilote en
   su nudo central con su reacción del cabezal rígido (+ΔR) y cada columna por el bloque de compresión de su sección y la
   tracción de sus barras (D-215, abajo), que cierran el equilibrio (el peso baja por las columnas). Una combinación del STM por caso mayorado.
-- **Tirantes:** horizontales en cualquier dirección en planta (con un desempate hacia x e y) o verticales; los
+- **Tirantes (D-224):** los de las caras van en franjas de pilote a pilote. Si con ellas no hay equilibrio en un escenario (en el cabezal
+  de dos pilotes, el empuje a lo ancho), también en la malla, en x o en y, con las barras que caen en wt; si no alcanzan, la malla se
+  hace más densa. Los
   verticales solo bajo la columna (la mitad de sus barras y de sus pasadores) o sobre un pilote (`pile.anchorage`). Las barras oblicuas
   en 3D son bielas.
 - **Franjas:** una por cadena de tirantes horizontales colineales, en su dirección, de cara a cara menos el recubrimiento,
-  con las barras del mayor Ats,req de la cadena (en capas si hace falta, hasta `max_layers`). Ancho: el del pilote si
-  la cadena termina en pilotes; si no, wt = 2·(h − d). Las que se cruzan en planta van en niveles distintos, apilados
+  con las barras del mayor Ats,req de la cadena (en capas si hace falta, hasta `max_layers`). Ancho: el del pilote; en la capa
+  intermedia, wt = 2·(h − d). Las que se cruzan en planta van en niveles distintos, apilados
   desde el recubrimiento; si una no cabe, «Tirante: franja» FAIL.
 - **La pila de barras de cada cara (D-213):** las franjas conservan sus niveles. Cada fila de la malla comparte el nivel de las
   franjas paralelas si ahí no hay franjas en otra dirección y su barra no es más gruesa que el nivel; si no, va en un nivel
@@ -175,11 +178,19 @@ se mantienen sobre el cabezal con el armado propuesto.
   - Un tirante a más de 5 mm de la capa que lo arma no cumple («Tirante: franja»).
   - En la salida, `stm.column_tension`: `cases` (los casos con tracción) y `middle_layer [mm]` (la cota de la capa sobre la cara inferior,
     o nulo sin ella).
+- **Pilote en tracción (D-225):** si las barras del pilote no se anclan en los nudos superiores, sus tirantes llegan solo hasta donde
+  terminan menos ℓdh. Si un pilote tira, a esa cota va una capa de franjas de pilote a pilote («franja pilotes N», código T), que no se
+  declara. Hacia abajo las barras siguen en el pilote, y su largo ahí es diseño del pilote.
+  - En la salida, `stm.pile_tension` (solo si hay capa): `layer [mm]`, su cota sobre la cara inferior, y `piles`, los pilotes que tiran.
+- **Sistema sismorresistente (D-226):** con el nivel `special` de ACI, el STM exige declarar el Ωo que ya multiplica al sismo
+  (`seismic.overstrength`, ver [STM](stm.md)); sin él, BLOCKED.
+- **Malla distribuida 3D (D-226):** no se propone. Si una biela interior queda muy cerca del borde (ACI 23.5.3(b)), BLOCKED: ampliar el
+  cabezal.
 - **Flexión por secciones:** cada franja aporta As·cos²θ en la dirección de cada sección (θ entre la franja y la
   dirección de las barras de la sección; hipótesis de Wood–Armer), más la malla de fondo que cruza la sección.
 - **Salida:** `stm` en el cabezal (fila, niveles, casos, nudos, barras con sus fuerzas, placas, 23.4.4, avisos y
   `reinforcement` con las franjas, sus centroides, los tirantes verticales y la malla de fondo), las figuras
-  `stm_<cabezal>_planta.svg` y `stm_<cabezal>_alzado.svg` y la vista «Franjas del STM» del plano; la cartilla y el DL-NET
+  `stm_<cabezal>_planta.svg` y `stm_<cabezal>_alzado.svg` y las vistas de las franjas en el plano (ver [Dibujo](#dibujo-d-138-d-166)); la cartilla y el DL-NET
   con las barras de las franjas (también oblicuas).
 - **Escenarios (D-202, D-218):** un modelo por escenario (los casos proporcionales son uno solo), con el tope de la GO repartido. Las
   franjas son la envolvente: los tirantes de distintos escenarios en la misma posición y cara (paralelos dentro de
@@ -206,14 +217,28 @@ se mantienen sobre el cabezal con el armado propuesto.
   - **Cabida de la pata:** «Gancho: cabida de la pata» compara la pata con el espacio dentro del recubrimiento. La de las barras
     verticales va hacia adentro y, si no cabe, hacia afuera; antes de fallar se prueban el gancho de 180° y, en los pasadores, otras
     barras.
-  - No se verifica la interferencia en planta entre las barras verticales y las horizontales.
+  - **Acomodo en planta (D-221):** ninguna barra ocupa el sitio de otra. «Barras: choque en planta» compara lo necesario con lo
+    disponible (barras por capa en las franjas; distancia entre ejes en mm en lo demás):
+    - las barras de las franjas superiores e intermedias y las filas de la malla superior se corren para pasar entre las barras de la
+      columna y los pasadores (una en cada esquina y las demás parejas por los lados; los pasadores, en los huecos);
+    - las de las franjas inferiores e intermedias caben entre las barras del pilote (`pile.anchorage`, a `pile.cover`) con cualquier
+      giro de su canasta; si no caben, el programa usa otro diámetro o más capas. Sin barras en el pilote no hay nada que revisar;
+    - las patas de los ganchos bajo la columna van en dos niveles: las que van a lo largo de Y, un diámetro más arriba (`rise`);
+    - dos franjas que se montan en planta van en niveles distintos.
+
+    - cada barra de una franja termina en el recubrimiento (D-222): en las oblicuas, las exteriores son más cortas, salen en la cartilla
+      con su largo («franja inferior 1 (2)») y el anclaje de la franja se revisa con la más corta.
+
+    Si algo no cabe, FAIL con el motivo. No se revisan las patas contra las barras de un pilote bajo la columna, los pilotes mal
+    ubicados ni la malla de fondo sobre los pilotes, que se corre en obra.
   - **Anclaje del pilote:** con un tirante vertical sobre un pilote, `pile.anchorage` se conserva si alcanza; si no, se
     propone (n = máx(`min_count`, ⌈Ats,req/Ab⌉), la designación de menor área) con el aviso «es diseño del pilote».
   - **Extremo de las franjas:** sin `end` declarado, por franja: recto → gancho de 90° → gancho de 180° → diámetro menor con
     más barras, el primero que ancla con el largo que mide la verificación; si nada alcanza, FAIL con las salidas.
   - En la salida, `reinforcement.dowels` (columna y pasadores propuestos), `reinforcement.starters` (los dos grupos: barra, número,
-    `end`, `foot`, la cota del gancho en mm, `line`, `leg` y `tension`, si toma la tracción), `reinforcement.pile_anchorage`, el `end` de cada
-    franja y el `Ats,req [mm2]` de cada tirante vertical.
+    `end`, `foot`, la cota del gancho en mm, `rise`, lo que suben las barras con la pata a lo largo de Y, `line`, `leg` y `tension`, si toma la tracción), `reinforcement.pile_anchorage`, el `end` de cada
+    franja y el `Ats,req [mm2]` de cada tirante vertical. Si la malla toma tirantes (D-224), `reinforcement.mesh_ties`: escenario, barras del
+    modelo, cara, dirección, eje, ancho, `Ats,req [mm2]` y las barras que lo arman.
 
 ## Dibujo (D-138, D-166)
 
@@ -234,6 +259,12 @@ plano de despiece de cabezales de referencia (sin su refuerzo):
   cadena de sus bordes y la de sus centros desde los bordes del cabezal; junto a los pilotes de los extremos, el
   empotramiento y el recubrimiento inferior (`bottom_cover`). La cadena de las zonas, el largo total y los rótulos de
   las barras inferiores quedan debajo de los pilotes.
+- **Franjas del STM (D-223):** no van en las plantas de la malla.
+  - **Plantas** `<cabezal>_planta_franjas_<inferior|intermedia|pilotes|superior>.svg`: cada barra de una capa en su sitio, el código de cada franja
+    (I1, M1, T1, S1…) fuera del contorno y las cotas de los ejes de las rectas. Si una cara tiene más de cuatro franjas y las hay rectas y
+    oblicuas, salen por separado (`_rectas` y `_oblicuas`).
+  - **Cortes:** los puntos de las franjas que cruzan, con su código.
+  - **Cuadro** (`<cabezal>_cuadro_franjas.svg`): una fila por cada largo de las barras de cada franja, con su marca de la cartilla.
 - **Cuadro de pilotes** (`<cabezal>_cuadro_pilotes.svg`; en el DXF, a la derecha con las dos plantas de geometría y la
   cartilla):
   nombre, centro (x, y) en metros respecto al centroide del cabezal, sección y empotramiento.

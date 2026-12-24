@@ -65,10 +65,11 @@ def test_ties_that_do_not_fit_fail_with_the_way_out() -> None:
 
 
 def _two_layers(**changes: Any) -> tuple[Basis, RegionAnalysis]:
-    """Viga de 200 mm con barras #5 a 25 mm libres: el tirante inferior (812 mm², 5 #5) no cabe en una capa (179.5 > 120 mm)
-    y sí en dos de 3 (97.7 mm; capa exterior a 81.6 ≥ 40 mm de la cara con el centroide a 110 mm)."""
+    """Viga de 230 mm con barras #5 a 25 mm libres y la malla #4 en las dos caras (dos barras por cara, D-221): el tirante inferior
+    (812 mm², 5 #5) no cabe en una capa (179.5 > 230 − 2·40 − 4·12.7 = 99.2 mm) y sí en dos de 3 (97.7 mm; capa exterior a
+    81.6 ≥ 40 mm de la cara con el centroide a 110 mm)."""
     reinforcement = {"bars": ["#5"], "min_count": 2, "side_cover": 40.0, "clear_spacing": 25.0, **changes}
-    return _deep_beam(thickness=200.0, cover=110.0, reinforcement=reinforcement)
+    return _deep_beam(thickness=230.0, cover=110.0, reinforcement=reinforcement)
 
 
 def test_a_tie_that_does_not_fit_in_one_layer_takes_two() -> None:

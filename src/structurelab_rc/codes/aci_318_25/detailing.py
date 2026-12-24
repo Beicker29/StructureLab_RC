@@ -14,6 +14,7 @@ _CLASS_A_FRACTION = 0.5
 _FY_COMPRESSION, _FY_COMPRESSION_HIGH = 420.0, 550.0
 _FC_COMPRESSION = 21.0
 _COLUMN_COVER = 40.0  # mm
+_PILE_COVER = 75.0  # mm
 _BAR_32 = 32.3 + 0.5  # mm: hasta la No. 32 (#10)
 
 
@@ -27,6 +28,7 @@ def clauses() -> dict[str, str]:
         "lap_class": "Tabla 25.5.2.1",
         "compression_lap": "25.5.5.1",
         "column_cover": "Tabla 20.5.1.3.1",
+        "pile_cover": "Tabla 20.5.1.3.4",
         "column_tie": "25.7.2.2",
     }
 
@@ -91,6 +93,12 @@ def column_min_cover() -> float:
     """Tabla 20.5.1.3.1: recubrimiento mínimo del refuerzo de una columna de concreto construido en sitio, no expuesta a la intemperie
     ni en contacto con el suelo, medido hasta el estribo, en mm."""
     return _COLUMN_COVER
+
+
+def pile_min_cover() -> float:
+    """Tabla 20.5.1.3.4: recubrimiento mínimo del refuerzo de un pilote construido en sitio contra el suelo, sin camisa de acero, medido
+    hasta su refuerzo transversal, en mm."""
+    return _PILE_COVER
 
 
 def min_column_tie(db: float) -> str:

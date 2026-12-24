@@ -11,43 +11,51 @@ Decisiones del usuario (D-213):
   del cabezal menos el recubrimiento; si tampoco, el gancho de 180°. Las barras de la columna llevan 90° o 180°; los pasadores
   declarados, el extremo que declaran.
 
-La interferencia en planta entre las barras verticales y las horizontales no se verifica.
+- Patas que se cruzan (D-221): las que van a lo largo de y suben un diámetro sobre las de x (rise) y las opuestas pasan una al lado de
+  la otra. Los anclajes se miden desde el nivel más alto (Starter.seat).
+
+El acomodo en planta de todas las barras está en placing.py.
 """
 
+import math
 from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Literal
 
-from structurelab_rc.detailing.schedule import bend_width, hook_length
 from structurelab_rc.domain.basis import Basis
 from structurelab_rc.domain.check import Check
-from structurelab_rc.domain.footing.detailing import bar_hook
+from structurelab_rc.domain.footing.bands import cap_layers
+from structurelab_rc.domain.footing.detailing import leg_length
 from structurelab_rc.domain.footing.mesh import mat_stack
+from structurelab_rc.domain.footing.verticals import group_points
 from structurelab_rc.domain.pile_cap.column_entry import Point, column_bar_line
 from structurelab_rc.domain.pile_cap.outline import chord
 from structurelab_rc.domain.status import Status
+from structurelab_rc.domain.strut_and_tie.ends import HOOK_FIT
+from structurelab_rc.mechanics.stm.solid import segment_distance
 from structurelab_rc.model.footing import Dowels, Mat
 from structurelab_rc.model.pile_cap import CapColumn, PileCap, Starter
 from structurelab_rc.model.reinforcement import BarEnd
 
-HOOK_FIT = "Gancho: cabida de la pata"
 HOOKS: tuple[BarEnd, ...] = ("hook90", "hook180")  # el orden en que se prueban
-Leg = Literal["inward", "outward"]
+Towards = Literal["inward", "outward"]
 _SLACK = 1e-6  # mm
+
+
+@dataclass(frozen=True)
+class Leg:
+    """La pata del gancho de una barra que entra bajo una columna (D-221): su eje en planta desde la barra, respecto al eje de la
+    columna, su dirección («x» o «y»), el diámetro y el grupo."""
+
+    start: Point
+    end: Point
+    along: str
+    diameter: float
+    group: str
 
 
 def _diameter(basis: Basis, designation: str) -> float:
     return next(bar.diameter_mm for bar in basis.bars if bar.designation == designation)
-
-
-def leg_length(basis: Basis, designation: str, end: BarEnd) -> float:
-    """La pata de la cartilla del gancho de una barra (hook_length, D-147), con 180° no menor que el ancho del doblez
-    (bend_width, D-207); 0 si es recta. En mm."""
-    db = _diameter(basis, designation)
-    hook = bar_hook(basis, db, end)
-    if hook is None:
-        return 0.0
-    leg = hook_length(hook, db)
-    return max(leg, bend_width(hook, db)) if end == "hook180" else leg
 
 
 def dowel_line(cap: PileCap, column: CapColumn) -> Point:
@@ -55,7 +63,7 @@ def dowel_line(cap: PileCap, column: CapColumn) -> Point:
     return column.cx / 2 - cap.cover, column.cy / 2 - cap.cover
 
 
-def leg_rooms(cap: PileCap, column: CapColumn, line: Point) -> dict[Leg, float]:
+def leg_rooms(cap: PileCap, column: CapColumn, line: Point) -> dict[Towards, float]:
     """Lo que puede medir la pata de las barras en line, en x y en y: hacia adentro, hasta la línea opuesta; hacia afuera, hasta
     el contorno del cabezal menos el recubrimiento, en las barras de esquina (el contorno es convexo: son las que mandan)."""
     centre = (column.offset_x, column.offset_y)
@@ -69,7 +77,7 @@ def leg_rooms(cap: PileCap, column: CapColumn, line: Point) -> dict[Leg, float]:
 
 
 def leg_place(basis: Basis, cap: PileCap, given: tuple[CapColumn, Point], designation: str,
-              ends: Sequence[BarEnd]) -> tuple[BarEnd, Leg | None, bool]:
+              ends: Sequence[BarEnd]) -> tuple[BarEnd, Towards | None, bool]:
     """El primer extremo de ends cuya pata cabe, hacia dónde va y si cabe; si ninguna cabe, el primero sin pata ubicada.
     given = (la columna, la línea de sus barras)."""
     rooms = leg_rooms(cap, *given)
@@ -83,9 +91,44 @@ def leg_place(basis: Basis, cap: PileCap, given: tuple[CapColumn, Point], design
     return ends[0], None, False
 
 
+def bar_legs(basis: Basis, column: CapColumn) -> list[Leg]:
+    """Las patas de los ganchos de las barras que entran bajo la columna (D-221, decisión del usuario): perpendiculares a su lado, las de
+    las esquinas a lo largo de x. Hacia adentro, si dos opuestas se encuentran, cada una gira en el mismo sentido lo justo para pasar al
+    lado de la otra: con las barras a 2L y un giro φ, sus ejes quedan a 2L·sen φ, y φ da un diámetro."""
+    points, out = group_points(column), []
+    for item in column.starters:
+        length, db = leg_length(basis, item.designation, item.end), _diameter(basis, item.designation)
+        if length <= 0 or item.leg is None:
+            continue
+        for x, y in points[item.group]:
+            axis = 0 if abs(abs(x) - item.line[0]) <= _SLACK else 1
+            reach, sign = item.line[axis], math.copysign(1.0, (x, y)[axis])
+            turn = 0.0
+            if item.leg == "inward":
+                sign = -sign
+                turn = math.asin(min(db / (2 * reach), 1.0)) if length > reach - db / 2 else 0.0
+            ux, uy = (sign * math.cos(turn), sign * math.sin(turn))
+            if axis == 1:
+                ux, uy = -uy, ux
+            out.append(Leg((x, y), (x + length * ux, y + length * uy), "xy"[axis], db, item.group))
+    return out
+
+
+def _raised(basis: Basis, column: CapColumn, starters: tuple[Starter, ...]) -> tuple[Starter, ...]:
+    """Los grupos con sus patas en dos niveles si se cruzan (D-221): las que van a lo largo de y, un diámetro más arriba (el de la mayor
+    pata a lo largo de x)."""
+    legs = bar_legs(basis, column.model_copy(update={"starters": starters}))
+    lower, upper = [leg for leg in legs if leg.along == "x"], [leg for leg in legs if leg.along == "y"]
+    if not any(segment_distance(a.start, a.end, b.start, b.end) < (a.diameter + b.diameter) / 2 - _SLACK for a in lower for b in upper):
+        return starters
+    rise, above = max(leg.diameter for leg in lower), {leg.group for leg in upper}
+    return tuple(item.model_copy(update={"rise": rise}) if item.group in above else item for item in starters)
+
+
 def place_starters(basis: Basis, cap: PileCap, column: CapColumn, dowels: Dowels | None, alone: bool = False) -> tuple[Starter, ...]:
     """Los grupos de barras que entran al cabezal bajo la columna, con la malla inferior de cap ya propuesta: las barras de la
-    columna y los pasadores, si los hay. Toman la tracción los dos o, con alone, solo los pasadores (D-213)."""
+    columna y los pasadores, si los hay. Toman la tracción los dos o, con alone, solo los pasadores (D-213). Las patas que se
+    cruzan van en dos niveles (D-221)."""
     foot = mat_stack(cap.bottom, basis.bars, cap.bottom_face_cover).top
     out = []
     if column.bars is not None:
@@ -99,7 +142,7 @@ def place_starters(basis: Basis, cap: PileCap, column: CapColumn, dowels: Dowels
         end, leg, _ = leg_place(basis, cap, (column, line), dowels.designation, (dowels.end,))
         out.append(Starter(group="dowels", designation=dowels.designation, count=dowels.count, end=end, foot=foot, line=line, leg=leg,
                            tension=True))
-    return tuple(out)
+    return _raised(basis, column, tuple(out))
 
 
 def centroid_line(basis: Basis, starters: Sequence[Starter]) -> Point:
@@ -111,9 +154,15 @@ def centroid_line(basis: Basis, starters: Sequence[Starter]) -> Point:
     return x, y
 
 
+def pile_bar_end(basis: Basis, cap: PileCap, top: Mat | None) -> float:
+    """La cota donde terminan las barras del pilote (mm sobre la cara inferior): bajo la pila superior o, sin malla superior, en el
+    recubrimiento (D-213)."""
+    return cap.h - (cap.cover if top is None else mat_stack(top, basis.bars, cap.cover).top)
+
+
 def horizontal_room(cap: PileCap, face: str, level: float) -> float:
     """El alto libre para la pata vertical de una barra horizontal: de su cara exterior, a level de la cara del cabezal en que va
-    (o a level de la inferior, en la capa intermedia, donde puede subir o bajar), al recubrimiento de la cara opuesta."""
+    (o a level de la inferior, en las capas de adentro, donde puede subir o bajar), al recubrimiento de la cara opuesta."""
     if face == "inferior":
         return cap.h - cap.cover - level
     if face == "superior":
@@ -143,9 +192,9 @@ def _horizontal_legs(basis: Basis, cap: PileCap) -> list[tuple[float, float, str
     face_legs("inferior", cap.bottom, cap.bottom_face_cover)
     if cap.top is not None:
         face_legs("superior", cap.top, cap.cover)
-    if cap.middle is not None:
-        for number, band in enumerate(cap.middle.bands, start=1):
-            add(f"franja intermedia {number}", band.designation, band.bar_end, ("intermedia", cap.middle.level))
+    for face, layer in cap_layers(cap):
+        for number, band in enumerate(layer.bands, start=1):
+            add(f"franja {face} {number}", band.designation, band.bar_end, (face, layer.level))
     return out
 
 

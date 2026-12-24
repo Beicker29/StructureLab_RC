@@ -557,13 +557,20 @@ def _scaled_domain(domain: Domain | PrismDomain, size: float) -> Domain | PrismD
 
 
 def _scaled_options(options: LayoutOptions, size: float) -> LayoutOptions:
-    """Las opciones del LP para la armadura dividida por la escala de longitudes: las zonas de acero vertical (D-201), sus
-    cotas y las de las capas horizontales, que van en mm, con la misma escala (D-210)."""
+    """Las opciones del LP para la armadura dividida por la escala de longitudes: las zonas de acero vertical (D-201), sus cotas, las de las
+    capas horizontales (D-210) y los segmentos por donde va el acero (D-224) y los nudos de las bielas excluidas (D-225), que van en mm,
+    con la misma escala."""
+    options = replace(options, strut_cuts=tuple(replace(cut, point=tuple(value / size for value in cut.point))
+                                                for cut in options.strut_cuts))
     if options.vertical_steel_zones is None:
         return options
     zones = tuple((zone[0] / size, zone[1] / size, zone[2] / size, zone[3] / size) for zone in options.vertical_steel_zones)
     levels = options.horizontal_steel_levels
-    return replace(options, vertical_steel_zones=zones, vertical_steel_floors=tuple(z / size for z in options.vertical_steel_floors),
+    lines = None if options.steel_lines is None else tuple(((a[0] / size, a[1] / size), (b[0] / size, b[1] / size))
+                                                           for a, b in options.steel_lines)
+    return replace(options, steel_lines=lines, vertical_steel_zones=zones,
+                   vertical_steel_floors=tuple(z / size for z in options.vertical_steel_floors),
+                   vertical_steel_ceilings=tuple(z / size for z in options.vertical_steel_ceilings),
                    horizontal_steel_levels=None if levels is None else tuple((z / size, axes) for z, axes in levels))
 
 

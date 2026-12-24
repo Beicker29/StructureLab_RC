@@ -272,7 +272,7 @@ def test_the_schedule_marks_match_the_detailing(beam: tuple[Basis, RegionAnalysi
 def test_two_layers_give_two_parallel_bars_per_chain() -> None:
     """D-197: una cadena en dos capas da dos barras paralelas, cada una a ±(db + s_v)/2 del eje del tirante (el centroide
     en `cover`), con su propia fila de la cartilla."""
-    basis, analysis = _region(thickness=200.0, cover=110.0,
+    basis, analysis = _region(thickness=230.0, cover=110.0,
                               reinforcement={"bars": ["#5"], "min_count": 2, "side_cover": 40.0, "clear_spacing": 25.0})
     selection = select_ties(analysis, basis)
     detailing = region_bars(basis, analysis, selection)

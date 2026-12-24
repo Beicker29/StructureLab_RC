@@ -24,7 +24,7 @@ from structurelab_rc.domain.basis import Basis
 from structurelab_rc.domain.pile_cap.layouts import Built, LayoutTask, ProcessDied
 from structurelab_rc.domain.pile_cap.stm import CapStm, solve_layout
 from structurelab_rc.model.catalog import RebarSpec
-from structurelab_rc.model.project import Materials
+from structurelab_rc.model.project import Materials, Overstrength
 
 _WORKER: tuple[str, tuple[RebarSpec, ...]] | None = None  # el perfil y las barras de cada proceso del grupo
 
@@ -34,10 +34,11 @@ def _start_worker(profile: str, bars: tuple[RebarSpec, ...]) -> None:
     _WORKER = profile, bars
 
 
-def _in_worker(materials: Materials, level: str, task: LayoutTask) -> Built | CapStm:
+def _in_worker(materials: Materials, level: str, overstrength: Overstrength | None, task: LayoutTask) -> Built | CapStm:
     assert _WORKER is not None
     profile, bars = _WORKER
-    return solve_layout(Basis(PROFILES[profile], materials, bars, level), task)  # el perfil (módulos) no se copia entre procesos
+    # el perfil (módulos) no se copia entre procesos
+    return solve_layout(Basis(PROFILES[profile], materials, bars, level, overstrength), task)
 
 
 class LayoutPool:
@@ -66,7 +67,7 @@ class LayoutPool:
         while True:
             executor = self._executor
             try:
-                return executor.submit(_in_worker, basis.materials, basis.seismic_level, task), executor
+                return executor.submit(_in_worker, basis.materials, basis.seismic_level, basis.overstrength, task), executor
             except BrokenExecutor:
                 self.renew(executor)
 

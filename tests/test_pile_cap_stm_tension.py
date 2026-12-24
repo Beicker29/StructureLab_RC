@@ -271,8 +271,10 @@ def test_the_layer_level_is_the_hook_plus_its_development(raised: tuple[Any, Any
 
 
 def _least_level(basis: Any, model: Any) -> float:
-    """z_min (D-210, D-213): la cota del gancho, sobre la pila inferior, más el mayor ℓdh de las barras que toman la tracción."""
+    """z_min (D-210, D-213): la cota del gancho más alto (D-221), sobre la pila inferior, más el mayor ℓdh de las barras que toman la
+    tracción."""
     foot = mat_stack(model.cap.bottom, basis.bars, model.cap.bottom_cover).top
+    seat = foot + max(item.rise for item in model.cap.columns[0].starters)
     lengths = []
     for item in model.cap.columns[0].starters:
         if item.tension:
@@ -280,7 +282,7 @@ def _least_level(basis: Any, model: Any) -> float:
                                     SPECS[item.designation])
             assert isinstance(found, DevelopmentLength)
             lengths.append(found.length)
-    return foot + max(lengths)
+    return seat + max(lengths)
 
 
 def test_the_layer_is_detailed_and_drawn(raised: tuple[Any, Any, Any, list[Any]]) -> None:
@@ -357,25 +359,24 @@ def test_the_layer_search_ends_and_reports_the_levels_tried(monkeypatch: pytest.
     assert "Con pasadores que toman toda la tracción tampoco: Angulo biela-tirante (1)" in built.checks[0].note
 
 
-@pytest.mark.parametrize(("profile", "raised_above"), [("aci_318_25", True), ("nsr_10", False)])
-def test_small_dowels_pass_with_the_layer_above_its_minimum(profile: str, raised_above: bool) -> None:
-    """Con 14 #5 declarados, además de las barras de la columna (D-213): en ACI el modelo no cumple en z_min y más arriba sí, con
-    las barras todavía ancladas; en NSR-10 cumple ya en z_min (D-215: menos tracción)."""
+@pytest.mark.parametrize(("profile", "height"), [("aci_318_25", 1350.0), ("aci_318_25", 1500.0), ("nsr_10", 1350.0)])
+def test_small_dowels_pass_with_the_layer_at_its_minimum(profile: str, height: float) -> None:
+    """Con 14 #5 declarados, además de las barras de la columna (D-213), el modelo cumple ya en z_min: antes de D-225 los casos de ACI
+    pedían subir la capa y el de NSR-10 no cumplía (D-221), porque un tirante terminaba donde ninguna barra se ancla."""
     data = _project(profile)
     data["pile_caps"][0]["columns"][0]["dowels"] = {"designation": "#5", "count": 14, "end": "hook90"}
-    basis, _, analysis, checks = _solve(data, 1350.0, 700.0)
+    basis, _, analysis, checks = _solve(data, height, 700.0)
     model = analysis.stm
     assert [check for check in checks if check.status is not Status.PASS] == []
-    assert (model.reinforcement.middle.level > _least_level(basis, model) + 1.0) is raised_above
+    assert model.reinforcement.middle.level == pytest.approx(_least_level(basis, model), abs=1.0)
 
 
-@pytest.mark.skipif(not os.environ.get("STRUCTURELAB_SLOW"), reason="columna de 600, dos minutos: con STRUCTURELAB_SLOW=1")
-def test_a_small_column_passes_with_the_layer_well_above_its_minimum() -> None:
-    """La columna de 600 con h = 1500 tira en los cuatro casos con sismo y no cumple con la capa en z_min, pero sí más arriba (una
-    sola altura, precisión d de D-210). Con la de 500, el concreto bajo la columna no resiste (D-215)."""
-    basis, _, analysis, checks = _solve(_project(), 1500.0, 600.0)
+@pytest.mark.skipif(not os.environ.get("STRUCTURELAB_SLOW"), reason="columna de 800, un minuto: con STRUCTURELAB_SLOW=1")
+def test_a_large_column_passes_with_the_layer_above_its_minimum() -> None:
+    """La columna de 800 con h = 1500 en NSR-10 no cumple con la capa en z_min, pero sí más arriba, con las barras todavía ancladas (una
+    sola altura, precisión d de D-210)."""
+    basis, _, analysis, checks = _solve(_project("nsr_10"), 1500.0, 800.0)
     assert [check for check in checks if check.status is not Status.PASS] == []
-    assert analysis.stm.tension == ("1.2D+L+EX", "1.2D+L-EX", "0.9D+EX", "0.9D-EX")
     assert analysis.stm.reinforcement.middle.level > _least_level(basis, analysis.stm) + 1.0
 
 

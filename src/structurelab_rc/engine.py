@@ -51,7 +51,7 @@ from structurelab_rc.domain.status import Status
 from structurelab_rc.domain.strut_and_tie.detailing import region_bars, stm_concrete
 from structurelab_rc.domain.strut_and_tie.drawing import stm_views
 from structurelab_rc.domain.strut_and_tie.region import region_analysis, region_checks
-from structurelab_rc.domain.validation import CHECK_NAME, validate_project
+from structurelab_rc.domain.validation import CHECK_NAME, seismic_errors, validate_project
 from structurelab_rc.drawing.dxf import write_dxf
 from structurelab_rc.drawing.model import Drawing, View
 from structurelab_rc.drawing.svg import view_svg
@@ -248,7 +248,7 @@ def _run(path: Path, workers: int = 1) -> tuple[Project | None, tuple[Check, ...
     if validation.status is Status.FAIL:
         return project, (validation,), analyses, regions
     profile = PROFILES[project.profile]
-    basis = Basis(profile, project.materials, bars, project.seismic.level)
+    basis = Basis(profile, project.materials, bars, project.seismic.level, project.seismic.overstrength)
     try:
         caps = _cap_checks(project, basis, analyses, workers)
     except ProcessDied as error:  # sin el modelo no hay resultado que armar
@@ -391,7 +391,7 @@ def _cap_details(project: Project, basis: Basis, analyses: Analyses) -> list[Det
         cap = model.cap if model is not None and model.cap is not None else declared
         spans = (lambda direction, position, cap=cap: bar_span(cap, direction, position)) if cap.clipped_corners else None
         out.append((cap, footing_runs(basis, cap, moment_envelope(list(analyses[cap.id].moments)), spans),
-                    sum(cap.weights(pile_soil)[:2]) / pile_soil.unit_weight_concrete / 1e9, pile_cap_views))
+                    sum(cap.weights(pile_soil)[:2]) / pile_soil.unit_weight_concrete / 1e9, partial(pile_cap_views, basis=basis)))
     return out
 
 
@@ -661,8 +661,8 @@ def _validate_design(design: FootingDesignProject | CombinedDesignProject | Pile
     profile = PROFILES.get(design.profile)
     if profile is None:
         errors.append(invalid_input(f"El perfil '{design.profile}' no existe; valores: {', '.join(sorted(PROFILES))}"))
-    elif design.seismic.level not in profile.seismic.seismic_levels():
-        errors.append(invalid_input(f"El nivel sismico '{design.seismic.level}' no existe en {profile.id}"))
+    else:
+        errors += seismic_errors(design.seismic, profile)
     known = {bar.designation for bar in load_engine().bars}
     if isinstance(design, RetainingWallDesignProject):
         bars = set(design.retaining_wall_design.bars)

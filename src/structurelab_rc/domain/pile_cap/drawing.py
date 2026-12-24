@@ -10,6 +10,7 @@ presentado igual, y los pilotes como el plano de despiece de cabezales de refere
 - Cortes X-X e Y-Y por las columnas: bajo el cabezal, los pilotes de esa dirección en proyección (el empotramiento a
   trazos dentro del concreto y un tramo visible con corte ondulado), la cadena de sus bordes y la de sus centros, el
   empotramiento y el recubrimiento inferior. Sin el refuerzo de los pilotes.
+- Franjas del STM: en sus propias plantas, una por cara, con su cuadro y su código en los cortes (bands_drawing.py, D-223).
 - Cuadro de pilotes: nombre, centro (x, y) respecto al centroide del cabezal, sección y empotramiento.
 """
 
@@ -17,23 +18,25 @@ import math
 from dataclasses import replace
 
 from structurelab_rc.detailing.schedule import BarRun, ScheduleRow
-from structurelab_rc.domain.footing.drawing import isolated_views
+from structurelab_rc.domain.basis import Basis
+from structurelab_rc.domain.footing.bands import BOTTOM, TOP, cap_layers
+from structurelab_rc.domain.footing.drawing import isolated_views, marked_runs
+from structurelab_rc.domain.pile_cap.bands_drawing import band_plans, band_table, section_bands
 from structurelab_rc.drawing.model import (
     DIAMETER,
     DIMENSIONS,
     DISTRIBUTION,
-    LABELS,
     PILE_CAP,
     PILES,
     Circle,
     Dimension,
     Drawing,
     Entity,
+    Leader,
     Line,
     Polyline,
     Text,
     View,
-    bar_layer,
     metres,
 )
 from structurelab_rc.drawing.views import chain, measure, rectangle, table_view, view_title
@@ -211,11 +214,14 @@ def _is_cover(entity: Entity) -> bool:
     return isinstance(entity, Polyline) and entity.layer == DISTRIBUTION and entity.closed and entity.dashed
 
 
-def pile_cap_views(drawing: Drawing, cap: PileCap, runs: list[BarRun], rows: tuple[list[ScheduleRow], float],
-                   units: int) -> list[View]:
+def pile_cap_views(drawing: Drawing, cap: PileCap, runs: list[BarRun], rows: tuple[list[ScheduleRow], float],  # noqa: PLR0913
+                   units: int, *, basis: Basis) -> list[View]:
     """Planta de geometría, plantas del refuerzo, cortes X-X e Y-Y por las columnas y cartilla, como la zapata aislada,
     con los pilotes, sus cotas y el cuadro de pilotes (D-166)."""
-    below: dict[str, list[Entity]] = {axis: _section_piles(drawing, cap, axis) for axis in ("x", "y")}
+    codes = -drawing.paper(PAPER_PILE) - 0.6 * drawing.gap()  # la fila de los códigos de las franjas, debajo de los pilotes
+    lower = (BOTTOM, *(face for face, _ in cap_layers(cap)))
+    below: dict[str, list[Entity]] = {axis: [*_section_piles(drawing, cap, axis),
+                                             *section_bands(drawing, cap, runs, (axis, codes, lower))] for axis in ("x", "y")}
     views = isolated_views(drawing, cap, (runs, rows, units), (PILE_CAP, below))
     if cap.clipped_corners:
         _clipped(drawing, cap, views)
@@ -225,29 +231,21 @@ def pile_cap_views(drawing: Drawing, cap: PileCap, runs: list[BarRun], rows: tup
             view.entities += [*_plan_piles(drawing, cap, geometry=True), *_edge_dimensions(drawing, cap)]
         elif view.name.startswith("planta_"):
             view.entities += _plan_piles(drawing, cap, geometry=False)
+        elif view.name in ("corte_x", "corte_y"):  # los de las superiores, encima de los demás rótulos
+            top = max([cap.h + drawing.gap(), *(entity.at[1] for entity in view.entities if isinstance(entity, Leader))])
+            row = top + 1.6 * drawing.text_height(small=True)
+            view.entities += section_bands(drawing, cap, runs, (view.name[-1], row, (TOP,)))
     at = next(index for index, view in enumerate(views) if view.name == "geometria")
     views.insert(at + 1, _axes_view(drawing, cap, views[at]))
-    if cap.bottom.bands or (cap.top is not None and cap.top.bands) or cap.middle is not None:
-        views.insert(at + 2, _bands_view(drawing, cap))
+    plans = band_plans(drawing, cap, basis)
+    for view in plans:
+        view.entities[:0] = _plan_piles(drawing, cap, geometry=False)
+    after = max(index for index, view in enumerate(views) if view.name.startswith("planta_")) + 1
+    views[after:after] = plans
+    if plans:
+        views.append(band_table(drawing, cap, marked_runs(cap.id, runs, rows)))
     views.append(pile_table(drawing, cap))
     return views
-
-
-def _bands_view(drawing: Drawing, cap: PileCap) -> View:
-    """Planta de las franjas que propone el STM (D-201): el contorno, los pilotes y cada franja por su eje (recta u
-    oblicua) en la capa de su barra, con su rótulo «franja inferior 1: 3#7 (2 capas)» junto a su punto medio."""
-    view = View("franjas", f"Franjas del STM {cap.id}", [Polyline(PILE_CAP, tuple(cap.outline), closed=True),
-                                                         *_plan_piles(drawing, cap, geometry=False)])
-    height = drawing.text_height(small=True)
-    for face, owner in (("inferior", cap.bottom), ("superior", cap.top), ("intermedia", cap.middle)):
-        for number, band in enumerate(owner.bands if owner is not None else (), start=1):
-            view.entities.append(Polyline(bar_layer(band.designation), (band.start, band.end)))
-            middle = ((band.start[0] + band.end[0]) / 2, (band.start[1] + band.end[1]) / 2)
-            layers = f" ({band.layers} capas)" if band.layers > 1 else ""
-            view.entities.append(Text(LABELS, middle, f"franja {face} {number}: {band.count}{band.designation}{layers}", height,
-                                      rotation=math.degrees(band.angle) if band.angle <= math.pi / 2 else math.degrees(band.angle) - 180))
-    view_title(drawing, view)
-    return view
 
 
 def _retitled(view: View, title: str) -> None:

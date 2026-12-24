@@ -35,7 +35,8 @@ class ProcessDied(RuntimeError):
 class LayoutTask:
     """El modelo de un escenario: el cabezal declarado (con su parte del tope de la optimización geométrica), sus casos mayorados,
     las cotas de los nudos inferiores y superiores (mm), la fila de las bielas interiores, la cota de la capa intermedia si el
-    escenario la usa (mm) y la entrada de las columnas."""
+    escenario la usa (mm), la entrada de las columnas, la cota hasta donde se anclan las barras de los pilotes, si limita sus tirantes, y
+    si ahí va una capa de franjas porque algún pilote tira (D-225)."""
 
     cap: PileCap
     factored: tuple[FactoredCap, ...]
@@ -43,6 +44,8 @@ class LayoutTask:
     row: str
     layer: float | None
     entries: Entries
+    hung: float | None = None
+    strips: bool = False
 
 
 Run = Callable[[Basis, Sequence[LayoutTask]], "Generator[Built | CapStm, None, None]"]  # los modelos, en el orden de las tareas

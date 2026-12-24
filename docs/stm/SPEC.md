@@ -39,8 +39,8 @@ NSR-10, Apéndice C-A, leídas de los PDF de `references/` en la fase F5.
     y el determinismo probado aparte (D-195, 2026-12-09).
   - [x] F6c: despiece, cartilla y dibujo de los tirantes, por cadena de tramos colineales (`chain_angle`, 5°; selección
     por cadena y anclaje solo en sus extremos), y de la malla a 0° y 90° recortada con las aberturas (D-196, 2026-12-09).
-  - Pendiente: despiece de la malla con otros ángulos; choque entre la malla y los tirantes y cabida de la pata del gancho
-    (F8).
+  - Pendiente: despiece de la malla con otros ángulos. Hecho: el choque entre la malla y los tirantes y la cabida de la pata del
+    gancho (D-221, 2026-12-24).
   - Hecho: tirantes en varias capas (D-197, 2026-12-11): hasta `max_layers` (2) capas iguales y alineadas con el
     centroide en `cover` (D-185), por etapas (una capa salvo que no quepa) y un número de capas por cadena.
 - F7, 3D y cabezales de pilotes, partida en tres (decisión del usuario, 2026-12-11):
@@ -56,7 +56,7 @@ NSR-10, Apéndice C-A, leídas de los PDF de `references/` en la fase F5.
     en x, y (la malla) o z (pasadores o anclaje), +ΔR en las cargas y la medición de 5, 6 y 9 pilotes (D-200).
   - [x] F7d (decisión del usuario, 2026-12-11; antes de F8): en los cabezales, las secciones sirven para diseño y
     verificación y el STM solo para diseño. Con `method = "stm"` el usuario no declara la malla: el STM genera el modelo
-    (tirantes horizontales en cualquier dirección con desempate hacia x e y; verticales solo bajo la columna o sobre un
+    (tirantes horizontales en cualquier dirección con desempate hacia x e y, corregido en D-224: de pilote a pilote; verticales solo bajo la columna o sobre un
     pilote), propone una franja por cadena de tirantes (choose_bars de D-194/D-197, ancho del pilote o wt, niveles
     apilados donde se cruzan, nudos en el centroide ponderado de las franjas), los tirantes verticales (pasadores y
     `pile.anchorage`) y la malla mínima de fondo, con anulación opcional; verifica ese armado (el STM en lugar del
@@ -101,6 +101,10 @@ NSR-10, Apéndice C-A, leídas de los PDF de `references/` en la fase F5.
   - [x] Cierre del módulo (2026-12-24): la malla del cabezal cumple la franja central (D-217); siempre un modelo por escenario en los
     cabezales (D-218); la malla distribuida de las regiones 2D la propone el programa (D-219); anclaje como está y límites conocidos
     (D-220).
+  - [x] El armado se puede construir y se ancla (2026-12-24): acomodo en planta y largo de cada barra (D-221, D-222), vistas propias
+    (D-223), franjas de pilote a pilote (D-224) y tirantes solo hasta donde sus barras se anclan, con el pilote en tracción (D-225).
+  - [x] Sismo especial de ACI con el Ωo de las cargas declarado (23.11.1(b)) y malla distribuida 3D como límite conocido (D-226,
+    2026-12-24).
 
 Prioridad en el ROADMAP (decisión del usuario): F1–F3 (2D) ahora; F7 alineada con el módulo de cabezales.
 

@@ -30,7 +30,8 @@ class TieBars:
     y alineadas con el centroide en centroid_depth, y la separación libre entre ellas (D-197). count es el total. En los tirantes
     verticales del cabezal (D-213): low y high, la cota donde termina la barra por abajo y por arriba (None: hasta la cara del
     prisma menos el recubrimiento), y extra, los otros grupos de barras que toman el mismo tirante, cada uno con su anclaje
-    (solo en la verificación 3D)."""
+    (solo en la verificación 3D). cuts, en las franjas del cabezal (D-222): de cada extremo, su dirección en planta hacia afuera y lo que
+    termina antes la barra más corta (mm); con ella se mide el anclaje."""
 
     designation: str
     count: int
@@ -43,6 +44,7 @@ class TieBars:
     low: float | None = None
     high: float | None = None
     extra: "tuple[TieBars, ...]" = ()
+    cuts: tuple[tuple[tuple[float, float], float], ...] = ()
 
 
 @dataclass(frozen=True)

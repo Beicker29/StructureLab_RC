@@ -26,7 +26,7 @@ anclaje de los tirantes, casos de restricción, βs por papel) se comparte con c
 """
 
 import math
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field, replace
 
 from structurelab_rc.codes.registry import StrutAndTie
@@ -44,6 +44,7 @@ from structurelab_rc.domain.strut_and_tie.checks import (
     TIE_FIT,
     anchorage_check,
     restraint_cases,
+    seismic_stop,
     spec_of,
     strut_beta,
     tie_areas,
@@ -105,6 +106,13 @@ class _Faces:
     fce: float
 
 
+def _away(nodes: Sequence[Sequence[float]], member: Member, node: int) -> Vector:
+    """Dirección unitaria del miembro desde node hacia su otro extremo."""
+    a, b = nodes[node], nodes[member.nodes[1] if member.nodes[0] == node else member.nodes[0]]
+    length = math.dist(a, b)
+    return ((b[0] - a[0]) / length, (b[1] - a[1]) / length, (b[2] - a[2]) / length)
+
+
 @dataclass(frozen=True)
 class _Context:
     basis: Basis
@@ -150,10 +158,7 @@ class _Context:
 
     def away(self, member: Member, node: int) -> Vector:
         """Dirección unitaria del miembro desde node hacia su otro extremo."""
-        other = member.nodes[1] if member.nodes[0] == node else member.nodes[0]
-        a, b = self.point(node), self.point(other)
-        length = math.dist(a, b)
-        return ((b[0] - a[0]) / length, (b[1] - a[1]) / length, (b[2] - a[2]) / length)
+        return _away(self.layout.nodes, member, node)
 
     def external(self, k: int, node: int) -> Vector:
         """Carga más reacción sobre el nudo en la combinación k (N)."""
@@ -174,32 +179,53 @@ class _Context:
 def solid_checks(basis: Basis, layout: LayoutResult, domain: PrismDomain, loads: Sequence[Sequence[float]],
                  details: SolidDetails) -> tuple[Check, ...]:
     """Las verificaciones 3D de F7b del layout con las placas y el refuerzo de details (D-199)."""
-    code = basis.profile.strut_and_tie
-    clauses = code.clauses()
     if layout.formulation == SINGLE_AREA:
         return (Check(MODEL, Status.BLOCKED, (blocked("single_area solo valida contra lo publicado; el diseño usa two_areas (D-187)"),)),)
-    if code.seismic_scope(basis.seismic_level):
-        error = blocked(f"Bielas y tirantes en el sistema sismorresistente ({clauses['seismic']}) no implementado")
-        return (Check(MODEL, Status.BLOCKED, (error,), clause=clauses["seismic"]),)
-    lam = concrete_lambda(basis.profile, basis.materials)
-    if isinstance(lam, StructuredError):
-        return (Check(MODEL, Status.BLOCKED, (lam,)),)
-    plates = tuple(_locate(plate, layout, domain, details, code) for plate in details.plates)
-    largest = max((abs(f) for member in layout.members for f in member.forces), default=0.0)
-    ctx = _Context(basis, code, clauses, lam, layout, loads, details, domain, plates, (), largest)
-    ctx = replace(ctx, kinds=node_kinds(layout, loads, _pulling(ctx)))
-    roles = {m.bar: details.roles.get(m.bar, INTERIOR) for m in layout.members if m.kind in {"strut", "mixed"}}
-    beta_s = {bar: value for bar, role in roles.items() if (value := _beta(code, lam, role, details)) is not None}
-    ctx = replace(ctx, roles=roles, beta_s=beta_s)
-    struts = [m for m in layout.members if m.bar in roles and not ctx.internal(m)]
+    if (stopped := seismic_stop(basis)) is not None:
+        return (stopped,)
+    ctx = _context(basis, layout, domain, loads, details)
+    if isinstance(ctx, StructuredError):
+        return (Check(MODEL, Status.BLOCKED, (ctx,)),)
+    struts = _struts(ctx)
     checks = [_distributed(ctx, struts)]
     checks += [_strut(ctx, member) for member in struts]
-    checks += [_plate_check(ctx, plate) for plate in plates]
+    checks += [_plate_check(ctx, plate) for plate in ctx.plates]
     checks += _interior_nodes(ctx)
     checks += _ties(ctx)
     checks += _fits(ctx, struts)
     checks += _angles(ctx)
     return tuple(checks)
+
+
+def _context(basis: Basis, layout: LayoutResult, domain: PrismDomain, loads: Sequence[Sequence[float]],
+             details: SolidDetails) -> _Context | StructuredError:
+    """El modelo con sus placas, la clase de sus nudos y la βs de sus bielas; el error, si el λ del concreto no está definido."""
+    code = basis.profile.strut_and_tie
+    lam = concrete_lambda(basis.profile, basis.materials)
+    if isinstance(lam, StructuredError):
+        return lam
+    plates = tuple(_locate(plate, layout, domain, details, code) for plate in details.plates)
+    largest = max((abs(f) for member in layout.members for f in member.forces), default=0.0)
+    ctx = _Context(basis, code, code.clauses(), lam, layout, loads, details, domain, plates, (), largest)
+    ctx = replace(ctx, kinds=node_kinds(layout, loads, _pulling(ctx)))
+    roles = {m.bar: details.roles.get(m.bar, INTERIOR) for m in layout.members if m.kind in {"strut", "mixed"}}
+    beta_s = {bar: value for bar, role in roles.items() if (value := _beta(code, lam, role, details)) is not None}
+    return replace(ctx, roles=roles, beta_s=beta_s)
+
+
+def _struts(ctx: _Context) -> list[Member]:
+    return [m for m in ctx.layout.members if m.bar in ctx.roles and not ctx.internal(m)]
+
+
+def strut_clashes(basis: Basis, layout: LayoutResult, domain: PrismDomain, loads: Sequence[Sequence[float]],
+                  details: SolidDetails) -> list[tuple[Member, Member]]:
+    """Las parejas de bielas que se superponen sin compartir nudo, con el criterio de la verificación de cabida (`_fits`)."""
+    ctx = _context(basis, layout, domain, loads, details)
+    if isinstance(ctx, StructuredError):
+        return []
+    struts = _struts(ctx)
+    members = {member.bar: member for member in struts}
+    return [(members[bar], members[other]) for bar, others in _overlaps(ctx, struts).items() for other in others if bar < other]
 
 
 DIAGONAL_TENSION_CATEGORY = "diagonal_tension_checked"  # fila (e) de la Tabla 23.4.3(a), en el vocabulario de ACI
@@ -466,7 +492,8 @@ def _distributed(ctx: _Context, struts: list[Member]) -> Check:
                      "lado ≥ la mitad del ancho): " + ", ".join(f"barra {bar}" for bar in automatic))
     notes.append(reduced)
     if free:
-        error = blocked(f"Refuerzo distribuido en 3D ({ctx.clauses['distributed']}) no implementado; bielas no restringidas: "
+        error = blocked(f"Refuerzo distribuido en 3D ({ctx.clauses['distributed']}) no implementado: amplíe el elemento "
+                        "hasta que el concreto a cada lado de la biela sea al menos la mitad de su ancho (D-226); bielas no restringidas: "
                         + ", ".join(f"barra {bar}" for bar in free))
         return Check(DISTRIBUTED, Status.BLOCKED, (error,), clause=clause, note=". ".join(notes))
     return Check(DISTRIBUTED, Status.PASS, clause=clause, note=". ".join(notes))
@@ -539,27 +566,35 @@ def _strut(ctx: _Context, member: Member) -> Check:
 # --- Cabida ---
 
 
+def _overlaps(ctx: _Context, struts: list[Member]) -> dict[int, list[int]]:
+    """Por biela, las otras con las que se superpone en su tramo libre sin compartir nudo."""
+    free = {m.bar: _free(ctx, m) for m in struts}
+    widths = {m.bar: _width(ctx, m) for m in struts}
+    out: dict[int, list[int]] = {m.bar: [] for m in struts}
+    for member in struts:
+        ends = ctx.group_of(member.nodes[0]) | ctx.group_of(member.nodes[1])
+        for other in struts:
+            if other.bar == member.bar or ends & (ctx.group_of(other.nodes[0]) | ctx.group_of(other.nodes[1])):
+                continue
+            gap = segment_distance(free[member.bar][0], free[member.bar][-1], free[other.bar][0], free[other.bar][-1])
+            if gap < (widths[member.bar] + widths[other.bar]) / 2 - _FIT:
+                out[member.bar].append(other.bar)
+    return out
+
+
 def _fits(ctx: _Context, struts: list[Member]) -> list[Check]:
     """La cabida de cada biela (dentro del prisma en su tramo libre, con la mitad de su ancho, y sin superponerse con otra
     que no comparta nudo) y del eje de cada tirante (dentro del prisma; puede cruzar bielas, 23.2.5 / C-A.2.4)."""
     clause = f"{ctx.clauses['crossings']}; {_geometry_clause(ctx)}" if _geometry_clause(ctx) != ctx.clauses["crossings"] \
         else ctx.clauses["crossings"]
     hypothesis = f"{_HYPOTHESIS}; {_geometry_clause(ctx)} solo exige una geometria coherente)"
-    free = {m.bar: _free(ctx, m) for m in struts}
-    widths = {m.bar: _width(ctx, m) for m in struts}
+    overlaps = _overlaps(ctx, struts)
     out = []
     for member in struts:
         axis = ctx.away(member, member.nodes[0])
-        problems = [] if all(ctx.domain.clearance(p, axis) >= widths[member.bar] / 2 - _FIT for p in free[member.bar]) \
+        problems = [] if all(ctx.domain.clearance(p, axis) >= _width(ctx, member) / 2 - _FIT for p in _free(ctx, member)) \
             else ["la biela sale del prisma"]
-        ends = ctx.group_of(member.nodes[0]) | ctx.group_of(member.nodes[1])
-        for other in struts:
-            shared = ends & (ctx.group_of(other.nodes[0]) | ctx.group_of(other.nodes[1]))
-            if other.bar == member.bar or shared:
-                continue
-            gap = segment_distance(free[member.bar][0], free[member.bar][-1], free[other.bar][0], free[other.bar][-1])
-            if gap < (widths[member.bar] + widths[other.bar]) / 2 - _FIT:
-                problems.append(f"se superpone con la biela {other.bar}")
+        problems += [f"se superpone con la biela {other}" for other in overlaps[member.bar]]
         out.append(Check(STRUT_FIT, Status.FAIL if problems else Status.PASS, clause=clause, member=f"barra {member.bar}",
                          note="; ".join([*problems, hypothesis])))
     for member in ctx.layout.members:
@@ -590,6 +625,8 @@ def _ties(ctx: _Context) -> list[Check]:
                     spec = spec_of(ctx.basis, bars.designation)
                     assert spec is not None  # tie_areas ya las buscó en el catálogo
                     available = _available(ctx, tie.member, node, bars, tie.combination)
+                    if math.isinf(available):  # la barra no termina en este extremo: sigue en el pilote (D-225)
+                        continue
                     check = anchorage_check(ctx.basis, bars, spec, available, f"barra {tie.member.bar} nudo {node}", clause,
                                             tie.combination)
                     out.append(replace(check, note="; ".join(filter(None, (bars.designation, check.note)))) if tie.bars.extra else check)
@@ -607,18 +644,24 @@ def _ends_at(ctx: _Context, member: Member, node: int, k: int) -> bool:
                    and nodal.acute_angle(direction, ctx.away(other, node)) < _COLLINEAR for other in ctx.layout.members)
 
 
+def end_cut(bars: TieBars, outward: Sequence[float]) -> float:
+    """Lo que la barra más corta de la franja termina antes que su eje en el extremo que mira hacia outward, en mm (D-222)."""
+    return next((cut for (x, y), cut in bars.cuts if x * outward[0] + y * outward[1] > 0), 0.0)
+
+
 def _available(ctx: _Context, member: Member, node: int, bars: TieBars, k: int) -> float:
     """La longitud disponible para anclar: con placa, ℓanc = e + ℓb/2 + (wt/2)/tanθ con el menor ángulo entre el tirante y
     las bielas de la zona (R23.8.4 / C-RA.4.3); sin placa, e más el tramo del eje dentro de la zona nodal extendida. e llega
-    hasta el extremo físico de la barra: su cota si se conoce (low y high, D-213) o, si no, la salida del eje por el prisma
-    menos el recubrimiento."""
+    hasta el extremo físico de la barra: su cota si se conoce (low y high, D-213; sin fin, las del pilote,
+    que siguen en él, D-225) o, si no, la salida del eje por el prisma
+    menos el recubrimiento y lo que termina antes la barra más corta de la franja (D-222)."""
     away = ctx.away(member, node)
     outward = (-away[0], -away[1], -away[2])
     limit = bars.low if outward[2] < 0 else bars.high
     if limit is not None and abs(outward[2]) > _STEEP:
         end = (limit - ctx.point(node)[2]) / outward[2]
     else:
-        end = ctx.domain.ray_exit(ctx.point(node), outward) - bars.cover
+        end = ctx.domain.ray_exit(ctx.point(node), outward) - bars.cover - end_cut(bars, outward)
     plate = ctx.plate_of(node)
     if plate is None:
         return end + _extended_reach(ctx, member, node, k)
@@ -659,24 +702,29 @@ def _prism_reach(axis: Sequence[float], strut: Sequence[float], width: float, le
 # --- Ángulos ---
 
 
+def strut_tie_angles(layout: LayoutResult) -> Iterator[tuple[int, int, float, Vector]]:
+    """Cada biela y cada tirante que llegan al mismo nudo en una combinación: (nudo, combinación, ángulo agudo entre los dos en
+    grados, dirección del tirante desde el nudo)."""
+    largest = max((abs(force) for member in layout.members for force in member.forces), default=0.0)
+    ends: dict[int, list[Member]] = {}
+    for member in layout.members:
+        for node in member.nodes:
+            ends.setdefault(node, []).append(member)
+    for node in sorted(ends):
+        for k in range(len(layout.members[0].forces)):
+            working = [(m, _away(layout.nodes, m, node)) for m in ends[node] if abs(m.forces[k]) > _ZERO * largest]
+            for strut, towards in working:
+                if strut.forces[k] < 0:
+                    yield from ((node, k, math.degrees(nodal.acute_angle(towards, way)), way) for tie, way in working if tie.forces[k] > 0)
+
+
 def _angles(ctx: _Context) -> list[Check]:
     """El menor ángulo entre una biela y un tirante que llegan al mismo nudo, en cualquier combinación."""
     limit = ctx.code.min_strut_tie_angle()
-    out = []
-    for node in sorted({n for m in ctx.layout.members for n in m.nodes}):
-        smallest: tuple[float, int] | None = None
-        at = [m for m in ctx.layout.members if node in m.nodes]
-        for k in range(len(ctx.loads)):
-            struts = [ctx.away(m, node) for m in at if m.forces[k] < 0 and ctx.works(m.forces[k])]
-            ties = [ctx.away(m, node) for m in at if m.forces[k] > 0 and ctx.works(m.forces[k])]
-            for s in struts:
-                for t in ties:
-                    angle = math.degrees(nodal.acute_angle(s, t))
-                    if smallest is None or angle < smallest[0]:
-                        smallest = (angle, k)
-        if smallest is not None:
-            angle, k = smallest
-            out.append(Check(ANGLE, Status.FAIL if angle < limit - _ZERO else Status.PASS, clause=ctx.clauses["angle"],
-                             member=f"nudo {node}", case=str(k), demand=limit, capacity=angle, unit="deg",
-                             values=(("theta min", angle),)))
-    return out
+    smallest: dict[int, tuple[float, int]] = {}
+    for node, k, angle, _ in strut_tie_angles(ctx.layout):
+        if node not in smallest or angle < smallest[node][0]:
+            smallest[node] = (angle, k)
+    return [Check(ANGLE, Status.FAIL if angle < limit - _ZERO else Status.PASS, clause=ctx.clauses["angle"],
+                  member=f"nudo {node}", case=str(k), demand=limit, capacity=angle, unit="deg",
+                  values=(("theta min", angle),)) for node, (angle, k) in smallest.items()]

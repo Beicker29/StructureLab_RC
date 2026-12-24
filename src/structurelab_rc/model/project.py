@@ -2,7 +2,17 @@
 
 from typing import Any, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, NonNegativeFloat, PositiveFloat, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    NonNegativeFloat,
+    PositiveFloat,
+    SerializerFunctionWrapHandler,
+    field_validator,
+    model_serializer,
+    model_validator,
+)
 
 from structurelab_rc.model.combined import CombinedFooting
 from structurelab_rc.model.footing import Footing, Soil
@@ -20,9 +30,31 @@ class _Input(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
 
+class Overstrength(_Input):
+    """El factor de sobrerresistencia Ωo que ya multiplica al sismo E en las cargas mayoradas de los elementos con bielas y
+    tirantes (D-226; ACI 23.11.1(b)): un hecho declarado, el programa no amplifica nada. justification es el análisis
+    detallado que permite un Ωo menor que el de la norma."""
+
+    factor: float = Field(ge=1.0)
+    justification: str | None = Field(default=None, min_length=1)
+
+
 class SeismicFacts(_Input):
+    """El nivel sísmico declarado, con su justificación, y el Ωo de las cargas, si lo llevan (D-226)."""
+
     level: str = Field(min_length=1)
     justification: str = Field(min_length=1)
+    overstrength: Overstrength | None = None
+
+    @model_serializer(mode="wrap")
+    def _without_empty_overstrength(self, handler: SerializerFunctionWrapHandler) -> dict[str, object]:
+        """Sin Ωo declarado, el campo no se escribe (D-226)."""
+        data: dict[str, object] = handler(self)
+        if self.overstrength is None:
+            data.pop("overstrength", None)
+        elif self.overstrength.justification is None:
+            data["overstrength"] = {"factor": self.overstrength.factor}
+        return data
 
 
 Coating = Literal["uncoated", "galvanized", "epoxy", "zinc_epoxy"]

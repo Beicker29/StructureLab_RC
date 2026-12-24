@@ -28,18 +28,22 @@ la consulta y el plan de F6a).
 """
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from functools import partial
 
 from structurelab_rc.design.strut_and_tie.anchorage import ENDS, Option, anchor
 from structurelab_rc.domain.basis import Basis
+from structurelab_rc.domain.footing.detailing import leg_length
 from structurelab_rc.domain.strut_and_tie.chains import tie_chains
 from structurelab_rc.domain.strut_and_tie.checks import TIE_ANCHOR, tie_development
 from structurelab_rc.domain.strut_and_tie.details import TieBars, TieChain
+from structurelab_rc.domain.strut_and_tie.ends import leg_room
 from structurelab_rc.domain.strut_and_tie.region import RegionAnalysis, ScenarioTies, region_checks
 from structurelab_rc.domain.strut_and_tie.scenarios import EnvelopeTie, Run, envelope, scenario_runs
 from structurelab_rc.domain.strut_and_tie.strengths import TieDemand
 from structurelab_rc.errors import StructuredError
+from structurelab_rc.mechanics.bar_placing import slots
 from structurelab_rc.mechanics.stm.layout import LayoutResult
 from structurelab_rc.model.catalog import RebarSpec
 from structurelab_rc.model.reinforcement import BarEnd
@@ -50,6 +54,7 @@ _PARTIAL = 1e-12  # fracción de barra que no obliga a una barra más
 WAY_OUT = "aumentar el espesor, usar un diámetro mayor, aumentar el cover o max_layers"
 
 Choice = tuple[str, int, int, bool]  # designación, número total de barras, capas y si caben
+Fits = Callable[[int, int, float], bool]  # tirante (su índice), barras por capa y diámetro: si caben entre las que los cruzan (D-221)
 Picked = tuple[Choice, bool, BarEnd]  # la elección, si es una anulación y el extremo (D-203)
 
 
@@ -113,6 +118,7 @@ class _Room:
     thickness: float
     cover: float
     layer_spacing: float
+    fits: Fits | None = None  # D-221
 
 
 def _across(count: int, diameter: float, room: _Room, reinforcement: StmReinforcement) -> bool:
@@ -126,11 +132,14 @@ def _deep(layers: int, diameter: float, room: _Room, reinforcement: StmReinforce
     return outer >= reinforcement.side_cover - _SLACK
 
 
-def _arrange(count: int, diameter: float, room: _Room, reinforcement: StmReinforcement, limit: int) -> tuple[int, int] | None:
-    """(capas, barras en total) con el menor número de capas, hasta limit, en que caben count barras; None si no caben."""
+def _arrange(count: int, diameter: float, room: _Room, reinforcement: StmReinforcement, limit: int,  # noqa: PLR0913, PLR0917
+             index: int = 0) -> tuple[int, int] | None:
+    """(capas, barras en total) con el menor número de capas, hasta limit, en que caben count barras del tirante index; None si no
+    caben."""
     for layers in range(1, limit + 1):
         per = math.ceil(count / layers)
-        if _across(per, diameter, room, reinforcement) and _deep(layers, diameter, room, reinforcement):
+        if (_across(per, diameter, room, reinforcement) and _deep(layers, diameter, room, reinforcement)
+                and (room.fits is None or room.fits(index, per, diameter))):
             return layers, layers * per
     return None
 
@@ -140,8 +149,8 @@ def _common(required: Sequence[float], lengths: Sequence[float], options: list[R
     """La designación común de menor volumen Σ n·Ab·ℓ (empate: el menor diámetro) con hasta limit capas, o None."""
     commons = []
     for spec in options:
-        arranged = [_arrange(_count(r, spec.area_mm2, reinforcement.min_count), spec.diameter_mm, room, reinforcement, limit)
-                    for r in required]
+        arranged = [_arrange(_count(r, spec.area_mm2, reinforcement.min_count), spec.diameter_mm, room, reinforcement, limit, index)
+                    for index, r in enumerate(required)]
         if all(a is not None for a in arranged):
             fitted = [a for a in arranged if a is not None]
             volume = sum(total * spec.area_mm2 * length for (_, total), length in zip(fitted, lengths, strict=True))
@@ -152,11 +161,12 @@ def _common(required: Sequence[float], lengths: Sequence[float], options: list[R
     return name, [(name, total, layers, True) for layers, total in fitted]
 
 
-def _each(required: float, options: list[RebarSpec], room: _Room, reinforcement: StmReinforcement, limit: int) -> Choice | None:
+def _each(required: float, options: list[RebarSpec], room: _Room, reinforcement: StmReinforcement, limit: int,  # noqa: PLR0913, PLR0917
+          index: int = 0) -> Choice | None:
     """La menor área n·Ab con hasta limit capas (empate: menos barras, luego el menor diámetro), o None."""
     candidates = []
     for spec in options:
-        arranged = _arrange(_count(required, spec.area_mm2, reinforcement.min_count), spec.diameter_mm, room, reinforcement, limit)
+        arranged = _arrange(_count(required, spec.area_mm2, reinforcement.min_count), spec.diameter_mm, room, reinforcement, limit, index)
         if arranged is not None:
             candidates.append((arranged[1] * spec.area_mm2, arranged[1], spec.diameter_mm, spec.designation, arranged[0]))
     if not candidates:
@@ -176,27 +186,48 @@ def _unfit(options: list[RebarSpec], room: _Room, reinforcement: StmReinforcemen
 
 
 def choose_bars(required: Sequence[float], lengths: Sequence[float], thickness: float, reinforcement: StmReinforcement,  # noqa: PLR0913
-                catalog: Sequence[RebarSpec], *, cover: float, layer_spacing: float) -> tuple[str | None, list[Choice]]:
+                catalog: Sequence[RebarSpec], *, cover: float, layer_spacing: float,
+                fits: Fits | None = None) -> tuple[str | None, list[Choice]]:
     """La designación común (o None) y, por tirante, (designación, número total de barras, capas, si caben), con las reglas
     del módulo (D-194) y las capas por etapas (D-197): con una capa como límite, la designación común y si no la menor
-    área por tirante cuando todos caben; si no, con dos capas, y así hasta max_layers; al final, lo que no cabe."""
+    área por tirante cuando todos caben; si no, con dos capas, y así hasta max_layers; al final, lo que no cabe. fits, lo que cabe
+    entre las barras que cruzan cada tirante (D-221)."""
     specs = {spec.designation: spec for spec in catalog}
     options = sorted((specs[name] for name in reinforcement.bars if name in specs), key=lambda spec: spec.diameter_mm)
     if not options:
         return None, []
-    room = _Room(thickness, cover, layer_spacing)
+    room = _Room(thickness, cover, layer_spacing, fits)
     for limit in range(1, reinforcement.max_layers + 1):
         common = _common(required, lengths, options, room, reinforcement, limit)
         if common is not None:
             return common
-        each = [_each(r, options, room, reinforcement, limit) for r in required]
+        each = [_each(r, options, room, reinforcement, limit, index) for index, r in enumerate(required)]
         if all(choice is not None for choice in each):
             return None, [choice for choice in each if choice is not None]
     choices = []
-    for r in required:
-        choice = _each(r, options, room, reinforcement, reinforcement.max_layers)
+    for index, r in enumerate(required):
+        choice = _each(r, options, room, reinforcement, reinforcement.max_layers, index)
         choices.append(choice if choice is not None else _unfit(options, room, reinforcement))
     return None, choices
+
+
+def _width(region: StmRegion, basis: Basis) -> tuple[float, Fits | None]:
+    """El espesor en que caben los tirantes y, si la malla tiene planos interiores, lo que cabe entre ellos (D-221): los tirantes van por
+    dentro de los planos de las caras, que ocupan una barra de cada capa desde el recubrimiento lateral."""
+    mesh = region.mesh
+    if mesh is None:
+        return region.thickness, None
+    diameters = {spec.designation: spec.diameter_mm for spec in basis.bars}
+    plane = sum(diameters.get(layer.designation, 0.0) for layer in mesh.layers)
+    cover, clear = region.reinforcement.side_cover, region.reinforcement.clear_spacing
+    if mesh.planes == 1:
+        free, inner = region.thickness, [(0.0, plane)]
+    else:
+        free, outer = region.thickness - 2 * plane, region.thickness / 2 - cover - plane / 2
+        inner = [(-outer + 2 * outer * index / (mesh.planes - 1), plane) for index in range(1, mesh.planes - 1)]
+    if not inner:
+        return free, None
+    return free, lambda _, count, diameter: count <= slots(free - 2 * cover, diameter, clear, inner)
 
 
 def _declared(spec: RebarSpec | None, count: int, layers: int | None, room: _Room, reinforcement: StmReinforcement) -> tuple[int, bool]:
@@ -204,7 +235,9 @@ def _declared(spec: RebarSpec | None, count: int, layers: int | None, room: _Roo
     if spec is None:
         return layers or 1, False
     if layers is not None:
-        return layers, (_across(math.ceil(count / layers), spec.diameter_mm, room, reinforcement)
+        per = math.ceil(count / layers)
+        return layers, (_across(per, spec.diameter_mm, room, reinforcement)
+                        and (room.fits is None or room.fits(0, per, spec.diameter_mm))
                         and _deep(layers, spec.diameter_mm, room, reinforcement))
     arranged = _arrange(count, spec.diameter_mm, room, reinforcement, reinforcement.max_layers)
     return (arranged[0], True) if arranged is not None else (1, False)
@@ -241,15 +274,16 @@ def _chosen(region: StmRegion, basis: Basis, required: Sequence[float], lengths:
             overridden: Mapping[int, tuple[str, int, int | None]]) -> tuple[str | None, dict[int, Picked]]:
     """Las barras de cada grupo (cadena o tirante envolvente): las anuladas por el usuario y, para los demás, choose_bars
     con el catálogo y la separación entre capas del perfil (D-194, D-197); la designación común."""
-    reinforcement, thickness, catalog = region.reinforcement, region.thickness, basis.bars
+    reinforcement, catalog = region.reinforcement, basis.bars
+    thickness, inside = _width(region, basis)
     layer_spacing = basis.profile.development.min_layer_spacing()
     specs = {spec.designation: spec for spec in catalog}
     automatic = [index for index in range(len(required)) if index not in overridden]
     common, picked = choose_bars([required[index] for index in automatic], [lengths[index] for index in automatic], thickness,
-                                 reinforcement, catalog, cover=region.cover, layer_spacing=layer_spacing)
+                                 reinforcement, catalog, cover=region.cover, layer_spacing=layer_spacing, fits=inside)
     end = reinforcement.end or ENDS[0]  # el provisional, para medir el largo disponible (no depende del extremo)
     chosen: dict[int, Picked] = {index: (choice, False, end) for index, choice in zip(automatic, picked, strict=True)}
-    room = _Room(thickness, region.cover, layer_spacing)
+    room = _Room(thickness, region.cover, layer_spacing, inside)
     for index, (name, count, declared_layers) in overridden.items():
         layers, fits = _declared(specs.get(name), count, declared_layers, room, reinforcement)
         chosen[index] = ((name, count, layers, fits), True, end)
@@ -266,7 +300,7 @@ class _Assigned:
 def _assign(region: StmRegion, basis: Basis, layout: LayoutResult, ties: Sequence[TieDemand],  # noqa: PLR0913, PLR0917
             group_of: Mapping[int, int], chain_of: Mapping[int, int], chosen: Mapping[int, Picked]) -> _Assigned:
     """El refuerzo de cada tirante del layout: el de su grupo (group_of, barra → grupo), con su cadena (chain_of)."""
-    reinforcement, thickness = region.reinforcement, region.thickness
+    reinforcement = region.reinforcement
     specs = {spec.designation: spec for spec in basis.bars}
     layer_spacing = basis.profile.development.min_layer_spacing()
     members = {member.bar: member for member in layout.members}
@@ -280,7 +314,8 @@ def _assign(region: StmRegion, basis: Basis, layout: LayoutResult, ties: Sequenc
         out.tie_bars[tie.bar] = TieBars(name, count, region.cover, end=end, cover=reinforcement.side_cover,
                                         clear_spacing=reinforcement.clear_spacing, layers=layers, layer_spacing=layer_spacing)
         if not fits:
-            out.unfit[tie.bar] = (f"No caben {count} barras {name} en {layers} capa(s) con el espesor de {thickness:g} mm y el "
+            out.unfit[tie.bar] = (f"No caben {count} barras {name} en {layers} capa(s) con el espesor de {region.thickness:g} mm"
+                                  f"{', los planos de la malla' if region.mesh is not None else ''} y el "
                                   f"centroide a {region.cover:g} mm de la cara (máx. {reinforcement.max_layers} capas): {WAY_OUT}")
     return out
 
@@ -309,7 +344,8 @@ def select_ties(analysis: RegionAnalysis, basis: Basis) -> TieSelection:
     reach = _available(basis, analysis, [(probe.tie_bars, {}, chains)])
     groups = {index: min((reach[("", bar)] for bar in chain.bars if ("", bar) in reach), default=math.inf)
               for index, chain in enumerate(chains)}
-    chosen = _anchored(region, basis, chosen, (required, chain_lengths), groups)
+    points = [[(layout.nodes[node][0], layout.nodes[node][1]) for node in chain.nodes] for chain in chains]
+    chosen = _anchored(region, basis, chosen, (required, chain_lengths, [leg_room(region, axis) for axis in points]), groups)
     assigned = _assign(region, basis, layout, analysis.ties, chain_of, chain_of, chosen)
     return TieSelection(tuple(assigned.choices), common, tuple(warnings), assigned.tie_bars, assigned.unfit, chains)
 
@@ -346,7 +382,8 @@ def select_envelope(analysis: RegionAnalysis, basis: Basis) -> TieSelection:
             values = [reach[(f"E{index + 1}", bar)] for bar in chain.bars if (f"E{index + 1}", bar) in reach]
             key = owner[(index, chain_index)]
             groups[key] = min([groups.get(key, math.inf), *values])
-    chosen = _anchored(region, basis, chosen, (required, tie_lengths), groups)
+    rooms = [leg_room(region, [(tie.start[0], tie.start[1]), (tie.end[0], tie.end[1])]) for tie in ties]
+    chosen = _anchored(region, basis, chosen, (required, tie_lengths, rooms), groups)
     specs = {spec.designation: spec for spec in basis.bars}
     items = []
     for index, tie in enumerate(ties):
@@ -391,19 +428,21 @@ def _available(basis: Basis, analysis: RegionAnalysis, scenarios: Sequence[Scena
     return out
 
 
-def _anchored(region: StmRegion, basis: Basis, chosen: Mapping[int, Picked], given: tuple[Sequence[float], Sequence[float]],
+def _anchored(region: StmRegion, basis: Basis, chosen: Mapping[int, Picked], given: tuple[Sequence[float], ...],
               available: Mapping[int, float]) -> dict[int, Picked]:
     """El extremo y, si hace falta, el diámetro de cada grupo (cadena o tirante envolvente) con la regla de
     design/strut_and_tie/anchorage.py: las opciones son la elegida y las designaciones permitidas de menor diámetro (con su
-    número y sus capas por choose_bars); con una anulación, solo la anulada; con `end` declarado, solo ese extremo."""
+    número y sus capas por choose_bars); con una anulación, solo la anulada; con `end` declarado, solo ese extremo. Un gancho
+    cuya pata no cabe en la región no sirve (D-221). given = (Ats,req, largo y alto para la pata de cada grupo)."""
     reinforcement = region.reinforcement
     specs = {spec.designation: spec for spec in basis.bars}
     layer_spacing = basis.profile.development.min_layer_spacing()
-    required, lengths = given
+    required, lengths, rooms = given
+    width, fits = _width(region, basis)
 
-    def need(name: str, end: BarEnd) -> float | None:
+    def need(name: str, end: BarEnd, room: float) -> float | None:
         spec = specs.get(name)
-        if spec is None:
+        if spec is None or leg_length(basis, name, end) > room:
             return None
         bars = TieBars(name, 1, region.cover, end=end, cover=reinforcement.side_cover, clear_spacing=reinforcement.clear_spacing)
         length = tie_development(basis, bars, spec)
@@ -417,9 +456,9 @@ def _anchored(region: StmRegion, basis: Basis, chosen: Mapping[int, Picked], giv
                               if name in specs and specs[name].diameter_mm < specs[choice[0]].diameter_mm),
                              key=lambda spec: -spec.diameter_mm)
             for spec in smaller:
-                _, picked = choose_bars([required[index]], [lengths[index]], region.thickness, reinforcement, [spec],
-                                        cover=region.cover, layer_spacing=layer_spacing)
+                _, picked = choose_bars([required[index]], [lengths[index]], width, reinforcement, [spec],
+                                        cover=region.cover, layer_spacing=layer_spacing, fits=fits)
                 options += picked
-        found = anchor(options, need, available.get(index, math.inf), reinforcement.end)
+        found = anchor(options, partial(need, room=rooms[index]), available.get(index, math.inf), reinforcement.end)
         out[index] = ((found.designation, found.count, found.layers, found.fits), declared, found.end)
     return out

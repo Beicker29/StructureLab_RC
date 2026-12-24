@@ -207,7 +207,8 @@ def pile_cap_data(cap: PileCap, soil: PileCapSoil, checks: list[Check], analysis
     return {
         "id": cap.id,
         "geometry [mm]": geometry,
-        "pile": {"shape": pile.shape, "size [mm]": pile.size, "embedment [mm]": pile.embedment},
+        "pile": {"shape": pile.shape, "size [mm]": pile.size, "embedment [mm]": pile.embedment,
+                 **({} if pile.cover is None else {"cover [mm]": pile.cover})},
         "piles": [{"id": item.id, "x [mm]": item.x, "y [mm]": item.y} for item in cap.piles],
         "options": {"loads_from": "piles" if cap.from_piles else "column", "reactions_include_weight": cap.reactions_include_weight},
         "properties": {key: significant(value) for key, value in (
@@ -244,6 +245,8 @@ def cap_stm_data(model: CapStm) -> dict[str, Any]:
     if model.tension:  # D-210
         middle = model.reinforcement.middle
         data["column_tension"] = {"cases": list(model.tension), "middle_layer [mm]": None if middle is None else significant(middle.level)}
+    if (hung := model.reinforcement.pile_layer) is not None:  # D-225
+        data["pile_tension"] = {"layer [mm]": significant(hung.level), "piles": list(model.pulling)}
     if model.scenarios:  # D-202: el modelo de cada escenario
         data["scenarios"] = [{"scenario": item.label, "cases": list(item.cases), **_cap_model_data(item.layout, item.plates)}
                              for item in model.scenarios]
@@ -275,8 +278,8 @@ def _cap_model_data(layout: LayoutResult, plates: Sequence[tuple[str, AreaPlate]
 
 def _proposal_data(model: CapStm) -> dict[str, Any]:
     """El armado que propone el STM (D-201): cada franja (sus tirantes, eje, ancho, ángulo, cara, nivel, barras, capas,
-    Ats,req, As, si cabe y la distancia de su cara a su centroide), los tirantes verticales y la malla de fondo de cada
-    cara."""
+    Ats,req, As, si cabe y la distancia de su cara a su centroide), los tirantes verticales, la malla de fondo de cada
+    cara y los tirantes que toma, si los hay (D-224)."""
     proposal = model.reinforcement
     bands = [{"bars": list(band.bars), "start [mm]": [significant(v) for v in band.start], "end [mm]": [significant(v) for v in band.end],
               "width [mm]": significant(band.width), "angle [deg]": significant(math.degrees(band.angle)), "face": band.face,
@@ -296,7 +299,12 @@ def _proposal_data(model: CapStm) -> dict[str, Any]:
     dowels = [{"column": column, **dowel.model_dump(mode="json")} for column, dowel in proposal.dowels]
     pile = None if proposal.pile_anchorage is None else proposal.pile_anchorage.model_dump(mode="json")
     starters = [{"column": column, **item.model_dump(mode="json")} for column, own in proposal.starters for item in own]  # D-213
-    return {"bands": bands, "verticals": verticals, "mesh": meshes, "dowels": dowels, "starters": starters, "pile_anchorage": pile}
+    taken = [{**({"scenario": f"E{tie.scenario + 1}"} if model.scenarios else {}), "bars": list(tie.bars), "face": tie.face,
+              "direction": tie.direction, "at [mm]": significant(tie.at), "width [mm]": significant(tie.width),
+              "Ats,req [mm2]": significant(tie.required), "designation": own.designation, "count": own.count}
+             for tie in proposal.mesh_ties if (own := proposal.scenario_ties[tie.scenario].get(tie.bars[0])) is not None]  # D-224
+    return {"bands": bands, "verticals": verticals, "mesh": meshes, "dowels": dowels, "starters": starters, "pile_anchorage": pile,
+            **({"mesh_ties": taken} if taken else {})}
 
 
 def combined_footing_data(footing: CombinedFooting, soil: Soil, checks: list[Check],
@@ -756,7 +764,7 @@ def build_results(project: Project | None, checks: tuple[Check, ...], version: s
     results["project"] = {
         "description": project.description,
         "profile": project.profile,
-        "seismic": {"level": project.seismic.level, "justification": project.seismic.justification},
+        "seismic": project.seismic.model_dump(),
         "materials": {"fc [MPa]": project.materials.fc, "fy [MPa]": project.materials.fy, "fyt [MPa]": project.materials.fyt,
                       "concrete": project.materials.concrete, "coating": project.materials.coating,
                       **({} if project.materials.max_aggregate is None else {"max_aggregate [mm]": project.materials.max_aggregate})},

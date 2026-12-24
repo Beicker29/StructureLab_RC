@@ -8,8 +8,8 @@ el borde E = 500 mm: planta (L + 2E) × 2E), h = 900 mm y f'c = 28 MPa, sin pede
 - Acero: Σ cantidad·largo de corte/1000·masa nominal (kg/m) de las filas de la cartilla del armado que propone el STM
   para esa candidata (D-201, D-203). Las filas se transcriben de su corrida (2026-12-24; barra, cantidad y largo en mm), con la
   columna de 600 × 600 (con la de 500 del ejemplo el concreto bajo la columna no resiste y no hay modelo, D-215) y sus 8 #8 (D-213),
-  un modelo por escenario (D-218) y la malla que cumple la franja central (D-217).
-  Las masas son las nominales de ASTM A615 (#4: 0.994 kg/m, #5: 1.552 kg/m, #6: 2.235 kg/m, #8: 3.973 kg/m).
+  un modelo por escenario (D-218), la malla que cumple la franja central (D-217) y el armado de D-221 a D-225.
+  Las masas son las nominales de ASTM A615 (#5: 1.552 kg/m, #6: 2.235 kg/m, #7: 3.042 kg/m, #8: 3.973 kg/m).
 - Pilotes: n·precio por pilote.
 - Costo: concreto·precio(f'c) + acero·precio por kg + pilotes (D-141, D-209).
 
@@ -22,10 +22,9 @@ from pathlib import Path
 OUT = Path(__file__).parent / "aci_318_25" / "derived_pile_cap_stm_cost.json"
 SPACING, EDGE, H, FC = 1200.0, 500.0, 900.0, 28.0
 PRICES = {"concrete": 747582.0, "steel": 4385.0, "pile": 9500000.0}  # f'c = 28 MPa; los del ejemplo
-MASS = {"#4": 0.994, "#5": 1.552, "#6": 2.235, "#8": 3.973}  # kg/m, ASTM A615
+MASS = {"#5": 1.552, "#6": 2.235, "#7": 3.042, "#8": 3.973}  # kg/m, ASTM A615
 ROWS: list[tuple[str, int, float]] = [  # (barra, cantidad, largo de corte en mm), en el orden de la cartilla
-    ("#5", 4, 2550.0), ("#6", 17, 1450.0), ("#8", 10, 2050.0), ("#4", 9, 2140.0), ("#4", 2, 2450.0), ("#4", 4, 1250.0),
-    ("#4", 14, 860.0), ("#4", 2, 990.0), ("#8", 8, 1790.0),
+    ("#5", 4, 2550.0), ("#6", 17, 1450.0), ("#7", 12, 2050.0), ("#7", 9, 2750.0), ("#7", 21, 1550.0), ("#8", 8, 1820.0),
 ]
 
 
