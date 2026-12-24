@@ -4,7 +4,7 @@ Una región de bielas y tirantes es un elemento del proyecto de verificación: l
 `retaining_walls` o `pile_caps`, con el perfil, `seismic`, `concrete` y `reinforcement_steel` del proyecto (D-194). El
 modelo se genera por optimización de layout (D-184): ground structure, LP de volumen mínimo de dos áreas con member
 adding, optimización geométrica y nudos en los cruces de bielas (D-186 a D-191). Las combinaciones llegan mayoradas y
-declaradas; no se generan (la generación desde cargas base es la fase F5c, diferida). El STM necesita el extra `opt`.
+declaradas; no se generan. El STM necesita el extra `opt`.
 
 Unidades de entrada: mm, MPa y kN. Ejemplos en `examples/<perfil>/stm/`.
 
@@ -22,7 +22,7 @@ Unidades de entrada: mm, MPa y kN. Ejemplos en `examples/<perfil>/stm/`.
 | `loads` | lista | Cargas base Lj (abajo). |
 | `combinations` | lista | `{"id", "factors": {carga: ψ}}`: Ci = Σ ψij·Lj, ya mayoradas; al menos una. |
 | `reinforcement` | objeto | Barras de los tirantes (abajo). |
-| `mesh` | objeto | Refuerzo distribuido (opcional): `layers` [{`designation`, `spacing` (mm), `angle` (grados desde x)}], `planes`, `plane_spacing` (mm) y `end` (extremo en el despiece: `straight`, `hook90` o `hook180`; `hook90` por omisión, D-196). Justifica βs = 0.75 (ACI 23.5; NSR C-A.3.3). |
+| `mesh` | objeto | Refuerzo distribuido (opcional; sin él, lo propone el programa, abajo): `layers` [{`designation`, `spacing` (mm), `angle` (grados desde x)}], `planes`, `plane_spacing` (mm) y `end` (extremo en el despiece: `straight`, `hook90` o `hook180`; `hook90` por omisión, D-196). Justifica βs = 0.75 (ACI 23.5; NSR C-A.3.3). |
 | `quantity` | entero | Veces que se construye (D-159); 1 por omisión (D-196). |
 | `typology` | texto | Tipo de la cartilla y del despiece (opcional, D-159). |
 | `restraint` | `"a"`, `"b"` o `"c"` | Restricción lateral de las bielas según ACI 23.5.3, para todo el elemento (opcional). |
@@ -51,6 +51,7 @@ uno interior no se mueve, D-185). Un punto fuera del elemento da INCOMPLETE.
 | `overrides` | `[]` | Anulaciones: `{"point" [x, y], "designation", "count", "layers"}` para el tirante cuyo eje pasa a menos de media separación de malla del punto (vale para toda su cadena, D-196); `count` es el total y `layers` es opcional (sin él, el menor número de capas en que caben, D-197); si no hay ninguno, aviso. |
 | `chain_angle` | 5° | Desvío máximo entre tramos de tirante que forman una sola barra continua, una cadena (D-196). |
 | `max_layers` | 2 | Número máximo de capas de un tirante (D-197). |
+| `mesh_bars` | `#3`, `#4`, `#5` | Barras entre las que se elige la malla distribuida propuesta (D-219). |
 
 Selección (D-194): la menor área ≥ Ats,req, con n = máx(n_mín, ⌈Ats,req/Ab⌉) barras en una capa a lo ancho del espesor
 (n·db + (n − 1)·s ≤ t − 2·recubrimiento lateral); se prefiere una designación común a todos los tirantes (la de menor
@@ -61,7 +62,14 @@ no caben ni así, «Tirante: area» da FAIL con la salida en la nota. Por cadena
 cadena llevan las mismas barras y las mismas capas, elegidas con el mayor Ats,req de sus tramos, y el anclaje se revisa
 solo en los extremos de la cadena. En la salida, `ties[].layers` da las capas y el despiece, una barra por capa.
 
+**Malla distribuida propuesta (D-219):** sin `mesh`, el programa propone una malla ortogonal a 0° y 90°, igual en las dos direcciones, que
+cumple el refuerzo distribuido del perfil (ACI 23.5, NSR-10 C-A.3.3) para cualquier dirección de biela: un plano por cara lateral, más los
+interiores que hagan falta, con las barras entre 100 y 300 mm, la de menor acero. No se propone con `restraint` declarado ni, en NSR-10,
+con f'c > 40 MPa.
+
 ## Combinaciones: un solo modelo o un modelo por escenario (D-202)
+
+En los cabezales siempre es un modelo por escenario (D-218); lo que sigue es para las regiones 2D.
 
 Dos combinaciones con los factores positivamente proporcionales son el mismo escenario (dan el mismo modelo escalado). Con
 más de un escenario, el analista declara `options.combinations`; si falta, error de validación:
@@ -78,11 +86,7 @@ Guía para elegir (mediciones de D-202, ACI, ejemplos congelados):
 - Con una combinación, o con varias que no se invierten, los dos dan lo mismo o casi (`viga_combinaciones`: el mismo
   acero, 123.1 kg, y PASS con los dos).
 - `scenarios` conviene cuando `joint` da FAIL de cabida por combinaciones que se invierten (el sismo en un sentido y en
-  el otro): cada modelo queda limpio y desaparece la superposición entre bielas que nunca trabajan a la vez. En
-  `cabezal_stm` y `cabezal_stm_tres_pilotes`: sin FAIL de cabida, menos franjas (8 frente a 12; 11 frente a 14), algo
-  menos de acero (−4 % y −1 %) y de 3 a 5 veces más rápido.
-- Con muchos escenarios que se invierten (`cabezal_stm_escenarios`, 5), `scenarios` dio 11 % más acero que `joint` y
-  la cabida reapareció dentro de un escenario: comparar los dos.
+  el otro): cada modelo queda limpio y desaparece la superposición entre bielas que nunca trabajan a la vez.
 - Riesgo de `scenarios` (Xia et al. 2022): en sus ejemplos, de 39 % a 70 % más acero que el modelo compuesto (MOST) y una
   combinación con capacidad 0.93 en el análisis no lineal, por la ductilidad limitada del concreto.
 - El número de FAIL no se compara entre los dos: con `scenarios` cada escenario tiene sus propias verificaciones.
@@ -119,6 +123,7 @@ Con `detailing` (y `drawing`) en el proyecto, como los demás elementos:
 | `ties`, `common_designation` | La selección: `bar`, `nodes`, `Ats,req [mm2]`, `designation`, `count`, `As [mm2]`, `length [mm]`, `fits`, `override`, `chain` (su cadena, desde 1) y `end` (el extremo, D-203); y la designación común (o `null`). |
 | `chains` | Las cadenas de tirantes (D-196): `chain`, `bars` y `nodes` en orden y `deviation [deg]` (el mayor desvío entre tramos). |
 | `warnings` | Avisos del flujo, de la selección y del despiece. |
+| `proposed_mesh` | Solo si la malla la propuso el programa (D-219): `layers` (`designation`, `spacing [mm]`, `angle [deg]`), `planes` y `plane_spacing [mm]`. |
 | `detailing` | La cartilla de la región, si el proyecto pide despiece (D-196). |
 | `checks` | Las verificaciones de F5b (D-192, D-193), con `member` (barra o nudo) y `case` (la combinación). Con `scenarios`, `member` lleva el escenario («E1/barra 3»). |
 | `scenarios` | Solo con `scenarios` (D-202): por escenario, `id` («VGA1 E1»), `scenario` («E1»), `status`, sus `combinations`, `flow`, `nodes`, `members`, `plates`, `reactions`, `ties` (cada tirante de su modelo con las barras de su tirante envolvente), `chains`, `warnings` y sus `checks`. Los campos del modelo de la región quedan vacíos. |

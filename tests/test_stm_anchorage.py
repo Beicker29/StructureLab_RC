@@ -43,7 +43,7 @@ def test_the_anchorage_order_matches_the_oracle(case: dict[str, Any]) -> None:
 
 
 def _cap_data(**column: Any) -> dict[str, Any]:
-    data = json.loads(frozen("aci_318_25", "cabezales", "cabezal_stm.json").read_text(encoding="utf-8"))
+    data = json.loads(frozen("aci_318_25", "cabezales", "cabezal_stm_escenarios.json").read_text(encoding="utf-8"))
     data["pile_caps"][0]["columns"][0].update(column)
     return data
 

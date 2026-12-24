@@ -164,6 +164,18 @@ def _stm_envelope(region: dict[str, Any]) -> list[Block]:
             {"kind": "table", "headers": ["Tirante", "Inicio (mm)", "Fin (mm)", "Escenarios", "Manda", "Ats,req (mm²)", "Barras",
                                           "Capas", "Extremo", "As (mm²)", "Largo (mm)", "Cabe", "Anulación"], "rows": rows}]
 
+
+def _proposed_mesh(region: dict[str, Any]) -> list[Block]:
+    """La malla distribuida que propone el programa (D-219); nada si la declaró el usuario."""
+    mesh = region.get("proposed_mesh")
+    if mesh is None:
+        return []
+    first = mesh["layers"][0]
+    return [{"kind": "p", "text": f"Malla distribuida propuesta (D-219): {first['designation']} c/{number(first['spacing [mm]'], 'mm')} mm "
+                                  f"horizontal y vertical, en {mesh['planes']} planos a {number(mesh['plane_spacing [mm]'], 'mm')} mm. Es "
+                                  "la de menor acero que cumple el refuerzo distribuido del perfil para cualquier dirección de biela."}]
+
+
 def stm_document(results: dict[str, Any], region: dict[str, Any], full: bool, figures: list[Path] | None = None,  # noqa: PLR0913
                  drawings: list[DrawingFigure] | None = None, *, scenario_figures: dict[str, list[Path]] | None = None) -> list[Block]:
     """Memoria de una región de bielas y tirantes (D-194): geometría y puntos proyectados, el modelo (nudos, barras con sus
@@ -180,7 +192,8 @@ def stm_document(results: dict[str, Any], region: dict[str, Any], full: bool, fi
         ("Modelo de bielas y tirantes", lambda _: [{"kind": "p", "text": _STM_SCENARIOS if region.get("scenarios") else _STM_JOINT},
                                                    *(_stm_scenarios(region, scenario_figures) if region.get("scenarios")
                                                      else _stm_model(region, figures))]),
-        ("Barras de los tirantes", lambda _: _stm_envelope(region) if region.get("scenarios") else _stm_ties(region)),
+        ("Barras de los tirantes", lambda _: [*(_stm_envelope(region) if region.get("scenarios") else _stm_ties(region)),
+                                              *_proposed_mesh(region)]),
         (_CHAPTER_TITLES["strut_and_tie"], lambda n: _chapter("strut_and_tie", n, items, full)),
         (_CHAPTER_TITLES["requirements"], lambda n: _requirements(items, n)),
         (_CHAPTER_TITLES["development"], lambda n: _chapter("development", n, items, full)),

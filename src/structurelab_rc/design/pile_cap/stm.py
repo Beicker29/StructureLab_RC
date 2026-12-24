@@ -16,7 +16,8 @@ Decisiones del usuario (plan de F7d):
   encima; las barras verticales se apoyan sobre toda la pila inferior y las del pilote terminan bajo la superior. Una pata que
   no cabe cambia de extremo o de barra.
 - **Malla de fondo** (fuera de las franjas): la regla mínima vigente de los cabezales (D-138/D-140): As = mín(As,min,
-  ρt·b·h) por franja de 1 m sin demanda de flexión, con la separación máxima del perfil y la menor barra permitida.
+  ρt·b·h) por franja de 1 m sin demanda de flexión, con la separación máxima del perfil y la menor barra permitida. Si con
+  las franjas no cumple las verificaciones por secciones (la franja central de un cabezal rectangular), más densa (D-217).
 - **Anulaciones** por posición, como en 2D (D-194): la franja cuyo eje pasa a menos de media separación de malla del
   punto toma las barras declaradas.
 """
@@ -30,6 +31,7 @@ from structurelab_rc.design.strut_and_tie.anchorage import ENDS, Anchored, Optio
 from structurelab_rc.design.strut_and_tie.ties import choose_bars
 from structurelab_rc.domain.basis import Basis
 from structurelab_rc.domain.footing.connection import Support
+from structurelab_rc.domain.footing.flexure import band_fills_width
 from structurelab_rc.domain.footing.mesh import layered_height, mat_rows, mat_stack, stacked_levels
 from structurelab_rc.domain.pile_cap.starters import (
     HOOKS,
@@ -258,7 +260,7 @@ def top_mesh(basis: Basis, cap: PileCap, bands: tuple[Band, ...], resists: Calla
     las barras de la malla solo fuera de ellas); si ninguna alcanza, la mayor barra a la separación mínima."""
     specs = {spec.designation: spec for spec in basis.bars}
     names = sorted((name for name in cap.stm.reinforcement.bars if name in specs), key=lambda name: specs[name].diameter_mm)
-    limit = min(basis.profile.footing.max_bar_spacing(cap.h), basis.profile.footing.shrinkage_temperature_max_spacing(cap.h))
+    limit = _max_spacing(basis, cap)
     for name in names:
         spacing = math.floor(limit / _SPACING_STEP) * _SPACING_STEP
         while spacing >= _MIN_SPACING:
@@ -266,6 +268,12 @@ def top_mesh(basis: Basis, cap: PileCap, bands: tuple[Band, ...], resists: Calla
                 return found
             spacing -= _SPACING_STEP
     return _background(cap, names[-1], _MIN_SPACING, bands)
+
+
+def _max_spacing(basis: Basis, cap: PileCap) -> float:
+    """La separación máxima de las barras de una malla del cabezal (mm): la de las mallas y la de retracción del perfil."""
+    footing = basis.profile.footing
+    return min(footing.max_bar_spacing(cap.h), footing.shrinkage_temperature_max_spacing(cap.h))
 
 
 def _background(cap: PileCap, designation: str, spacing: float, bands: tuple[Band, ...]) -> Mat:
@@ -281,7 +289,7 @@ def _mesh(basis: Basis, cap: PileCap, bands: tuple[Band, ...]) -> Mat:
     profile, materials = basis.profile, basis.materials
     specs = {spec.designation: spec for spec in basis.bars}
     options = sorted((specs[name] for name in cap.stm.reinforcement.bars if name in specs), key=lambda spec: spec.diameter_mm)
-    limit = min(profile.footing.max_bar_spacing(cap.h), profile.footing.shrinkage_temperature_max_spacing(cap.h))
+    limit = _max_spacing(basis, cap)
     ratio = profile.footing.shrinkage_temperature_ratio(materials.fy)
 
     def covers(mat: Mat) -> bool:
@@ -299,6 +307,44 @@ def _mesh(basis: Basis, cap: PileCap, bands: tuple[Band, ...]) -> Mat:
                 return found
             spacing -= _SPACING_STEP
     return _background(cap, options[-1].designation, _MIN_SPACING, bands)
+
+
+_BY_AREA = ("Flexion", "Acero minimo", "Franja central", "Fuera de la franja central")  # lo que resuelve una malla más densa
+
+
+def bottom_mesh(basis: Basis, cap: PileCap, bands: tuple[Band, ...], failing: Callable[[Mat], Sequence[str]] | None = None) -> Mat:
+    """La malla inferior (D-217, decisión del usuario: el STM propone todo el refuerzo): la de fondo (`_mesh`) y, si sus
+    verificaciones por secciones no cumplen (failing da los nombres de las que fallan), con las barras más juntas en la dirección
+    que lo pide, de 25 en 25 mm: solo las de la franja central (band_spacing) si es ella la que falta, y todas si no. Al llegar a
+    la separación mínima, la barra siguiente. Si ninguna alcanza, la mayor barra a la separación mínima."""
+    base = _mesh(basis, cap, bands)
+    mat = base
+    while failing is not None and (names := [name for name in failing(mat) if name.startswith(_BY_AREA)]):
+        denser = mat.model_copy(update={direction: _denser(basis, cap, (mat, base), direction, own) for direction in ("x", "y")
+                                        if (own := [name for name in names if name.endswith(f"(barras {direction})")])})
+        if denser == mat:
+            break
+        mat = denser
+    return mat
+
+
+def _denser(basis: Basis, cap: PileCap, mats: tuple[Mat, Mat], direction: str, names: Sequence[str]) -> BarSet:
+    """Las barras de una dirección con el paso siguiente de `bottom_mesh`; mats = (la malla actual, la de fondo)."""
+    own: BarSet = getattr(mats[0], direction)
+    central = all(name.startswith("Franja central") for name in names) and not band_fills_width(
+        cap, mat_rows(cap.model_copy(update={"bottom": mats[0]}), mats[0], basis.bars)[direction])
+    current = (own.band_spacing or own.spacing) if central else own.spacing
+    if current - _SPACING_STEP >= _MIN_SPACING:
+        return own.model_copy(update={"band_spacing" if central else "spacing": current - _SPACING_STEP})
+    specs = {spec.designation: spec for spec in basis.bars}
+    larger = sorted((specs[name] for name in cap.stm.reinforcement.bars
+                     if name in specs and specs[name].diameter_mm > specs[own.designation].diameter_mm), key=lambda spec: spec.diameter_mm)
+    if not larger:
+        return own
+    first: BarSet = getattr(mats[1], direction)  # la barra siguiente empieza con al menos el acero de la malla de fondo
+    equal = first.spacing * larger[0].area_mm2 / specs[first.designation].area_mm2
+    spacing = min(_max_spacing(basis, cap), math.floor(equal / _SPACING_STEP) * _SPACING_STEP)
+    return first.model_copy(update={"designation": larger[0].designation, "spacing": spacing})
 
 
 def _depths(cap: PileCap, bands: list[ProposedBand], specs: dict[str, RebarSpec], layer_spacing: float,
@@ -551,11 +597,13 @@ def _band_choice(basis: Basis, cap: PileCap, item: _Chain, pick: tuple[tuple[str
 
 
 def propose(basis: Basis, cap: PileCap, layouts: Sequence[LayoutResult], stresses: LpStresses,  # noqa: PLR0913, PLR0914
-            levels: tuple[float, ...], *, available: Mapping[tuple[int, int], float] | None = None) -> CapReinforcement:
+            levels: tuple[float, ...], *, available: Mapping[tuple[int, int], float] | None = None,
+            failing: Callable[[Mat], Sequence[str]] | None = None) -> CapReinforcement:
     """El armado que propone el STM para los layouts del cabezal (D-201): uno con un solo modelo o uno por escenario, con
     las franjas de su envolvente (D-202). Con available ((escenario, barra) → el largo disponible para anclar que midió la
     verificación), el extremo y el diámetro de cada franja (D-203); sin él, el extremo provisional. levels son las cotas de
-    las capas inferior y superior y, con la columna en tracción, la de la intermedia (D-210)."""
+    las capas inferior y superior y, con la columna en tracción, la de la intermedia (D-210). failing son las verificaciones por
+    secciones que no cumple una malla inferior (D-217); sin él, la de fondo."""
     bottom = levels[0]
     middle = levels[2] if len(levels) == len(FACES) else None
     tolerance = math.tan(math.radians(cap.stm.chain_angle))
@@ -599,13 +647,13 @@ def propose(basis: Basis, cap: PileCap, layouts: Sequence[LayoutResult], stresse
     bands = {face: tuple(Band(start=b.start, end=b.end, width=b.width, designation=b.designation, count=b.count, layers=b.layers,
                               layer_spacing=layer_spacing, level=b.level, bar_end=b.bar_end, required=b.required)
                          for b in proposed if b.face == face) for face in FACES}
-    bottom_mesh = _mesh(basis, cap, bands["inferior"])
-    verticals, vertical_ties, given = _verticals(basis, cap.model_copy(update={"bottom": bottom_mesh}), demanded, bottom)
+    lower = bottom_mesh(basis, cap, bands["inferior"], failing)
+    verticals, vertical_ties, given = _verticals(basis, cap.model_copy(update={"bottom": lower}), demanded, bottom)
     for scenario, own in enumerate(vertical_ties):
         scenario_ties[scenario].update(own)
-    top_mesh = _mesh(basis, cap, bands["superior"]) if bands["superior"] else None
+    upper = _mesh(basis, cap, bands["superior"]) if bands["superior"] else None
     scenario_chains = tuple(tuple(item.chain for item in chains_of) for chains_of in per)
-    return CapReinforcement(tuple(proposed), tuple(verticals), bottom_mesh, top_mesh, scenario_ties[0] if scenario_ties else {},
+    return CapReinforcement(tuple(proposed), tuple(verticals), lower, upper, scenario_ties[0] if scenario_ties else {},
                             scenario_chains[0] if scenario_chains else (), (*warnings, *given.warnings), tuple(scenario_ties),
                             scenario_chains, given.dowels, given.pile_anchorage,
                             BandLayer(level=middle, bands=bands[FACES[2]]) if middle is not None and bands[FACES[2]] else None,

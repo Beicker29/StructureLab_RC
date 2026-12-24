@@ -1,8 +1,8 @@
 """El cabezal con el STM por escenarios (fase F8a-1, D-202): un modelo 3D por escenario y las franjas de la envolvente (un
 tirante en la misma posición en varios escenarios lleva una sola franja con el mayor Ats,req). Con más de un escenario,
-el analista declara stm.combinations ("joint" o "scenarios").
+no hace falta declararlo y el modelo único (joint) no se admite (D-218).
 
-Caso: el cabezal_stm congelado (cuatro pilotes, una columna) con tres combinaciones mayoradas que no son proporcionales:
+Caso: el cabezal_stm_escenarios congelado (cuatro pilotes, una columna) con tres combinaciones mayoradas que no son proporcionales:
 gravedad y el sismo en x en los dos sentidos.
 """
 
@@ -24,8 +24,8 @@ BARS = load_engine().bars
 LEVEL_TOLERANCE = 5.0  # mm: el nivel de los nudos y el centroide de las franjas (D-201)
 
 
-def _data(method: str | None) -> dict[str, Any]:
-    data = json.loads(frozen("aci_318_25", "cabezales", "cabezal_stm.json").read_text(encoding="utf-8"))
+def _data(method: str | None = None) -> dict[str, Any]:
+    data = json.loads(frozen("aci_318_25", "cabezales", "cabezal_stm_escenarios.json").read_text(encoding="utf-8"))
     cap = data["pile_caps"][0]
     cap["stm"].pop("combinations", None)
     if method is not None:
@@ -43,16 +43,20 @@ def _data(method: str | None) -> dict[str, Any]:
     return data
 
 
-def test_the_cap_method_is_required_with_several_scenarios() -> None:
+def test_a_cap_always_has_one_model_per_scenario() -> None:
+    """D-218: sin declararlo, scenarios; el modelo único da un error que lo explica."""
+    cap = validate_input(_data(), Project).pile_caps[0]
+    assert cap.stm.combinations == "scenarios" and len(cap.scenarios()) == 3
+    assert validate_input(_data("scenarios"), Project).pile_caps[0] == cap
     with pytest.raises(ProjectLoadError) as error:
-        validate_input(_data(None), Project)
+        validate_input(_data("joint"), Project)
     text = str(error.value.errors)
-    assert "joint" in text and "scenarios" in text
+    assert "joint" in text and "D-218" in text
 
 
 @pytest.fixture(scope="module")
 def stm() -> Any:
-    project = validate_input(_data("scenarios"), Project)
+    project = validate_input(_data(), Project)
     basis = Basis(PROFILES[project.profile], project.materials, BARS, project.seismic.level)
     cap, soil = project.pile_caps[0], project.pile_soil
     assert soil is not None

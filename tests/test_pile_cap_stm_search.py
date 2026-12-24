@@ -40,7 +40,7 @@ def _data(**design: Any) -> dict[str, Any]:
     data["caps"] = data["caps"][:1]
     # D-213: con el STM se declaran las barras; D-215: con 500 el concreto bajo la columna no resiste
     data["caps"][0]["column"].update(cx=600.0, cy=600.0, bars={"designation": "#8", "count": 8})
-    data["pile_cap_design"] |= {"method": "stm", "stm": {"combinations": "joint"}, "fc_options": [28.0], "max_piles": 6,
+    data["pile_cap_design"] |= {"method": "stm", "stm": {}, "fc_options": [28.0], "max_piles": 6,
                                 "h_min": 800.0, "h_max": 1100.0, "h_step": 100.0, **design}
     return data
 
@@ -66,9 +66,11 @@ def test_stm_design_requires_detailing() -> None:
         PileCapDesignProject.model_validate(data)
 
 
-def test_stm_design_requires_combinations() -> None:
-    with pytest.raises(ValidationError, match="combinations"):
-        PileCapDesignProject.model_validate(_data(stm={}))
+def test_stm_design_uses_one_model_per_scenario() -> None:
+    """D-218: no hace falta declararlo y el modelo único no se admite."""
+    assert PileCapDesignProject.model_validate(_data(stm={})).pile_cap_design.stm.combinations == "scenarios"
+    with pytest.raises(ValidationError, match="D-218"):
+        PileCapDesignProject.model_validate(_data(stm={"combinations": "joint"}))
 
 
 def test_stm_design_requires_the_column_bars() -> None:
@@ -88,7 +90,7 @@ def test_stm_data_lets_the_stm_propose_the_reinforcement() -> None:
     assert "search_time_limit" not in data["stm"]
     assert data["stm"]["reinforcement"]["bars"] == list(ctx.design.bars)  # sin declararlas, las barras del diseño
     cap = PileCap.model_validate(data)
-    assert cap.method == "stm" and cap.stm.combinations == "joint"
+    assert cap.method == "stm" and cap.stm.combinations == "scenarios"
 
 
 # --- Clasificación de los descartes ---
@@ -186,7 +188,7 @@ def test_parallel_evaluation_gives_the_same_result() -> None:
 
 
 def test_time_limit_keeps_the_best_found_and_lists_the_rest() -> None:
-    ctx = _context(_data(stm={"combinations": "joint", "search_time_limit": 2.5}))
+    ctx = _context(_data(stm={"search_time_limit": 2.5}))
     now = [0.0]
 
     def timed(ctx: search.Context, candidate: search._Candidate) -> search.CapSolution | stm_search.Discard:
@@ -206,7 +208,7 @@ def test_time_limit_keeps_the_best_found_and_lists_the_rest() -> None:
 
 
 def test_without_any_solution_by_the_time_limit_the_design_fails() -> None:
-    ctx = _context(_data(stm={"combinations": "joint", "search_time_limit": 1e-9}))
+    ctx = _context(_data(stm={"search_time_limit": 1e-9}))
     result = stm_search.design_caps(ctx, evaluate=_fake, clock=iter(range(10**6)).__next__)
     assert result.fc is None
     design = result.options[0][1][0]
@@ -269,7 +271,7 @@ def test_candidate_cost_matches_oracle(oracle: dict[str, Any]) -> None:
 def test_time_limit_is_shared_among_the_caps() -> None:
     """El tope se reparte: cada cabezal y f'c recibe el tiempo que queda entre los que faltan, así que el primero no deja
     sin evaluar a los siguientes (medición de F8b, D-209)."""
-    data = _data(stm={"combinations": "joint", "search_time_limit": 10.0})
+    data = _data(stm={"search_time_limit": 10.0})
     data["caps"] = [data["caps"][0], {**data["caps"][0], "id": "CP2"}]
     ctx = _context(data)
     now = [0.0]

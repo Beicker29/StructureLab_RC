@@ -1,0 +1,202 @@
+[
+ {
+  "profile": "aci-318-25",
+  "thickness": 200.0,
+  "side_cover": 40.0,
+  "bars": [
+   "#3",
+   "#4",
+   "#5"
+  ],
+  "expected": {
+   "designation": "#3",
+   "spacing": 275.0,
+   "planes": 2,
+   "plane_spacing": 110.5,
+   "ratio": 0.0025818181818181817
+  }
+ },
+ {
+  "profile": "aci-318-25",
+  "thickness": 300.0,
+  "side_cover": 50.0,
+  "bars": [
+   "#3",
+   "#4",
+   "#5"
+  ],
+  "expected": {
+   "designation": "#3",
+   "spacing": 175.0,
+   "planes": 2,
+   "plane_spacing": 190.5,
+   "ratio": 0.0027047619047619047
+  }
+ },
+ {
+  "profile": "aci-318-25",
+  "thickness": 450.0,
+  "side_cover": 50.0,
+  "bars": [
+   "#4",
+   "#5"
+  ],
+  "expected": {
+   "designation": "#4",
+   "spacing": 225.0,
+   "planes": 2,
+   "plane_spacing": 337.3,
+   "ratio": 0.0025481481481481483
+  }
+ },
+ {
+  "profile": "aci-318-25",
+  "thickness": 600.0,
+  "side_cover": 50.0,
+  "bars": [
+   "#3",
+   "#4",
+   "#5"
+  ],
+  "expected": {
+   "designation": "#5",
+   "spacing": 250.0,
+   "planes": 2,
+   "plane_spacing": 484.1,
+   "ratio": 0.0026533333333333335
+  }
+ },
+ {
+  "profile": "aci-318-25",
+  "thickness": 900.0,
+  "side_cover": 75.0,
+  "bars": [
+   "#3",
+   "#4",
+   "#5"
+  ],
+  "expected": {
+   "designation": "#5",
+   "spacing": 250.0,
+   "planes": 3,
+   "plane_spacing": 367.05,
+   "ratio": 0.0026533333333333335
+  }
+ },
+ {
+  "profile": "aci-318-25",
+  "thickness": 2000.0,
+  "side_cover": 75.0,
+  "bars": [
+   "#3",
+   "#4"
+  ],
+  "expected": {
+   "designation": "#4",
+   "spacing": 125.0,
+   "planes": 5,
+   "plane_spacing": 459.325,
+   "ratio": 0.00258
+  }
+ },
+ {
+  "profile": "nsr-10",
+  "thickness": 200.0,
+  "side_cover": 40.0,
+  "bars": [
+   "#3",
+   "#4",
+   "#5"
+  ],
+  "expected": {
+   "designation": "#3",
+   "spacing": 225.0,
+   "planes": 2,
+   "plane_spacing": 110.5,
+   "ratio": 0.0031555555555555555
+  }
+ },
+ {
+  "profile": "nsr-10",
+  "thickness": 300.0,
+  "side_cover": 50.0,
+  "bars": [
+   "#3",
+   "#4",
+   "#5"
+  ],
+  "expected": {
+   "designation": "#4",
+   "spacing": 275.0,
+   "planes": 2,
+   "plane_spacing": 187.3,
+   "ratio": 0.0031272727272727272
+  }
+ },
+ {
+  "profile": "nsr-10",
+  "thickness": 450.0,
+  "side_cover": 50.0,
+  "bars": [
+   "#4",
+   "#5"
+  ],
+  "expected": {
+   "designation": "#5",
+   "spacing": 275.0,
+   "planes": 2,
+   "plane_spacing": 334.1,
+   "ratio": 0.003216161616161616
+  }
+ },
+ {
+  "profile": "nsr-10",
+  "thickness": 600.0,
+  "side_cover": 50.0,
+  "bars": [
+   "#3",
+   "#4",
+   "#5"
+  ],
+  "expected": {
+   "designation": "#5",
+   "spacing": 200.0,
+   "planes": 2,
+   "plane_spacing": 484.1,
+   "ratio": 0.0033166666666666665
+  }
+ },
+ {
+  "profile": "nsr-10",
+  "thickness": 900.0,
+  "side_cover": 75.0,
+  "bars": [
+   "#3",
+   "#4",
+   "#5"
+  ],
+  "expected": {
+   "designation": "#5",
+   "spacing": 125.0,
+   "planes": 2,
+   "plane_spacing": 734.1,
+   "ratio": 0.0035377777777777777
+  }
+ },
+ {
+  "profile": "nsr-10",
+  "thickness": 2000.0,
+  "side_cover": 75.0,
+  "bars": [
+   "#3",
+   "#4"
+  ],
+  "expected": {
+   "designation": "#4",
+   "spacing": 100.0,
+   "planes": 5,
+   "plane_spacing": 459.325,
+   "ratio": 0.003225
+  }
+ }
+]

@@ -11,31 +11,9 @@ neutras que después reutilizan las vigas.
 
 ## Siguiente
 
-**Prioridad actual (decisión del usuario, 2026-12-04): módulo de bielas y tirantes (STM)** (D-184; plan, fases y
-criterios en [docs/stm/SPEC.md](stm/SPEC.md)). Falta, en este orden:
+El módulo de bielas y tirantes (STM) está terminado (D-184 a D-220); sus límites conocidos están en D-220.
 
-1. **Anclaje de los tirantes pequeños** (decisión del usuario, 2026-12-23): a los verticales sobre los pilotes, de muy poca fuerza, se
-   les exige la longitud de anclaje completa, y eso descarta alturas de cabezal.
-2. **Un solo modelo para todas las combinaciones (`combinations: joint`)** en un cabezal con momento: propone decenas de franjas en
-   muchos niveles, que no se pueden construir (D-216). Decidir si se deja, se limita o se quita.
-3. **F5c, combinaciones desde cargas base:** diferida hasta después de F6 (decisión del usuario, 2026-12-09).
-4. **Costo de las regiones 2D:** aplazado (D-211).
-
-Abiertos del STM 3D (D-203, D-204), para el diagnóstico (medidos en D-209):
-
-- **Cruces por ancho entre bielas:** quedan como FAIL de cabida. Ninguna vía medida (nudo en el cruce con reconexión,
-  lazo externo de HG15, prohibir la biela más débil, subir `joint_fraction`) terminó sin cruces con el volumen ≤ 5 %.
-  En F8b ninguna candidata se descartó solo por ellos.
-- **Ángulos biela–tirante menores de 25°** en los nudos de los pilotes, por geometría (D-203).
-- **Biela y tirante superpuestos** en la placa de la columna, **anclajes** de tirantes que terminan en nudos interiores y
-  un **tirante vertical** a media altura bajo la columna (causas 4 a 6 de D-204).
-- **Interferencia en planta** entre las barras verticales (de la columna, pasadores y pilotes) y las franjas y mallas: no se
-  verifica, y la memoria lo dice (D-213).
-- **Tiempo del diseño con el sismo completo:** de 4 a 9 min (D-214), sin otra ronda de velocidad por ahora (decisión del usuario).
-  Lo que queda lento: los intentos con las barras de la columna cuando no se anclan en ningún nivel, y el paso al LP completo
-  cuando el conjunto inicial de barras no tiene solución (de 15 a 25 s por pasada).
-
-Después, el usuario elige entre:
+El usuario elige entre:
 
 1. Las etapas B2 y B3 del diseño del muro.
 2. Cerrar lo pendiente de cabezales (ver [Cabezales](#cabezales-sobre-pilotes)).
@@ -83,6 +61,11 @@ Después, el usuario elige entre:
     - en AutoCAD, los cortes: el gancho sobre la pila inferior, la línea de cada grupo y la orientación de las patas;
     - en DL-NET, el largo de los arranques de la columna y de los pasadores;
     - si las barras de la columna de los ejemplos (12 #8 y 8 #8, ilustrativas) son razonables.
+11. Refuerzo que propone el STM (D-217 a D-219):
+    - con `cabezales/una_columna/diseno_cabezal_stm.json` de ACI, el cabezal de tres pilotes que ahora elige: el triángulo, sus franjas
+      oblicuas y la malla, en la memoria y en AutoCAD;
+    - con una región 2D sin `mesh` (p. ej. `stm/viga_gran_altura.json` quitándole ese campo), si la malla distribuida propuesta es
+      razonable y si las barras por omisión (`#3`, `#4`, `#5`) son las que usa.
 
 ## Cimentaciones
 
@@ -210,6 +193,8 @@ N unidades (D-159); sus estribos, la convención de D-160.
 
 ## Diferido
 
+- STM (D-220): el anclaje de las barras verticales con la sección crítica de TxDOT 0-6953-1; las combinaciones desde cargas base (F5c), que
+  exige una excepción a la regla «no se generan combinaciones»; el costo de las regiones 2D (D-211).
 - Algoritmo genético: para la geometría de la zapata combinada y la T (con el refuerzo determinista actual y la cota de
   costo del concreto) y como mejora de la calidad del óptimo del diseño por tipologías, no del tiempo.
 - Refactor del muro (revisión del subagente revisor-normativo, 2026-12-02): `heel_loads` y `wall_resultant` reciben el

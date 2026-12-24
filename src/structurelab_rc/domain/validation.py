@@ -232,6 +232,7 @@ def _stm_errors(region: StmRegion, specs: dict[str, RebarSpec]) -> Iterator[Stru
     """Las barras de una región de bielas y tirantes (D-194) están en el catálogo: las permitidas para los tirantes, las de
     las anulaciones y las de la malla distribuida."""
     used = [("permitida para los tirantes", name) for name in region.reinforcement.bars]
+    used += [("permitida para la malla distribuida", name) for name in region.reinforcement.mesh_bars]
     used += [("de una anulación de tirante", override.designation) for override in region.reinforcement.overrides]
     used += [("de la malla distribuida", layer.designation) for layer in (region.mesh.layers if region.mesh else ())]
     for role, name in used:

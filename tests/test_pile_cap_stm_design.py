@@ -36,7 +36,7 @@ def _cap(piles: list[dict[str, float]], size: tuple[float, float, float], column
          **changes: Any) -> dict[str, Any]:
     """Un cabezal de prueba con method = "stm" (sin malla), una combinación de gravedad y nivel ordinario: size = (lx, ly,
     h), column = lado de la columna, load = (D, L) en kN."""
-    data = json.loads(frozen("aci_318_25", "cabezales", "cabezal_stm.json").read_text(encoding="utf-8"))
+    data = json.loads(frozen("aci_318_25", "cabezales", "cabezal_stm_escenarios.json").read_text(encoding="utf-8"))
     cap = data["pile_caps"][0]
     for key in ("bottom", "top"):
         cap.pop(key, None)

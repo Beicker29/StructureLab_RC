@@ -7,7 +7,6 @@ from typing import Any
 from structurelab_rc.reporting.document.common import (
     _CHAPTER_TITLES,
     _END_NAMES,
-    _STM_JOINT,
     _STM_SCENARIOS,
     Block,
     DrawingFigure,
@@ -205,6 +204,8 @@ def _cap_notes(cap: dict[str, Any]) -> tuple[tuple[str, ...], tuple[str, ...]]:
         return _CAP_CONVENTIONS, _CAP_LIMITATIONS
     return (*_CAP_CONVENTIONS, *_CAP_STM_CONVENTIONS), _CAP_STM_LIMITATIONS
 
+_ONE_SCENARIO = ("Todos los casos mayorados son proporcionales entre sí: forman un solo escenario y comparten el modelo de bielas y "
+                 "tirantes (D-202).")
 _ROWS = {"diagonal_tension_checked": "fila (e) de la Tabla 23.4.3(a), βs = 0.75 (cumple 23.4.4 en las dos direcciones)",
          "other": "fila (f) de la Tabla 23.4.3(a), βs = 0.4 (sin malla ni 23.4.4)",
          "bottle_unreinforced": "C-A.3.2.2(b), βs = 0.60λ (C.15.5.3)"}
@@ -235,7 +236,7 @@ def _cap_stm_model(stm: dict[str, Any]) -> list[Block]:
             "distancia de la cara superior; es conservador frente a MNL-17 E5 (29 in con este criterio, 29.5 in en el libro). "
             f"Bielas interiores: {_ROWS.get(stm['row'], stm['row'] or '–')}.")
     blocks: list[Block] = [{"kind": "p", "text": text},
-                           {"kind": "p", "text": _STM_SCENARIOS if stm.get("scenarios") else _STM_JOINT}]
+                           {"kind": "p", "text": _STM_SCENARIOS if stm.get("scenarios") else _ONE_SCENARIO}]
     blocks += [{"kind": "alert", "text": warning} for warning in stm["warnings"]]
     if "column_entry" in stm:
         blocks += _column_entry(stm["column_entry"], len({item["column"] for item in stm["column_entry"]}) > 1)

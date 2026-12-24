@@ -28,7 +28,7 @@ from pydantic import (
 
 from structurelab_rc.model.footing import N_MM3_PER_KN_M3, N_PER_KN, BandLayer, Column, FootingBody, FootingLoad, _Input
 from structurelab_rc.model.reinforcement import BarEnd
-from structurelab_rc.model.scenarios import proportional_groups, required_method
+from structurelab_rc.model.scenarios import proportional_groups
 
 MAX_PILES = 16  # alcance: cabezales de hasta 16 pilotes (decisión del usuario, D-152)
 _PROVISIONAL_SPACING = 300.0  # mm: la malla provisional del cabezal con method = stm, que el STM reemplaza (D-201)
@@ -200,9 +200,8 @@ class CapStmReinforcement(_Input):
 class CapStmOptions(_Input):
     """El STM del cabezal (D-200, D-201): separación máxima de la malla de nudos (300 mm por omisión, por las mediciones de
     D-198), fracción de longitud de nudo (D-188), optimización geométrica (D-189), tope de la GO (s), desvío máximo (°)
-    de una cadena de tirantes (D-196) y de un tirante vertical, el refuerzo que propone (D-201) y el método de las
-    combinaciones (D-202): joint (un solo modelo) o scenarios (un modelo por escenario y las franjas envolventes),
-    obligatorio con más de un escenario."""
+    de una cadena de tirantes (D-196) y de un tirante vertical y el refuerzo que propone (D-201). Siempre es un modelo por
+    escenario con las franjas envolventes (D-202): combinations se puede omitir y solo admite scenarios (D-218)."""
 
     grid_spacing: PositiveFloat = 300.0
     joint_fraction: NonNegativeFloat = 0.06
@@ -210,7 +209,15 @@ class CapStmOptions(_Input):
     time_limit: PositiveFloat = 600.0
     chain_angle: float = Field(default=5.0, ge=0.0, lt=45.0)
     reinforcement: CapStmReinforcement = CapStmReinforcement()
-    combinations: Literal["joint", "scenarios"] | None = None
+    combinations: Literal["scenarios"] = "scenarios"
+
+    @field_validator("combinations", mode="before")
+    @classmethod
+    def _one_model_per_scenario(cls, value: Any) -> Any:
+        if value == "joint":
+            raise ValueError("un cabezal no admite combinations = \"joint\": un solo modelo para todas las combinaciones propone un "
+                             "refuerzo que no se puede construir (D-218); quite el campo o declare \"scenarios\"")
+        return value
 
 
 def _case_key(load: FootingLoad) -> tuple[float, float, bool]:
@@ -286,9 +293,6 @@ class PileCap(FootingBody):
             raise ValueError(f"el cabezal '{self.id}' declara franjas (bands): solo las propone el STM (method = stm, D-201)")
         if self.method != "stm" and self.middle is not None:
             raise ValueError(f"el cabezal '{self.id}' declara la capa intermedia (middle): solo la propone el STM (D-210)")
-        count = len(self.scenarios())
-        if self.method == "stm" and count > 1 and self.stm.combinations is None:
-            raise ValueError(required_method(f"el cabezal '{self.id}'", count))
         return self
 
     def scenarios(self) -> tuple[tuple[int, ...], ...]:

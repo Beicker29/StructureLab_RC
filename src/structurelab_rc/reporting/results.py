@@ -228,8 +228,7 @@ def cap_stm_data(model: CapStm) -> dict[str, Any]:
     """El STM del cabezal (D-200, D-201): la fila de las bielas interiores, los niveles de los nudos, si el perfil lo
     permite, los casos, el modelo (nudos, barras con sus fuerzas por caso, placas), el armado que propone (franjas,
     verticales y malla de fondo), ACI 23.4.4 por cara y los avisos."""
-    method = (model.cap.stm.combinations if model.cap is not None else None) or "joint"
-    data: dict[str, Any] = {"status": model.status.value, "permitted": model.permitted, "row": model.row, "method": method,
+    data: dict[str, Any] = {"status": model.status.value, "permitted": model.permitted, "row": model.row, "method": "scenarios",
                             "levels [mm]": [significant(value) for value in model.levels], "cases": list(model.cases),
                             "nodes": [], "members": [], "plates": [], "reinforcement": _proposal_data(model),
                             "diagonal_tension": [{"case": item.case, "direction": "xy"[item.axis], "face": item.face,
@@ -538,6 +537,10 @@ def stm_region_data(checks: list[Check], analysis: RegionAnalysis, selection: Ti
         "warnings": [*analysis.warnings, *selection.warnings],
         "checks": [_stm_check(region, check) for check in checks],
     }
+    if analysis.proposed_mesh and region.mesh is not None:  # D-219
+        data["proposed_mesh"] = {"layers": [{"designation": layer.designation, "spacing [mm]": significant(layer.spacing),
+                                             "angle [deg]": layer.angle} for layer in region.mesh.layers],
+                                 "planes": region.mesh.planes, "plane_spacing [mm]": significant(region.mesh.plane_spacing)}
     if not analysis.scenarios:
         return data
     scenarios = []

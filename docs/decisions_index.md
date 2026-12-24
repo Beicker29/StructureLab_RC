@@ -4,7 +4,7 @@ Generado por `tools/make_decisions_index.py` a partir de [decisions.md](decision
 actualizarlo: `python tools/make_decisions_index.py`. El tema sale de palabras clave del título: es una guía para
 buscar, no una clasificación oficial. La línea es la del encabezado en decisions.md.
 
-216 decisiones y 2 consultas abiertas.
+220 decisiones y 2 consultas abiertas.
 
 ## Decisiones por número
 
@@ -226,11 +226,15 @@ buscar, no una clasificación oficial. La línea es la del encabezado en decisio
 | [D-214](decisions.md#d-214-tiempo-del-diseño-stm-del-cabezal-escenarios-sin-repetir-y-en-paralelo-con-resultados-idénticos) | tiempo del diseño STM del cabezal: escenarios sin repetir y en paralelo, con resultados idénticos | Cabezal sobre pilotes | 7214 |
 | [D-215](decisions.md#d-215-la-columna-entra-al-stm-del-cabezal-por-el-bloque-de-compresión) | la columna entra al STM del cabezal por el bloque de compresión | Cabezal sobre pilotes | 7262 |
 | [D-216](decisions.md#d-216-stm-del-cabezal-las-barras-inferiores-suben-hasta-los-nudos-cuando-las-pasadas-oscilan) | STM del cabezal, las barras inferiores suben hasta los nudos cuando las pasadas oscilan | Cabezal sobre pilotes | 7350 |
+| [D-217](decisions.md#d-217-stm-del-cabezal-la-malla-propuesta-cumple-la-franja-central) | STM del cabezal, la malla propuesta cumple la franja central | Cabezal sobre pilotes | 7392 |
+| [D-218](decisions.md#d-218-stm-del-cabezal-siempre-un-modelo-por-escenario) | STM del cabezal, siempre un modelo por escenario | Cabezal sobre pilotes | 7416 |
+| [D-219](decisions.md#d-219-regiones-de-bielas-y-tirantes-en-2d-el-programa-propone-la-malla-distribuida) | regiones de bielas y tirantes en 2D, el programa propone la malla distribuida | General y arquitectura | 7445 |
+| [D-220](decisions.md#d-220-cierre-del-módulo-stm-anclaje-como-está-y-lo-que-queda-fuera) | cierre del módulo STM: anclaje como está y lo que queda fuera | General y arquitectura | 7465 |
 
 ## Decisiones por tema
 
 - **Muro de contención** (9): D-173, D-175, D-176, D-177, D-179, D-180, D-181, D-183, D-207
-- **Cabezal sobre pilotes** (18): D-138, D-140, D-141, D-143, D-145, D-152, D-166, D-200, D-201, D-203, D-205, D-209, D-210, D-212, D-213, D-214, D-215, D-216
+- **Cabezal sobre pilotes** (20): D-138, D-140, D-141, D-143, D-145, D-152, D-166, D-200, D-201, D-203, D-205, D-209, D-210, D-212, D-213, D-214, D-215, D-216, D-217, D-218
 - **Diseño por tipologías** (12): D-069, D-074, D-075, D-077, D-078, D-111, D-146, D-153, D-155, D-157, D-171, D-172
 - **Zapata combinada y T invertida** (43): D-080, D-081, D-082, D-084, D-085, D-088, D-091, D-093, D-094, D-095, D-099, D-101, D-103, D-104, D-106, D-107, D-108, D-109, D-110, D-112, D-113, D-114, D-115, D-116, D-117, D-118, D-119, D-120, D-122, D-136, D-142, D-148, D-149, D-151, D-154, D-156, D-158, D-163, D-164, D-165, D-167, D-169, D-170
 - **Zapata aislada y suelo** (20): D-052, D-053, D-054, D-055, D-056, D-059, D-061, D-063, D-065, D-070, D-072, D-079, D-083, D-086, D-092, D-125, D-126, D-128, D-130, D-168
@@ -238,11 +242,11 @@ buscar, no una clasificación oficial. La línea es la del encabezado en decisio
 - **Memoria y resultados** (7): D-050, D-058, D-068, D-100, D-102, D-105, D-195
 - **Vigas** (27): D-005, D-009, D-015, D-019, D-020, D-021, D-022, D-024, D-025, D-026, D-027, D-032, D-033, D-034, D-036, D-038, D-046, D-047, D-060, D-062, D-064, D-087, D-089, D-090, D-123, D-124, D-131
 - **Entrada, ETABS y ejemplos** (15): D-003, D-013, D-018, D-023, D-042, D-044, D-051, D-073, D-096, D-098, D-135, D-137, D-139, D-144, D-182
-- **General y arquitectura** (44): D-001, D-002, D-004, D-006, D-007, D-008, D-010, D-011, D-012, D-014, D-016, D-017, D-028, D-029, D-030, D-031, D-039, D-041, D-043, D-049, D-057, D-067, D-071, D-076, D-121, D-174, D-178, D-184, D-185, D-186, D-187, D-188, D-189, D-190, D-191, D-192, D-193, D-197, D-198, D-199, D-202, D-204, D-206, D-211
+- **General y arquitectura** (46): D-001, D-002, D-004, D-006, D-007, D-008, D-010, D-011, D-012, D-014, D-016, D-017, D-028, D-029, D-030, D-031, D-039, D-041, D-043, D-049, D-057, D-067, D-071, D-076, D-121, D-174, D-178, D-184, D-185, D-186, D-187, D-188, D-189, D-190, D-191, D-192, D-193, D-197, D-198, D-199, D-202, D-204, D-206, D-211, D-219, D-220
 
 ## Consultas abiertas
 
 | Consulta | Título | Elemento o tema | Línea |
 | --- | --- | --- | --- |
-| [C-017](decisions.md#c-017-presión-del-suelo-bajo-una-combinada-trapezoidal-o-en-planta-t-fase-b-de-d-163) | presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163) | Zapata combinada y T invertida | 7394 |
-| [C-016](decisions.md#c-016-páginas-restantes-de-la-fe-de-erratas-del-aci-318-25-si) | páginas restantes de la fe de erratas del ACI 318-25 (SI) | General y arquitectura | 7415 |
+| [C-017](decisions.md#c-017-presión-del-suelo-bajo-una-combinada-trapezoidal-o-en-planta-t-fase-b-de-d-163) | presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163) | Zapata combinada y T invertida | 7486 |
+| [C-016](decisions.md#c-016-páginas-restantes-de-la-fe-de-erratas-del-aci-318-25-si) | páginas restantes de la fe de erratas del ACI 318-25 (SI) | General y arquitectura | 7507 |

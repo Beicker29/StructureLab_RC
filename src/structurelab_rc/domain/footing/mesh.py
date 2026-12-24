@@ -35,6 +35,8 @@ class BarRow:
     band_positions: tuple[float, ...]
     extra_area: float = 0.0  # las franjas del cabezal en esta dirección, Σ As·cos²θ (Wood–Armer, D-201)
     mesh_depth: float | None = None  # con franjas, la d de las barras de la malla; depth es la del conjunto (D-213)
+    band_extra: float = 0.0  # la parte de extra_area de las franjas que caen enteras en la franja central (D-217)
+    split_extra: float = 0.0  # y la de las que cruzan su borde, que no cuenta ni dentro ni fuera de ella (D-217)
 
     @property
     def area(self) -> float:
@@ -42,7 +44,12 @@ class BarRow:
 
     @property
     def band_area(self) -> float:
-        return len(self.band_positions) * self.bar_area
+        return len(self.band_positions) * self.bar_area + self.band_extra
+
+    @property
+    def outside_area(self) -> float:
+        """El acero que cuenta fuera de la franja central (D-217)."""
+        return self.area - self.band_area - self.split_extra
 
     @property
     def bar_depth(self) -> float:
@@ -192,7 +199,9 @@ def mat_rows(footing: FootingBody | CombinedFooting, mat: Mat, bars: Sequence[Re
         for direction, row in rows.items():
             areas = [band_area(band.count * specs[band.designation].area_mm2,
                                band.angle if direction == "x" else math.pi / 2 - band.angle) for band in mat.bands]
-            own = replace(row, extra_area=sum(areas), positions=_outside_bands(row, mat.bands), mesh_depth=row.depth)
+            inside, split = _band_shares(row, mat.bands, areas)
+            own = replace(row, extra_area=sum(areas), positions=_outside_bands(row, row.positions, mat.bands), mesh_depth=row.depth,
+                          band_positions=_outside_bands(row, row.band_positions, mat.bands), band_extra=inside, split_extra=split)
             moment = own.bar_area * len(own.positions) * row.depth + sum(
                 area * (footing.h - z) for area, z in zip(areas, stack.bands, strict=True))
             rows[direction] = replace(own, depth=moment / own.area) if own.area > 0 else own
@@ -207,14 +216,31 @@ def _parallel(band: Band, direction: str) -> bool:
     return min(across, math.pi - across) <= _PARALLEL_BAND
 
 
-def _outside_bands(row: BarRow, bands: Sequence[Band]) -> tuple[float, ...]:
-    """Las barras de la malla de fondo fuera de las franjas paralelas a su dirección (D-201: la franja arma su ancho)."""
+def _band_shares(row: BarRow, bands: Sequence[Band], areas: Sequence[float]) -> tuple[float, float]:
+    """El área (As·cos²θ, en el orden de bands) de las franjas del STM cuya huella cae entera en la franja central de la fila y
+    la de las que cruzan su borde (D-217, del lado de la seguridad). Sin franja central, cero."""
+    if row.band is None:
+        return 0.0, 0.0
+    axis = 1 if row.direction == "x" else 0  # las barras de la fila se reparten a lo largo del otro eje
+    inside = split = 0.0
+    for band, area in zip(bands, areas, strict=True):
+        half = band.width / 2 * abs(math.cos(band.angle) if axis == 1 else math.sin(band.angle))
+        low, high = min(band.start[axis], band.end[axis]) - half, max(band.start[axis], band.end[axis]) + half
+        if low >= row.band[0] - _TOLERANCE and high <= row.band[1] + _TOLERANCE:
+            inside += area
+        elif low < row.band[1] - _TOLERANCE and high > row.band[0] + _TOLERANCE:
+            split += area
+    return inside, split
+
+
+def _outside_bands(row: BarRow, positions: Sequence[float], bands: Sequence[Band]) -> tuple[float, ...]:
+    """Las posiciones de la malla de fondo fuera de las franjas paralelas a su dirección (D-201: la franja arma su ancho)."""
     zones = []
     for band in bands:
         if _parallel(band, row.direction):
             line = (band.start[1] + band.end[1]) / 2 if row.direction == "x" else (band.start[0] + band.end[0]) / 2
             zones.append((line - band.width / 2, line + band.width / 2))
-    return tuple(p for p in row.positions if not any(low - _TOLERANCE <= p <= high + _TOLERANCE for low, high in zones))
+    return tuple(p for p in positions if not any(low - _TOLERANCE <= p <= high + _TOLERANCE for low, high in zones))
 
 
 def band_area(area: float, theta: float) -> float:

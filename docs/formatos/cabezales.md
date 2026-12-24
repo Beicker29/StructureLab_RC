@@ -37,7 +37,7 @@ Tiene los campos de la zapata aislada ([zapatas](zapatas.md)): `id`, `quantity` 
 | `piles[]` | | `id`, `x`, `y` (mm, respecto al centroide del cabezal) y, con cargas de los pilotes, `loads`. |
 | `mislocation_mm` | mm | Tolerancia de mala ubicación de los pilotes, obligatoria. Con ACI 318-25, menor que 75 mm no cumple (13.4.1.4). |
 | `method` | | `sections` (por omisión, la guía CRSI) o `stm`, el modelo de bielas y tirantes 3D, que propone el refuerzo y reemplaza el cortante en una y dos direcciones (D-200, D-201; abajo). Con `stm`, `bottom` y `top` no se declaran: error si vienen. |
-| `stm` | | Opciones del STM: `grid_spacing` (300 mm), `joint_fraction` (0.06), `geometry` (`true`), `time_limit` (600 s), `chain_angle` (5°: la tolerancia de colinealidad de las cadenas y de lo horizontal o vertical de un tirante), `reinforcement` (abajo) y `combinations` (`joint` o `scenarios`, D-202: obligatorio si los casos mayorados forman más de un escenario; ver [stm](stm.md) y abajo). |
+| `stm` | | Opciones del STM: `grid_spacing` (300 mm), `joint_fraction` (0.06), `geometry` (`true`), `time_limit` (600 s), `chain_angle` (5°: la tolerancia de colinealidad de las cadenas y de lo horizontal o vertical de un tirante) y `reinforcement` (abajo). Siempre es un modelo por escenario: `combinations` se puede omitir y solo admite `scenarios` (D-218). |
 | `stm.reinforcement` | | Las barras de las franjas (D-201): `bars` (`#5` a `#10`; la primera da también la malla provisional con la que arranca el modelo), `min_count` (2), `max_layers` (3), `clear_spacing` (50 mm), `end` (sin declarar: automático por franja, D-203; declarado: fijo) y `overrides`, cada una `{point: [x, y], designation, count, layers?}`: la franja cuyo eje pasa a menos de `grid_spacing`/2 del punto (mm, respecto al centroide) toma esas barras. |
 | `pile.anchorage` | | Opcional (D-201): las barras del pilote ancladas en el cabezal, `{designation, count}`; son el tirante vertical sobre el pilote. Si el STM pide uno y falta, INCOMPLETO. |
 | `columns[].loads` | | Con `loads_from: column`, las cargas de la columna, como en la zapata aislada; todas las columnas con los mismos casos y factores. Con `loads_from: piles`, opcionales y solo mayoradas (casos de los pilotes): dan la carga de la columna para el aplastamiento, los pasadores y las secciones que la necesitan; si faltan, esas revisiones quedan INCOMPLETO (con una sola columna, su carga sale del equilibrio, D-138). |
@@ -154,6 +154,8 @@ se mantienen sobre el cabezal con el armado propuesto.
 - **Malla de fondo:** fuera de las franjas paralelas, la menor barra permitida con As = mín(As,mín, ρt·b·h) por metro y
   la separación máxima del perfil (D-140); la superior, solo si el modelo pide tirantes arriba o si la pide el momento
   negativo por secciones, descontando las franjas superiores (D-210).
+  En un cabezal rectangular, si no cumple la franja central de la dirección corta (γs), la malla inferior se junta en ella
+  (`band_spacing`) o en todo el ancho. Una franja del STM cuenta en la franja central solo si cae entera dentro (D-217).
 - **Entrada de la columna (D-215):** en cada caso, P, Mx y My se equilibran con un bloque rectangular de compresión de esfuerzo
   φ·0.85·f'c como máximo (el φ del aplastamiento) y la tracción de las barras en su línea (D-213, abajo). La compresión entra por los
   centroides de las cuatro partes del bloque (cuadrantes a ±c/4 con carga centrada) y el cortante, en proporción a ellas. Las barras
@@ -179,15 +181,14 @@ se mantienen sobre el cabezal con el armado propuesto.
   `reinforcement` con las franjas, sus centroides, los tirantes verticales y la malla de fondo), las figuras
   `stm_<cabezal>_planta.svg` y `stm_<cabezal>_alzado.svg` y la vista «Franjas del STM» del plano; la cartilla y el DL-NET
   con las barras de las franjas (también oblicuas).
-- **Escenarios (`stm.combinations`, D-202):** con `joint`, un solo modelo para todos los casos mayorados (D-187); con
-  `scenarios`, un modelo por escenario (los casos proporcionales son uno solo), con el tope de la GO repartido. Las
+- **Escenarios (D-202, D-218):** un modelo por escenario (los casos proporcionales son uno solo), con el tope de la GO repartido. Las
   franjas son la envolvente: los tirantes de distintos escenarios en la misma posición y cara (paralelos dentro de
   `chain_angle`, ejes a no más de la mitad del menor ancho de franja, tramos que se solapan o se tocan) son una sola
   franja con el mayor Ats,req; el nivel de los nudos sale de esas franjas y cada escenario se verifica con su modelo
   contra ellas (la nota de cada verificación empieza por su escenario, «E1: …»). En la salida, `stm.method`,
   `stm.scenarios` (por escenario: `scenario`, `cases`, `nodes`, `members`, `plates`), en cada franja `scenarios` (las
   barras y el Ats,req que cubre en cada uno) y en cada vertical su `scenario`; las figuras van por escenario,
-  `stm_<cabezal>_<escenario>_planta.svg` y `_alzado.svg`. Guía para elegir: ver [stm](stm.md).
+  `stm_<cabezal>_<escenario>_planta.svg` y `_alzado.svg`.
 - **Lo que propone el armado (D-203):**
   - **Barras de la columna y pasadores (D-213):** son dos grupos. Las **barras de la columna** (`columns[].bars`) entran al
     cabezal con gancho de 90° (o de 180° si la pata no cabe), a c/2 − `cover` − estribo mínimo − db/2 del eje. Los **pasadores**,
@@ -260,8 +261,8 @@ tienen solución).
 | `bars`, `spacing_step` | | Barras de las mallas y paso de su separación (mm). |
 | `ends` | | Extremos de las barras: `bottom`, `top` y `dowels` (D-134). |
 | `dowel_bars` | | Barras de los pasadores. |
-| `method` | | `sections` (por omisión, la guía CRSI, D-141) o `stm`: cada candidata es un cabezal con el modelo de bielas y tirantes, que propone su armado (D-201, D-203; D-209). Con `stm` no se usan `spacing_step`, `ends` ni `dowel_bars`: el STM propone los pasadores que falten a las barras de la columna (`column.bars`, obligatorias, D-213). El proyecto exige `detailing` (el acero se cuesta con la cartilla del armado propuesto). Con sismo, use `combinations = scenarios`: con `joint` el modelo de varios casos no proporcionales sale difuso y no cumple (D-209). |
-| `stm` | | Con `method = stm`: las opciones del STM del cabezal (`grid_spacing`, `joint_fraction`, `geometry`, `time_limit`, `chain_angle`, `reinforcement`), con `combinations` obligatorio, y `search_time_limit` (s, 3600 por omisión), el tope de tiempo de toda la búsqueda. Sin `reinforcement.bars`, las franjas y los pasadores usan `bars`. |
+| `method` | | `sections` (por omisión, la guía CRSI, D-141) o `stm`: cada candidata es un cabezal con el modelo de bielas y tirantes, que propone su armado (D-201, D-203; D-209). Con `stm` no se usan `spacing_step`, `ends` ni `dowel_bars`: el STM propone los pasadores que falten a las barras de la columna (`column.bars`, obligatorias, D-213). El proyecto exige `detailing` (el acero se cuesta con la cartilla del armado propuesto). |
+| `stm` | | Con `method = stm`: las opciones del STM del cabezal (`grid_spacing`, `joint_fraction`, `geometry`, `time_limit`, `chain_angle`, `reinforcement`), y `search_time_limit` (s, 3600 por omisión), el tope de tiempo de toda la búsqueda. Sin `reinforcement.bars`, las franjas y los pasadores usan `bars`. |
 
 | Campo de `caps[]` | Descripción |
 | --- | --- |

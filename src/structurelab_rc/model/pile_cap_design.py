@@ -66,9 +66,6 @@ class PileCapDesign(_Input):
 
     @model_validator(mode="after")
     def _check(self) -> Self:
-        if self.method == "stm" and self.stm.combinations is None:
-            raise ValueError("con method = stm declare stm.combinations (joint o scenarios, D-202): los casos de un cabezal de "
-                             "diseno casi siempre forman varios escenarios (D-209)")
         check_options(self.fc_options, self.prices, (self.h_min, self.h_max))
         if self.pile_spacing <= self.pile.size:
             raise ValueError("pile_spacing debe ser mayor que el tamano del pilote")

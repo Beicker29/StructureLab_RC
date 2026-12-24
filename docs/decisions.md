@@ -7389,6 +7389,98 @@
 - **Suite completa:** 2941 pasan; aparte pasan las diez huellas de los cabezales STM y las diez pruebas lentas. La más larga,
   `test_row_e_with_the_whole_layer_search`, tarda 55 minutos con otras corridas a la vez.
 
+### D-217: STM del cabezal, la malla propuesta cumple la franja central
+
+- **Fecha:** 2026-12-24
+- **Problema:** en un cabezal rectangular, la dirección corta lleva γs·As en la franja central (ACI 13.3.3.3, NSR-10 C.15.4.4.2; D-138).
+  Seis de siete candidatas de `diseno_cabezal_stm_sismo` no la cumplían, por dos errores:
+  1. La revisión contaba solo las barras de la malla, no las franjas del STM que caen dentro, y contaba barras de malla que una franja
+     reemplaza y no se ponen.
+  2. La malla de fondo se proponía pareja, sin mirar ese reparto.
+- **Criterio (del lado de la seguridad):** una franja del STM cuenta en la franja central, con As·cos²θ (D-201), solo si todo su ancho
+  cae dentro; cuenta fuera solo si todo cae fuera; la que cruza el borde no cuenta en ninguna de las dos. Si entre la franja central y
+  el borde no cabe ninguna barra, cuenta todo el acero de la dirección (D-142).
+- **Propuesta (decisión del usuario: en el STM el programa propone todo el refuerzo):** si la malla de fondo no cumple las verificaciones
+  por secciones, sus barras se juntan de 25 en 25 mm en la dirección que lo pide: solo las de la franja central (`band_spacing`) si
+  es ella la que falta, y todas si no. Al llegar a 100 mm pasa a la barra siguiente, con al menos el acero de la malla de fondo.
+- **Implementación:** `domain/footing/mesh.py` (`_band_shares`, `BarRow.outside_area`), `domain/footing/flexure.py` y
+  `design/pile_cap/stm.py` (`bottom_mesh`).
+- **Alcance:** las zapatas, los cabezales por secciones y los cabezales cuadrados no cambian.
+- **Oráculo:** `tests/oracles/derive_pile_cap_band.py` (siete casos). Pruebas: `tests/test_pile_cap_stm_band.py`.
+- **Medición:** en las candidatas de NSR-10 con dos filas desplazadas, h = 1200, desaparece el FAIL de la franja central; quedan los de
+  las bielas y el anclaje.
+- **Diseño que cambia:** `diseno_cabezal_stm` de ACI elige ahora un cabezal de tres pilotes (2000 × 1840 × 1200) que cumple todo y que el
+  error descartaba; antes, cuatro pilotes (2000 × 2000 × 1200). El concreto baja de 4.80 a 3.19 m³ y el acero, de 360.4 a 271.7 kg. El
+  de NSR-10 no cambia.
+
+### D-218: STM del cabezal, siempre un modelo por escenario
+
+- **Fecha:** 2026-12-24
+- **Decisión del usuario:** se quita de los cabezales el modelo único para todas las combinaciones (`combinations = "joint"`, D-187).
+  En las regiones 2D se mantiene.
+- **Razón:** con momento, el modelo único propone de 16 a unas 45 franjas en hasta 26 niveles, que no se pueden construir (D-216). Con
+  un modelo por escenario (D-202) son de 6 a 9 en estos ejemplos.
+- **Entrada:** `stm.combinations` se puede omitir; solo admite `scenarios`. `joint` da un error que lo explica. Ya no hace falta
+  declararlo en el cabezal ni en el diseño (ajusta D-202 y D-209).
+- **Ejemplos:** `cabezal_stm` se retira porque repite `cabezal_stm_escenarios`; `cabezal_stm_tres_pilotes` pasa a `scenarios`.
+- **Medición:**
+
+  | Caso | Franjas, antes → ahora | Acero (kg), antes → ahora |
+  | --- | --- | --- |
+  | `cabezal_stm_tres_pilotes`, ACI | 36 → 8 | 601.4 → 370.1 |
+  | `cabezal_stm_tres_pilotes`, NSR-10 | 38 → 8 | 632.5 → 370.1 |
+  | Dos pilotes, h = 900, ACI (oráculo de costo de D-209) | — → 6 | 413.3 → 252.2 |
+
+  Siguen en FAIL por el anclaje y el ángulo (y las bielas en NSR-10) en el caso en que la columna tira del cabezal. Desaparecen los FAIL de
+  cabida.
+- **Oráculo (cambio registrado, aprobado por el usuario, 2026-12-24):** `derived_pile_cap_stm_cost.json` (D-209), por esta decisión y
+  D-217. El acero baja de 413.34 a 252.18 kg y el costo, de 22 292 718.43 a 21 586 038.89. Sigue en FAIL.
+- **Huellas (cambio registrado, aprobado por el usuario, 2026-12-24):** se quitan las de `cabezal_stm` y cambian las de
+  `cabezal_stm_tres_pilotes` en los dos perfiles y, por D-217, la de `diseno_cabezal_stm` de ACI. Las demás no cambian.
+- **Suite completa:** 2980 pasan y solo fallaban las tres huellas y el oráculo de arriba antes de actualizarlos; pasan también las diez
+  pruebas lentas. `test_row_e_with_the_whole_layer_search` baja de 55 a 5.6 minutos.
+- **Diseños con sismo completo:** los dos `diseno_cabezal_stm_sismo` eligen el mismo cabezal (2 × 2, h = 1200 en ACI y 1500 en NSR-10).
+- **Pruebas:** las que usaban el modelo único revisan ahora el modelo de cada escenario, con los mismos criterios.
+
+### D-219: regiones de bielas y tirantes en 2D, el programa propone la malla distribuida
+
+- **Fecha:** 2026-12-24
+- **Decisión del usuario:** en el STM no hay verificación de un refuerzo dado: el programa propone todo el refuerzo. Solo faltaba la
+  malla distribuida de las regiones 2D, que se declaraba.
+- **Propuesta:** malla ortogonal a 0° y 90°, igual en las dos direcciones:
+  - cumple el refuerzo distribuido del perfil para una biela en cualquier dirección: ACI Tabla 23.5.1(a), ρ ≥ 0.0025; NSR-10
+    C-A.3.3.1, Σ ρi·sen αi ≥ 0.003 con α = 0, o sea ρ ≥ 0.003 en cada una;
+  - un plano por cara lateral (ACI 23.5.2(d), NSR-10 C.11.7.4) y planos interiores si quedan a más de 600 mm (ACI 23.5.2(e));
+  - separación de 100 a 300 mm (ACI 23.5.2(b); NSR-10 C.11.7.4), de 25 en 25;
+  - la de menor acero entre `reinforcement.mesh_bars` (`#3`, `#4` y `#5` por omisión).
+- **NSR-10:** C-A.3.3 solo exige la malla para usar βs = 0.75. Se propone siempre: las bielas interiores pasan de 0.60λ a 0.75. El
+  máximo de d/5 de C.11.7.4 es de vigas de gran altura y no se aplica a una región cualquiera; quien la use como tal lo revisa.
+- **No se propone** si el usuario declara `mesh` (prevalece, como las demás anulaciones), si declara `restraint` (ACI 23.5.3 no la
+  exige) o en NSR-10 con f'c > 40 MPa, donde C-A.3.3.1 no aplica.
+- **Salida:** `proposed_mesh` en `resultado.json`, un párrafo en la memoria y las barras en la cartilla y los planos (D-196).
+- **Implementación:** `design/strut_and_tie/mesh.py` (`propose_mesh`), antes del modelo, así vale para todos los escenarios.
+- **Oráculo:** `tests/oracles/derive_stm_mesh.py` (doce casos). Pruebas: `tests/test_stm_mesh.py`.
+- **Huellas:** ninguna cambia por esto: los ejemplos congelados declaran su malla.
+
+### D-220: cierre del módulo STM: anclaje como está y lo que queda fuera
+
+- **Fecha:** 2026-12-24
+- **Decisión del usuario:** el anclaje de los tirantes queda como está: gancho estándar con la longitud de desarrollo completa, medida
+  desde la zona nodal extendida (ACI 23.8.5, D-203, D-213). Es un límite conocido.
+- **Alternativas estudiadas:**
+  - Reducir ℓdh por exceso de acero: ACI 25.4.10.2(d) no lo permite en ganchos y NSR-10 C.12.5.3(d), solo en DMI; el mínimo de
+    8db o 150 mm tampoco cabe en los nudos que fallan.
+  - Medir el anclaje de las barras de la columna donde la biela diagonal cruza el tirante (TxDOT 0-6953-1, 2021): menos conservador y
+    no está en ACI ni en NSR-10.
+  - Quitar el acero vertical sobre los pilotes comprimidos: no hizo cumplir ninguna de cinco candidatas.
+- **Medición:** en las siete candidatas descartadas con el anclaje como verificación que gobierna, nunca era lo único que fallaba. El ahorro máximo posible sería
+  de un 1.4 % del costo.
+- **Fuera del alcance del módulo (pasan a «Diferido» en la hoja de ruta):** el criterio de TxDOT, la generación de combinaciones desde cargas
+  base (F5c) y el costo de las regiones 2D (D-211).
+- **Límites conocidos, sin más desarrollo por ahora:** cruces por ancho entre bielas, ángulos menores de 25° por geometría, interferencia en
+  planta entre las barras verticales y las franjas, y el tiempo del diseño con el sismo completo (D-203, D-204, D-213, D-214). Los que se
+  verifican dan FAIL; la interferencia en planta no se verifica y la memoria lo dice.
+
 ## Consultas abiertas
 
 ### C-017: presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163)

@@ -42,8 +42,7 @@ def _data(profile: str = "aci-318-25", method: str = "stm", **cap_changes: Any) 
     if method == "stm":  # D-201: con el STM la malla no se declara; #7 primero, así la d de los niveles es la del oráculo
         cap.pop("bottom")
         cap.pop("top")
-        # un solo modelo para los tres casos (D-187): con varios no proporcionales es obligatorio declararlo (D-202)
-        cap["stm"] = {"reinforcement": {"bars": ["#7", "#8", "#9", "#10"]}, "combinations": "joint"}
+        cap["stm"] = {"reinforcement": {"bars": ["#7", "#8", "#9", "#10"]}}  # un modelo por escenario (D-202, D-218)
         # D-213: entran las barras de la columna, declaradas; los pasadores, solo si faltan
         cap["columns"][0].pop("dowels")
         cap["columns"][0]["bars"] = {"designation": "#8", "count": 8}
@@ -139,11 +138,13 @@ def test_the_model_closes_equilibrium_with_the_rigid_cap_reactions(aci: tuple[Ba
     estabilidad casi no trabajan."""
     basis, cap, _, analysis = aci
     model = cap_stm(basis, cap, analysis)
-    assert model.layout is not None and model.layout.status == "optimal"
-    for k, load in enumerate(model.loads):
-        total = sum(abs(value) for value in load)
-        reaction = sum(abs(value) for force in model.layout.reactions[k].values() for value in force)
-        assert reaction <= 1e-3 * total
+    assert [case for scenario in model.scenarios for case in scenario.cases] == [item.case.case for item in analysis.factored]
+    for scenario in model.scenarios:
+        assert scenario.layout.status == "optimal"
+        for k, load in enumerate(scenario.loads):
+            total = sum(abs(value) for value in load)
+            reaction = sum(abs(value) for force in scenario.layout.reactions[k].values() for value in force)
+            assert reaction <= 1e-3 * total
 
 
 def test_only_horizontal_or_vertical_bars_carry_steel(aci: tuple[Basis, Any, Any, Any]) -> None:
@@ -151,12 +152,11 @@ def test_only_horizontal_or_vertical_bars_carry_steel(aci: tuple[Basis, Any, Any
     planta, o verticales; las barras oblicuas en 3D solo trabajan como bielas."""
     basis, cap, _, analysis = aci
     model = cap_stm(basis, cap, analysis)
-    assert model.layout is not None
     angle = math.radians(cap.stm.chain_angle)
-    for member in model.layout.members:
-        if member.kind == "strut":
-            continue
-        a, b = (model.layout.nodes[n] for n in member.nodes)
+    steel = [(scenario.layout, member) for scenario in model.scenarios for member in scenario.layout.members if member.kind != "strut"]
+    assert steel
+    for layout, member in steel:
+        a, b = (layout.nodes[n] for n in member.nodes)
         rise = abs(b[2] - a[2]) / math.dist(a, b)
         assert rise <= math.sin(angle) + 1e-9 or rise >= math.cos(angle) - 1e-9, member
 
@@ -166,7 +166,7 @@ def test_the_stm_loads_include_the_mislocation_of_the_piles(aci: tuple[Basis, An
     basis, cap, _, analysis = aci
     model = cap_stm(basis, cap, analysis)
     item = analysis.factored[0]
-    upward = sum(value for value in model.loads[0][2::3] if value > 0)
+    upward = sum(value for value in model.scenarios[0].loads[0][2::3] if value > 0)
     assert any(item.case.forces.spread)
     assert upward == pytest.approx(sum(item.reaction(i) for i in range(len(cap.piles))), rel=1e-9)
 
@@ -268,7 +268,8 @@ def test_the_engine_reports_the_stm_of_the_cap(tmp_path: Path) -> None:
     results = json.loads((output / "resultado.json").read_text(encoding="utf-8"))
     stm = results["pile_caps"][0]["stm"]
     assert stm["row"] == "other"  # CP1 no cumple 23.4.4 (Vu ≈ 1769 kN > 1607 kN): fila (f)
-    assert stm["members"] and stm["reinforcement"]["bands"] and stm["diagonal_tension"]
+    assert all(scenario["members"] for scenario in stm["scenarios"])
+    assert stm["scenarios"] and stm["reinforcement"]["bands"] and stm["diagonal_tension"]
     bands = [band for band in stm["reinforcement"]["bands"] if band["face"] == "inferior"]
     centroid = sum(band["As [mm2]"] * band["centroid [mm]"] for band in bands) / sum(band["As [mm2]"] for band in bands)
     bottom, top = stm["levels [mm]"]

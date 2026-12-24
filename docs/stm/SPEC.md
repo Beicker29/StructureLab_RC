@@ -27,9 +27,8 @@ NSR-10, Apéndice C-A, leídas de los PDF de `references/` en la fase F5.
   refuerzo distribuido con el βs que resulta (si no se cumple, 0.4 en ACI y 0.60λ en NSR) (D-192, 2026-12-08).
 - [x] F5b-2: nudos interiores sin placa (cada cara con el ancho que exige su barra, subdivisión de Wight, nudo
   extendido) y cabida de zonas nodales y bielas en el dominio, sin superponerse (D-193, 2026-12-08).
-- [ ] F5c: combinaciones NSR-10/ACI desde cargas base, con generación incremental de combinaciones (riesgo 11).
-  **Diferida hasta después de F6** (decisión del usuario, 2026-12-09); exige una D-xxx que la declare excepción a la
-  regla del repo «no se generan combinaciones».
+- F5c, combinaciones NSR-10/ACI desde cargas base (riesgo 11): **fuera del alcance del módulo** (D-220); exige una D-xxx que
+  la declare excepción a la regla del repo «no se generan combinaciones».
 - F6 partida en tres (decisión del usuario, 2026-12-09):
   - [x] F6a: entrada JSON (`stm_regions` en el proyecto), flujo de diseño en el engine, selección automática de las barras
     de los tirantes con anulación, verificaciones, `resultado.json`, memoria (texto y PDF), ejemplos en los dos perfiles,
@@ -99,6 +98,9 @@ NSR-10, Apéndice C-A, leídas de los PDF de `references/` en la fase F5.
     pata del gancho (2026-12-22). Salen las franjas concentradas declarables (el STM ya las propone; solo tendrían
     sentido en el método por secciones) y se aplaza el costo de las regiones 2D.
   - [x] Tiempo del diseño STM del cabezal: escenarios sin repetir y en paralelo, con resultados idénticos (D-214, 2026-12-23).
+  - [x] Cierre del módulo (2026-12-24): la malla del cabezal cumple la franja central (D-217); siempre un modelo por escenario en los
+    cabezales (D-218); la malla distribuida de las regiones 2D la propone el programa (D-219); anclaje como está y límites conocidos
+    (D-220).
 
 Prioridad en el ROADMAP (decisión del usuario): F1–F3 (2D) ahora; F7 alineada con el módulo de cabezales.
 

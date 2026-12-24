@@ -28,6 +28,7 @@ import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 
+from structurelab_rc.design.strut_and_tie.mesh import propose_mesh
 from structurelab_rc.domain.basis import Basis
 from structurelab_rc.domain.check import Check
 from structurelab_rc.domain.status import Status, aggregate
@@ -83,6 +84,7 @@ class RegionAnalysis:
     warnings: tuple[str, ...] = ()
     ties: tuple[TieDemand, ...] = ()
     scenarios: tuple["RegionAnalysis", ...] = ()  # D-202: el análisis de cada escenario (vacío con un solo modelo)
+    proposed_mesh: bool = False  # D-219: region.mesh la propuso el programa (design/strut_and_tie/mesh.py)
 
     def support_reactions(self, k: int) -> dict[str, tuple[float, float]]:
         """La reacción total (N) de cada apoyo en la combinación k: la suma de las de sus nudos."""
@@ -119,7 +121,16 @@ def scenario_label(index: int) -> str:
 
 
 def region_analysis(basis: Basis, region: StmRegion) -> RegionAnalysis:
-    """El flujo de la región (D-194): un solo modelo o, con scenarios y más de un escenario, uno por escenario (D-202)."""
+    """El flujo de la región (D-194): un solo modelo o, con scenarios y más de un escenario, uno por escenario (D-202), con la
+    malla distribuida que propone el programa si no se declara (D-219)."""
+    mesh = propose_mesh(basis, region)
+    if mesh is None:
+        return _modelled(basis, region)
+    return replace(_modelled(basis, region.model_copy(update={"mesh": mesh})), proposed_mesh=True)
+
+
+def _modelled(basis: Basis, region: StmRegion) -> RegionAnalysis:
+    """El modelo de la región o el de cada escenario (D-202)."""
     groups = region.scenarios()
     if region.options.combinations != SCENARIOS or len(groups) <= 1:
         return _analysis(basis, region)
@@ -392,10 +403,10 @@ ScenarioTies = tuple[Mapping[int, TieBars], Mapping[int, str], Sequence[TieChain
 def region_checks(basis: Basis, analysis: RegionAnalysis, ties: Mapping[int, TieBars], unfit: Mapping[int, str],  # noqa: PLR0913, PLR0917
                   warnings: Sequence[str] = (), chains: Sequence[TieChain] = (), *,
                   scenarios: Sequence[ScenarioTies] = ()) -> tuple[Check, ...]:
-    """Las verificaciones de F5b de la región con el refuerzo elegido (D-194): el de los tirantes (ties) y la malla y la
-    restricción declaradas; con las cadenas de tirantes, el anclaje solo en sus extremos (D-196). Un tirante de unfit
-    (sin barras que quepan en una capa) da FAIL en «Tirante: area» con la salida en la nota. Los avisos del flujo y de la
-    selección van en la nota de «Bielas y tirantes». Cada verificación lleva el id de la región en su miembro."""
+    """Las verificaciones de F5b de la región con el refuerzo elegido (D-194): el de los tirantes (ties), la malla propuesta o
+    declarada (D-219) y la restricción declarada; con las cadenas de tirantes, el anclaje solo en sus extremos (D-196). Un
+    tirante de unfit (sin barras que quepan en una capa) da FAIL en «Tirante: area» con la salida en la nota. Los avisos del
+    flujo y de la selección van en la nota de «Bielas y tirantes». Cada verificación lleva el id de la región en su miembro."""
     region = analysis.region
     if analysis.scenarios:
         return _scenario_checks(basis, analysis, scenarios, warnings)

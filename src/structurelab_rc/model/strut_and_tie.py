@@ -7,7 +7,8 @@
   (`plate`: largo y ancho fuera del plano) es la de la verificación de F5b; en un tramo, su largo es el del tramo.
 - `combinations`: Ci = Σ ψij·Lj con los ids de `loads` (Xia et al. 2022, ec. 1–2).
 - `reinforcement`: las barras permitidas para los tirantes y la anulación por posición (D-194).
-- `mesh` y `restraint`: el refuerzo distribuido y la restricción lateral de ACI 23.5.3 (D-192).
+- `mesh` y `restraint`: el refuerzo distribuido, que propone el programa si no se declara (D-219), y la restricción lateral de
+  ACI 23.5.3 (D-192).
 - `quantity` y `typology`: las unidades y el tipo del despiece (D-159, D-196).
 - `options`: la optimización geométrica (sí por omisión, D-191), la fracción de longitud de nudo (D-188; 0.06 por
   omisión, D-194), el tope de tiempo de la GO (D-191) y el método de las combinaciones (`combinations`, D-202: `joint` o
@@ -98,7 +99,8 @@ class StmReinforcement(_Input):
     declarar, recto → gancho de 90° → gancho de 180° → diámetro menor, el primero que ancla; declarado, fijo), recubrimiento
     lateral y separación libre (mm), las anulaciones por posición (D-194) y el desvío máximo (grados) entre tramos de
     tirante que forman una sola barra continua, una cadena (D-196; 5° por omisión, ajuste del usuario: la GO deja cordones
-    con desvíos de 1–2°); y el número máximo de capas de un tirante (D-197; 2 por omisión: una capa salvo que no quepa)."""
+    con desvíos de 1–2°); el número máximo de capas de un tirante (D-197; 2 por omisión: una capa salvo que no quepa) y las barras
+    entre las que se elige la malla distribuida que propone el programa (mesh_bars, D-219)."""
 
     bars: tuple[str, ...] = Field(min_length=1)
     min_count: PositiveInt = 2
@@ -108,6 +110,7 @@ class StmReinforcement(_Input):
     overrides: tuple[TieOverride, ...] = ()
     chain_angle: float = Field(default=5.0, ge=0.0, lt=90.0)
     max_layers: PositiveInt = 2
+    mesh_bars: tuple[str, ...] = Field(default=("#3", "#4", "#5"), min_length=1)
 
 
 class StmMeshLayer(_Input):

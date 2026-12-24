@@ -46,6 +46,7 @@ import math
 from collections.abc import Generator, Sequence
 from contextlib import closing
 from dataclasses import dataclass, replace
+from functools import partial
 from typing import Literal
 
 from structurelab_rc.design.pile_cap.stm import CapReinforcement, propose, top_mesh, with_pile_ends
@@ -454,10 +455,10 @@ def _cap_model(basis: Basis, cap: PileCap, analysis: CapAnalysis, strength: CapS
     layouts = [built[0] for _, _, built in models]
     real = prism(cap.outline, (), cap.pile.embedment, cap.h)
     levels = (bottom, top) if dowels.layer is None else (bottom, top, dowels.layer)
-    provisional = propose(basis, cap, layouts, stresses, levels)  # D-201, D-202
+    offered = partial(propose, basis, cap, layouts, stresses, levels, failing=partial(_failing_bottom, basis, cap, analysis))
     # D-203: el extremo y el diámetro de cada franja con el largo que mide la verificación del anclaje
-    reach = _reach(basis, cap, models, provisional, (real, row == DIAGONAL_TENSION_CATEGORY))
-    proposal = _with_top(basis, cap, analysis, propose(basis, cap, layouts, stresses, levels, available=reach), bool(pulled))
+    reach = _reach(basis, cap, models, offered(), (real, row == DIAGONAL_TENSION_CATEGORY))
+    proposal = _with_top(basis, cap, analysis, bool(pulled), offered(available=reach))
     designed = _designed(cap, proposal)
     found: list[Check] = []
     warnings: list[str] = []
@@ -521,7 +522,13 @@ def _entered(basis: Basis, cap: PileCap, parts: Sequence[tuple[str, tuple[Factor
     return entered, entries, _bearing_checks(basis, cap, entries, limit)
 
 
-def _with_top(basis: Basis, cap: PileCap, analysis: CapAnalysis, proposal: CapReinforcement, pulled: bool) -> CapReinforcement:
+def _failing_bottom(basis: Basis, cap: PileCap, analysis: CapAnalysis, mat: Mat) -> tuple[str, ...]:
+    """Las verificaciones por secciones que no cumple una malla inferior propuesta (D-217)."""
+    checks = flexure_checks(basis, cap.model_copy(update={"bottom": mat}), analysis)
+    return tuple(check.name for check in checks if "malla inferior" in check.name and check.status is Status.FAIL)
+
+
+def _with_top(basis: Basis, cap: PileCap, analysis: CapAnalysis, pulled: bool, proposal: CapReinforcement) -> CapReinforcement:
     """La propuesta con la malla superior que pide el momento negativo por secciones (D-140, D-210): si sus verificaciones no
     cumplen sin ella y, con la columna en tracción, también la que acompaña a las franjas superiores, que así lleva solo su
     acero de flexión y no el de retracción (lo cubre la inferior, D-140). Con la pila superior definitiva, las barras del pilote
@@ -599,10 +606,9 @@ def _designed(cap: PileCap, proposal: CapReinforcement) -> PileCap:
 
 
 def _scenario_parts(cap: PileCap, factored: Sequence[FactoredCap]) -> list[tuple[str, tuple[FactoredCap, ...]]]:
-    """Los escenarios del cabezal (D-202): con stm.combinations = "scenarios" y más de uno, sus casos mayorados (por
-    nombre); si no, todos los casos en un solo modelo, sin rótulo."""
+    """Los escenarios del cabezal (D-202, D-218): los casos mayorados de cada uno (por nombre); con uno solo, sin rótulo."""
     groups = cap.scenario_cases()
-    if cap.stm.combinations != "scenarios" or len(groups) <= 1:
+    if len(groups) <= 1:
         return [("", tuple(factored))]
     by_name = {item.case.case: item for item in factored}
     return [(f"E{index + 1}", tuple(by_name[name] for name in group if name in by_name)) for index, group in enumerate(groups)]
@@ -645,7 +651,7 @@ def _proposal_checks(cap: PileCap, proposal: CapReinforcement, labels: Sequence[
 
 def _stack_checks(basis: Basis, cap: PileCap) -> list[Check]:
     """FAIL si el paquete de barras de una cara, con sus franjas en niveles, es más alto que el cabezal menos el recubrimiento de la
-    otra cara (D-216). Con un solo modelo para todas las combinaciones puede pasar: propone muchas franjas que se cruzan."""
+    otra cara (D-216): puede pasar con muchas franjas que se cruzan."""
     out = []
     for face, mat, start, other in (("inferior", cap.bottom, cap.bottom_cover, cap.cover),
                                     ("superior", cap.top, cap.cover, cap.bottom_cover)):
@@ -654,7 +660,7 @@ def _stack_checks(basis: Basis, cap: PileCap) -> list[Check]:
         levels = len({band.level for band in mat.bands})
         out.append(Check(TIE_BAND, Status.FAIL, clause="23.8.1 / C-A.4.2", member=cap.id, demand=top, capacity=cap.h - other, unit="mm",
                          note=f"el refuerzo de la cara {face} no cabe en el cabezal: {len(mat.bands)} franjas en {levels} niveles; "
-                              "aumentar h o usar un modelo por escenario (stm.combinations = scenarios)"))
+                              "aumentar h"))
     return out
 
 
