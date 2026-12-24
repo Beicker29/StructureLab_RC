@@ -99,7 +99,7 @@ def element_title(element: str, thickness: float) -> str:
     return f"{element} h={thickness / 1000:.2f}"
 
 
-def _stub(drawing: Drawing, centre: float, size: float, levels: tuple[float, float]) -> list[Entity]:
+def column_stub(drawing: Drawing, centre: float, size: float, levels: tuple[float, float]) -> list[Entity]:
     """Pedestal (si lo hay) y arranque de la columna sobre la cara superior, en un corte, como los planos de despiece
     (D-158): las dos caras de la columna hasta un alto fijo en papel y el símbolo de corte encima. levels = (cara
     superior de la base, alto del pedestal)."""
@@ -155,17 +155,17 @@ def footing_views(drawing: Drawing, footing: FootingBody, runs: list[BarRun], ro
     return isolated_views(drawing, footing, (runs, rows, units), (FOOTING, {}))
 
 
-def isolated_views(drawing: Drawing, footing: FootingBody, detail: tuple[list[BarRun], tuple[list[ScheduleRow], float], int],
-                   body: tuple[str, dict[str, list[Entity]]], by_mesh: bool = False) -> list[View]:
+def isolated_views(drawing: Drawing, footing: FootingBody, detail: tuple[list[BarRun], tuple[list[ScheduleRow], float], int],  # noqa: PLR0913
+                   body: tuple[str, dict[str, list[Entity]]], *, by_mesh: bool = False, apart: frozenset[str] = frozenset()) -> list[View]:
     """Zapata aislada o cabezal: planta, cortes X-X e Y-Y por las columnas (por el eje medio si hay varias, D-143) y
     cartilla; detail = (corridas, (cartilla, longitud comercial), unidades del tipo); body = (capa del contorno del
-    concreto, ZAPATA o CABEZAL, y lo que se dibuja además en cada corte "x" e "y": los pilotes bajo la base, D-166, y las franjas del
-    STM, que tienen sus propias plantas, D-223); by_mesh, si las barras de cada malla se rotulan juntas (el cabezal con el STM,
-    D-227)."""
+    concreto, ZAPATA o CABEZAL, y lo que se dibuja además en cada corte "x" e "y": los pilotes bajo la base, D-166); by_mesh, si
+    las barras de cada malla se rotulan juntas (el cabezal con el STM, D-227); apart, los grupos que tienen sus propias vistas: las
+    franjas del STM (D-223) y la malla lateral (D-229)."""
     runs, rows, units = detail
     layer, below = body
     schedule, _ = rows
-    marked = [item for item in marked_runs(footing.id, runs, rows) if not item.run.group.startswith(STRIP)]
+    marked = [item for item in marked_runs(footing.id, runs, rows) if item.run.group not in apart]
     if by_mesh:
         marked = [_by_mesh(item) for item in marked]
     drawing.titles[footing.id] = element_title(footing.id, footing.h)
@@ -181,8 +181,8 @@ def isolated_views(drawing: Drawing, footing: FootingBody, detail: tuple[list[Ba
     cut_x = sum(column.offset_x for column in all_columns) / len(all_columns)
     on_x = [column for column in all_columns if abs(column.offset_y - cut_y) <= column.cy / 2]
     on_y = [column for column in all_columns if abs(column.offset_x - cut_x) <= column.cx / 2]
-    stubs_x = [shape for column in on_x for shape in _stub(drawing, column.offset_x, column.cx, (h, pedestal))]
-    stubs_y = [shape for column in on_y for shape in _stub(drawing, column.offset_y, column.cy, (h, pedestal))]
+    stubs_x = [shape for column in on_x for shape in column_stub(drawing, column.offset_x, column.cx, (h, pedestal))]
+    stubs_y = [shape for column in on_y for shape in column_stub(drawing, column.offset_y, column.cy, (h, pedestal))]
     faces_x = [face for column in on_x for face in (column.offset_x - column.cx / 2, column.offset_x + column.cx / 2)]
     faces_y = [face for column in on_y for face in (column.offset_y - column.cy / 2, column.offset_y + column.cy / 2)]
     labels = [(name, (column.offset_x, column.offset_y), (column.cx, column.cy)) for name, column in zip(names, all_columns, strict=True)]
@@ -203,10 +203,11 @@ def _plans(drawing: Drawing, names: tuple[str, str], outline: tuple[list[Polylin
     """Planta del refuerzo inferior y, si lo hay, del superior (las barras horizontales sobre split); names = (elemento,
     sufijo del título)."""
     element, suffix = names
-    views = [plan_view(drawing, ("planta_inferior", f"Planta refuerzo inferior {element}{suffix}"), outline, marked, (split, False))]
+    views = [plan_view(drawing, ("planta_inferior", f"Planta refuerzo inferior {element}{suffix}", "REFUERZO INFERIOR"), outline,
+                       marked, (split, False))]
     if any(item.place.along in ("x", "y") and item.place.level > split for item in marked):
-        views.append(plan_view(drawing, ("planta_superior", f"Planta refuerzo superior {element}{suffix}"), outline, marked,
-                               (split, True)))
+        views.append(plan_view(drawing, ("planta_superior", f"Planta refuerzo superior {element}{suffix}", "REFUERZO SUPERIOR"),
+                               outline, marked, (split, True)))
     return views
 
 
@@ -237,7 +238,7 @@ def combined_views(drawing: Drawing, footing: CombinedFooting, runs: list[BarRun
 
     cross = cross_at(-ly / 2, ly / 2)
     elevation = [rectangle(FOOTING, (first, 0.0), (last, top))]
-    stubs = [shape for column in footing.columns for shape in _stub(drawing, column.x, column.cx, (top, pedestal))]
+    stubs = [shape for column in footing.columns for shape in column_stub(drawing, column.x, column.cx, (top, pedestal))]
     faces = [face for column in footing.columns for face in (column.x - column.cx / 2, column.x + column.cx / 2)]
     note = f"Espesor h = {_metres_text(h)}; pedestal {_metres_text(pedestal)}" + (
         "." if beam is None else f"; viga {metres(beam.width)} x {metres(beam.height)} m (alto desde la base).")
@@ -258,7 +259,7 @@ def combined_views(drawing: Drawing, footing: CombinedFooting, runs: list[BarRun
                      (elevation, stubs, faces, False)),
     ]
     for column in footing.columns:  # solo en el SVG y la memoria (D-150)
-        stub = _stub(drawing, column.y, column.cy, (top, pedestal))
+        stub = column_stub(drawing, column.y, column.cy, (top, pedestal))
         if footing.plan is not None:  # el ancho local de la base en la columna (D-164, D-167)
             cross = cross_at(*footing.across(column.x))
         section = section_view(drawing, (f"corte_{column.id}", f"Corte transversal por {column.id}"), ("y", column.x), marked,

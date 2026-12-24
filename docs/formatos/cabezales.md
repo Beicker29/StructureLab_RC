@@ -184,8 +184,13 @@ se mantienen sobre el cabezal con el armado propuesto.
   - En la salida, `stm.pile_tension` (solo si hay capa): `layer [mm]`, su cota sobre la cara inferior, y `piles`, los pilotes que tiran.
 - **Sistema sismorresistente (D-226):** con el nivel `special` de ACI, el STM exige declarar el Ωo que ya multiplica al sismo
   (`seismic.overstrength`, ver [STM](stm.md)); sin él, BLOCKED.
-- **Malla distribuida 3D (D-226):** no se propone. Si una biela interior queda muy cerca del borde (ACI 23.5.3(b)), BLOCKED: ampliar el
-  cabezal.
+- **Malla de las caras laterales (ACI 23.5, D-229):** con los pilotes y las columnas en una fila paralela a x o a y, el programa propone
+  una malla ortogonal en planos paralelos a la fila si una biela interior queda muy cerca del borde (23.5.3(b)) o si con ella se cumple
+  23.4.4. Las bielas interiores van con βs = 0.75 (fila (d)) y λs = 1. En otro arreglo de pilotes, BLOCKED: ampliar el cabezal.
+  - «Malla lateral: acomodo»: si las barras caben entre las demás, la mayor separación después de correrlas y los ganchos.
+  - En la salida, `stm.reinforcement.side_mesh` (solo si la lleva): `axis`, `designation`, `spacing` (mm) y `planes`. En la cartilla,
+    los grupos «malla lateral horizontal» y «malla lateral vertical».
+- **Desarrollo de la malla inferior (D-229):** no se revisa en la dirección en que ningún caso la tracciona.
 - **Flexión por secciones:** cada franja aporta As·cos²θ en la dirección de cada sección (θ entre la franja y la
   dirección de las barras de la sección; hipótesis de Wood–Armer), más la malla de fondo que cruza la sección.
 - **Salida:** `stm` en el cabezal (fila, niveles, casos, nudos, barras con sus fuerzas, placas, 23.4.4, avisos y
@@ -272,6 +277,8 @@ plano de despiece de cabezales de referencia (sin su refuerzo):
   - **Cortes** `<cabezal>_corte_franjas_<x|y>.svg` (D-227): cada barra que cruza el plano por el centro de las columnas, en su sitio y en
     su capa, con el código de su franja; las franjas paralelas al plano que lo tocan, como una línea, y las cotas de la capa más baja de
     cada cara.
+  - **Malla lateral** (D-229, solo si la lleva): `<cabezal>_malla_lateral.svg`, una cara con una barra representativa por dirección, y
+    `<cabezal>_corte_malla_lateral.svg`, los planos a lo ancho.
   - **Cuadro** (`<cabezal>_cuadro_franjas.svg`): una fila por cada largo de las barras de cada franja, con su marca de la cartilla.
 - **Cuadro de pilotes** (`<cabezal>_cuadro_pilotes.svg`; en el DXF, a la derecha con las dos plantas de geometría y la
   cartilla):

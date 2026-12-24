@@ -53,8 +53,8 @@ _CAP_LIMITATIONS = (
 _CAP_STM_LIMITATIONS = (
     "Requisitos sísmicos de los pilotes: falta implementación. Bielas y tirantes en el sistema sismorresistente (ACI 23.11): solo "
     "con el sismo ya multiplicado por Ωo; 23.11.2 a 23.11.5 no están implementados (D-226).",
-    "STM del cabezal (D-200): no propone malla de refuerzo distribuido 3D. Solo hace falta si el borde queda muy cerca de una "
-    "biela, y se resuelve ampliando el cabezal (D-226).",
+    "STM del cabezal (D-229): la malla distribuida de las caras laterales se propone solo con los pilotes en una fila. En los demás, si "
+    "el borde queda muy cerca de una biela, se resuelve ampliando el cabezal.",
     "Armado propuesto por el STM (D-213): la pila de barras de cada cara y las patas de los ganchos caben y ninguna barra "
     "ocupa en planta el sitio de otra (D-221), con los pilotes en su sitio teórico. No se revisan las patas de los ganchos contra las "
     "barras de un pilote que quede bajo la columna ni, en obra, los pilotes mal ubicados. De las barras de la columna se "
@@ -211,7 +211,8 @@ def _cap_notes(cap: dict[str, Any]) -> tuple[tuple[str, ...], tuple[str, ...]]:
 
 _ONE_SCENARIO = ("Todos los casos mayorados son proporcionales entre sí: forman un solo escenario y comparten el modelo de bielas y "
                  "tirantes (D-202).")
-_ROWS = {"diagonal_tension_checked": "fila (e) de la Tabla 23.4.3(a), βs = 0.75 (cumple 23.4.4 en las dos direcciones)",
+_ROWS = {"distributed_reinforcement": "fila (d) de la Tabla 23.4.3(a), βs = 0.75 (con la malla de las caras laterales, D-229)",
+         "diagonal_tension_checked": "fila (e) de la Tabla 23.4.3(a), βs = 0.75 (cumple 23.4.4 en las dos direcciones)",
          "other": "fila (f) de la Tabla 23.4.3(a), βs = 0.4 (sin malla ni 23.4.4)",
          "bottle_unreinforced": "C-A.3.2.2(b), βs = 0.60λ (C.15.5.3)"}
 
@@ -365,6 +366,13 @@ def _cap_stm_reinforcement(proposal: dict[str, Any], tension: bool) -> list[Bloc
     if mesh is not None:
         blocks.append({"kind": "p", "text": f"Malla de fondo inferior: {mesh['x']['designation']} a {mesh['x']['spacing']:.0f} mm en "
                                             f"x y {mesh['y']['designation']} a {mesh['y']['spacing']:.0f} mm en y (D-140)."})
+    if (side := proposal.get("side_mesh")) is not None:
+        blocks.append({"kind": "p", "text": f"Malla de las caras laterales (D-229): {side['designation']} a {side['spacing']:.0f} mm, "
+                                            f"horizontal y vertical, en {side['planes']} planos paralelos a la fila de pilotes (Tabla "
+                                            "23.5.1(a) y 23.5.2). Las horizontales van de extremo a extremo y las verticales, de la pila "
+                                            "inferior a la superior, con gancho en los dos extremos; todas pasan entre las barras de la "
+                                            "columna, en la posición de los planos. En obra se corren para pasar entre las barras del "
+                                            "pilote."})
     if tension and (top := proposal["mesh"]["top"]) is not None:
         blocks.append({"kind": "p", "text": f"Malla superior: {top['x']['designation']} a {top['x']['spacing']:.0f} mm en x y "
                                             f"{top['y']['designation']} a {top['y']['spacing']:.0f} mm en y, para el momento negativo por "

@@ -14,6 +14,11 @@ def kPa(pressure: float) -> float:
     return pressure * 1e3
 
 
+def money(value: float, decimals: int = 0) -> str:
+    """Costo en la moneda del usuario, con los miles separados por un espacio."""
+    return f"{value:,.{decimals}f}".replace(",", " ")
+
+
 def display(value: float | None, unit: str) -> str:
     if value is None:
         return "-"

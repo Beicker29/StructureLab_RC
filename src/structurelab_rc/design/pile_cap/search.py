@@ -35,10 +35,11 @@ from structurelab_rc.detailing.schedule import ScheduleRow, schedule
 from structurelab_rc.domain.basis import Basis
 from structurelab_rc.domain.check import Check
 from structurelab_rc.domain.footing.connection import Support
-from structurelab_rc.domain.footing.detailing import footing_runs, moment_envelope
+from structurelab_rc.domain.footing.detailing import moment_envelope
 from structurelab_rc.domain.footing.flexure import PLAIN
 from structurelab_rc.domain.footing.mesh import mat_rows
 from structurelab_rc.domain.pile_cap.checks import EDGE, EMBEDMENT, MISLOCATION, cap_analysis, pile_cap_checks
+from structurelab_rc.domain.pile_cap.detailing import cap_runs
 from structurelab_rc.domain.pile_cap.flexure import SHRINKAGE, cap_rules
 from structurelab_rc.domain.pile_cap.loads import CapAnalysis
 from structurelab_rc.domain.pile_cap.outline import bar_span
@@ -343,7 +344,7 @@ def cap_schedule(ctx: Context, candidate: _Candidate, analyzed: Analyzed) -> lis
     """La cartilla del cabezal analizado, como en el despiece del motor (con el STM, la del armado que propone)."""
     assert ctx.project.detailing is not None
     cap, analysis = analyzed
-    runs = footing_runs(ctx.basis(candidate.fc), cap, moment_envelope(list(analysis.moments)), _spans(cap))
+    runs = cap_runs(ctx.basis(candidate.fc), cap, moment_envelope(list(analysis.moments)), _spans(cap))
     return schedule(cap.id, runs, ctx.project.detailing.stock_length)
 
 

@@ -104,7 +104,7 @@ def across(start: Point, end: Point, points: Sequence[tuple[Point, float]], widt
     return tuple(sorted(out))
 
 
-def _next(position: float, diameter: float, obstacles: Sequence[Obstacle], step: int) -> float:
+def next_free(position: float, diameter: float, obstacles: Sequence[Obstacle], step: int) -> float:
     """La primera posición libre desde position hacia la derecha (step = 1) o hacia la izquierda (−1)."""
     moved = True
     while moved:
@@ -120,10 +120,10 @@ def slots(width: float, diameter: float, clear: float, obstacles: Sequence[Obsta
     """Cuántas barras paralelas caben a lo ancho de una franja, a la separación libre clear entre sí y sin ocupar el sitio de los
     obstáculos: de izquierda a derecha, cada una en el primer sitio libre, que es el máximo."""
     limit, count = (width - diameter) / 2, 0
-    position = _next(-limit, diameter, obstacles, 1)
+    position = next_free(-limit, diameter, obstacles, 1)
     while position <= limit + _SLACK:
         count += 1
-        position = _next(position + diameter + clear, diameter, obstacles, 1)
+        position = next_free(position + diameter + clear, diameter, obstacles, 1)
     return count
 
 
@@ -148,7 +148,7 @@ def fitted_positions(count: int, width: float, diameter: float, clear: float, ob
             edge = max(step * target - shift, -limit)
             if out:
                 edge = max(edge, step * out[-1] + pitch)
-            place = step * _next(step * edge, diameter, obstacles, step)
+            place = step * next_free(step * edge, diameter, obstacles, step)
             if place > min(step * target + shift, limit) + _SLACK:
                 return None
             out.append(step * place)
@@ -171,7 +171,7 @@ def fitted_positions(count: int, width: float, diameter: float, clear: float, ob
     for target, left, right in zip(ideal, first, last, strict=True):
         edge = max(left, out[-1] + pitch) if out else left
         wanted = min(max(target, edge), right)
-        options = [place for place in (_next(wanted, diameter, obstacles, 1), _next(wanted, diameter, obstacles, -1))
+        options = [place for place in (next_free(wanted, diameter, obstacles, 1), next_free(wanted, diameter, obstacles, -1))
                    if edge - _SLACK <= place <= right + _SLACK]
         out.append(min(options, key=lambda place: (abs(place - target), place), default=left))
     return tuple(out)

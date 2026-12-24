@@ -27,8 +27,8 @@ NSR-10, Apéndice C-A, leídas de los PDF de `references/` en la fase F5.
   refuerzo distribuido con el βs que resulta (si no se cumple, 0.4 en ACI y 0.60λ en NSR) (D-192, 2026-12-08).
 - [x] F5b-2: nudos interiores sin placa (cada cara con el ancho que exige su barra, subdivisión de Wight, nudo
   extendido) y cabida de zonas nodales y bielas en el dominio, sin superponerse (D-193, 2026-12-08).
-- F5c, combinaciones NSR-10/ACI desde cargas base (riesgo 11): **fuera del alcance del módulo** (D-220); exige una D-xxx que
-  la declare excepción a la regla del repo «no se generan combinaciones».
+- F5c, combinaciones NSR-10/ACI desde cargas base (riesgo 11): **desechada** (D-220, D-228): va contra la regla del repo «no se
+  generan combinaciones».
 - F6 partida en tres (decisión del usuario, 2026-12-09):
   - [x] F6a: entrada JSON (`stm_regions` en el proyecto), flujo de diseño en el engine, selección automática de las barras
     de los tirantes con anulación, verificaciones, `resultado.json`, memoria (texto y PDF), ejemplos en los dos perfiles,
@@ -39,7 +39,7 @@ NSR-10, Apéndice C-A, leídas de los PDF de `references/` en la fase F5.
     y el determinismo probado aparte (D-195, 2026-12-09).
   - [x] F6c: despiece, cartilla y dibujo de los tirantes, por cadena de tramos colineales (`chain_angle`, 5°; selección
     por cadena y anclaje solo en sus extremos), y de la malla a 0° y 90° recortada con las aberturas (D-196, 2026-12-09).
-  - Pendiente: despiece de la malla con otros ángulos. Hecho: el choque entre la malla y los tirantes y la cabida de la pata del
+  - Desechado: despiece de la malla con otros ángulos; queda el aviso (D-228). Hecho: el choque entre la malla y los tirantes y la cabida de la pata del
     gancho (D-221, 2026-12-24).
   - Hecho: tirantes en varias capas (D-197, 2026-12-11): hasta `max_layers` (2) capas iguales y alineadas con el
     centroide en `cover` (D-185), por etapas (una capa salvo que no quepa) y un número de capas por cadena.
@@ -96,7 +96,7 @@ NSR-10, Apéndice C-A, leídas de los PDF de `references/` en la fase F5.
   - [x] F8c: el armado propuesto se puede construir (D-211, D-213): la pila de barras sin choques y con su d real, las barras de
     la columna y los pasadores como dos grupos con una sola ubicación en el modelo, la cartilla y los planos, y la cabida de la
     pata del gancho (2026-12-22). Salen las franjas concentradas declarables (el STM ya las propone; solo tendrían
-    sentido en el método por secciones) y se aplaza el costo de las regiones 2D.
+    sentido en el método por secciones). El costo de las regiones 2D se aplazó y se hizo en D-228.
   - [x] Tiempo del diseño STM del cabezal: escenarios sin repetir y en paralelo, con resultados idénticos (D-214, 2026-12-23).
   - [x] Cierre del módulo (2026-12-24): la malla del cabezal cumple la franja central (D-217); siempre un modelo por escenario en los
     cabezales (D-218); la malla distribuida de las regiones 2D la propone el programa (D-219); anclaje como está y límites conocidos
@@ -105,6 +105,10 @@ NSR-10, Apéndice C-A, leídas de los PDF de `references/` en la fase F5.
     (D-223), franjas de pilote a pilote (D-224) y tirantes solo hasta donde sus barras se anclan, con el pilote en tracción (D-225).
   - [x] Sismo especial de ACI con el Ωo de las cargas declarado (23.11.1(b)) y malla distribuida 3D como límite conocido (D-226,
     2026-12-24).
+  - [x] Diferidos (D-228, 2026-12-24): costo de las regiones 2D con `stm_prices`. Desechados: ACI 23.11.2 a 23.11.5, el anclaje de
+    TxDOT 0-6953-1, el despiece de mallas a otros ángulos y F5c.
+  - [x] Malla distribuida de las caras laterales en los cabezales con los pilotes en una fila (D-229, 2026-12-24). No queda ningún
+    diferido del STM.
 
 Prioridad en el ROADMAP (decisión del usuario): F1–F3 (2D) ahora; F7 alineada con el módulo de cabezales.
 

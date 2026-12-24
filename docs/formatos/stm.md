@@ -16,6 +16,14 @@ quedan BLOCKED, salvo que el sismo de las cargas **ya venga multiplicado** por �
 
 El Capítulo 18 sigue aplicando y no se verifica. Con NSR-10 el campo es un error: C-A no tiene requisitos sísmicos.
 
+**Costo (D-228).** Con `stm_prices` en el proyecto, junto a `detailing` (obligatorio: el acero sale de la cartilla), cada región lleva su
+costo en el resultado y en la memoria. Sin `stm_prices` no hay costo. No incluye formaleta, mano de obra ni placas:
+
+| Campo | Tipo | Descripción |
+| --- | --- | --- |
+| `stm_prices.concrete_per_m3` | moneda/m³ | Precio del concreto por f'c comercial (clave en MPa, como texto); tiene que estar el f'c del proyecto. |
+| `stm_prices.steel_per_kg` | moneda/kg | Precio del acero. |
+
 Unidades de entrada: mm, MPa y kN. Ejemplos en `examples/<perfil>/stm/`.
 
 ## Entrada: cada región
@@ -109,7 +117,7 @@ Con `detailing` (y `drawing`) en el proyecto, como los demás elementos:
   `side_cover` (el extremo con el que se mide el anclaje), con los ganchos de `reinforcement.end`.
 - **Malla:** las capas a 0° y 90°, a su separación, con la primera a `side_cover` + db/2 de la cara; cada línea se recorta
   con el contorno y las aberturas (una barra por tramo de concreto, de cara a cara menos `side_cover`) y lleva `planes`
-  barras. Las capas con otro ángulo no se despiezan (aviso en `warnings`).
+  barras. Las capas con otro ángulo no se despiezan (aviso en `warnings`, D-228).
 - Empalmes por traslapo si pasan de la longitud comercial: clase con As/As req de la cadena en los tirantes, clase B en la
   malla.
 - Salida: `detailing` en la región (como los muros: tipo, unidades, filas, acero, concreto y total), `cartilla.csv`, el
@@ -134,7 +142,7 @@ Con `detailing` (y `drawing`) en el proyecto, como los demás elementos:
 | `chains` | Las cadenas de tirantes (D-196): `chain`, `bars` y `nodes` en orden y `deviation [deg]` (el mayor desvío entre tramos). |
 | `warnings` | Avisos del flujo, de la selección y del despiece. |
 | `proposed_mesh` | Solo si la malla la propuso el programa (D-219): `layers` (`designation`, `spacing [mm]`, `angle [deg]`), `planes` y `plane_spacing [mm]`. |
-| `detailing` | La cartilla de la región, si el proyecto pide despiece (D-196). |
+| `detailing` | La cartilla de la región, si el proyecto pide despiece (D-196). Con `stm_prices` (D-228), además `prices` (los usados) y `cost`: `concrete`, `steel` y `total` de una unidad; en `total.cost`, los de las N unidades. |
 | `checks` | Las verificaciones de F5b (D-192, D-193), con `member` (barra o nudo) y `case` (la combinación). Con `scenarios`, `member` lleva el escenario («E1/barra 3»). |
 | `scenarios` | Solo con `scenarios` (D-202): por escenario, `id` («VGA1 E1»), `scenario` («E1»), `status`, sus `combinations`, `flow`, `nodes`, `members`, `plates`, `reactions`, `ties` (cada tirante de su modelo con las barras de su tirante envolvente), `chains`, `warnings` y sus `checks`. Los campos del modelo de la región quedan vacíos. |
 | `envelope` | Solo con `scenarios`: los tirantes envolventes, el refuerzo que se construye: `tie`, `start [mm]`, `end [mm]`, `Ats,req [mm2]` (el mayor), `governing` (el escenario que manda), `scenarios` (los que cubre), `designation`, `count`, `layers`, `As [mm2]`, `length [mm]`, `fits`, `override` y `end` (D-203). |

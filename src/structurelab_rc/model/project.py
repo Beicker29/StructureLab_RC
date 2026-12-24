@@ -18,6 +18,7 @@ from structurelab_rc.model.combined import CombinedFooting
 from structurelab_rc.model.footing import Footing, Soil
 from structurelab_rc.model.layout import internal
 from structurelab_rc.model.pile_cap import PileCap, PileCapSoil
+from structurelab_rc.model.prices import Prices
 from structurelab_rc.model.reinforcement import ReinforcementLayout
 from structurelab_rc.model.retaining_wall import RetainingSoil, RetainingWall
 from structurelab_rc.model.strut_and_tie import StmRegion
@@ -213,6 +214,19 @@ def _check_wall_soil(walls: tuple[RetainingWall, ...], soil: RetainingSoil | Non
                          "sliding_safety_factor_construction y overturning_safety_factor_construction en retaining_soil (D-177)")
 
 
+def _check_stm_prices(project: "Project") -> None:
+    """El costo de las regiones de bielas y tirantes sale de su cartilla (D-228): sus precios se declaran con regiones, con
+    despiece y con el precio del f'c del proyecto."""
+    if project.stm_prices is None:
+        return
+    if not project.stm_regions:
+        raise ValueError("stm_prices solo se declara con regiones de bielas y tirantes (stm_regions, D-228)")
+    if project.detailing is None:
+        raise ValueError("stm_prices requiere detailing: el costo del acero sale de la cartilla (D-228)")
+    if not project.stm_prices.has(project.materials.fc):
+        raise ValueError(f"f'c = {project.materials.fc:g} MPa no tiene precio en stm_prices.concrete_per_m3 (D-228)")
+
+
 class Project(_Input):
     """Vigas (members), zapatas aisladas (footings), zapatas combinadas (combined_footings, D-080), cabezales sobre
     pilotes (pile_caps, D-138) o varios; las zapatas requieren los datos del suelo (D-052) y los cabezales, el suyo
@@ -232,6 +246,7 @@ class Project(_Input):
     retaining_soil: RetainingSoil | None = None  # D-173: el suelo de los muros de contención
     retaining_walls: tuple[RetainingWall, ...] = ()  # D-173: muros de contención en voladizo
     stm_regions: tuple[StmRegion, ...] = ()  # D-194: regiones de bielas y tirantes
+    stm_prices: Prices | None = None  # D-228: sin ellos, las regiones no llevan costo
     detailing: DetailingSettings | None = None  # D-125: sin él no se despieza
     drawing: DrawingSettings | None = None  # D-126: sin él no se dibuja; requiere detailing
     min_clear_spacing: PositiveFloat | None = None  # D-156: separación libre mínima entre zapatas vecinas (mm); solo avisa
@@ -273,4 +288,5 @@ class Project(_Input):
             raise ValueError("drawing requiere detailing: el dibujo rotula las marcas de la cartilla (D-126)")
         if self.detailing is not None:
             _check_wall_detailing(self.retaining_walls)
+        _check_stm_prices(self)
         return self

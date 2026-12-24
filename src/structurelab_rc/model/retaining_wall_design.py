@@ -13,9 +13,10 @@ from typing import Any, Self
 
 from pydantic import Field, NonNegativeFloat, PositiveFloat, model_validator
 
-from structurelab_rc.model.design import DesignMaterials, Prices, _check_drawing, check_options
+from structurelab_rc.model.design import DesignMaterials, _check_drawing, check_options
 from structurelab_rc.model.footing import _Input
 from structurelab_rc.model.layout import internal
+from structurelab_rc.model.prices import Prices
 from structurelab_rc.model.project import DetailingSettings, DrawingSettings, SeismicFacts, _check_wall_soil
 from structurelab_rc.model.reinforcement import BarEnd
 from structurelab_rc.model.retaining_wall import RetainingSoil, RetainingWall

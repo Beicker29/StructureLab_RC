@@ -13,6 +13,8 @@ Decisiones del usuario (consulta y plan de F7c):
   diagonal proyectada en el plano (de la columna al pilote más lejano más allá de la cara, el menor θ) con el tirante.
   Si cumplen las dos direcciones, las bielas interiores van con la fila (e) de la Tabla 23.4.3(a) (βs = 0.75); si no,
   con la fila (f) (0.4).
+- Malla distribuida (D-229, side_mesh.py): si una biela interior no está restringida a los lados (23.5.3(b)) o no se cumple 23.4.4, y los
+  pilotes van en una fila, el modelo se repite con la malla de las caras laterales, λs = 1 y la fila (d); en otro arreglo, BLOCKED.
 - Tirantes con la malla declarada (o diseñada) del cabezal: las barras de la dirección del tirante cuyo eje cae dentro
   del ancho del pilote, centrado en la línea del tirante (franja angosta: MNL-17 E5, Step 7; ACI 23.8.1 / NSR C-A.4.2).
   Ajuste del usuario al cerrar F7c: en el LP solo las barras alineadas con x o con y (a menos de chain_angle) pueden
@@ -63,6 +65,7 @@ from structurelab_rc.domain.pile_cap.loads import CapAnalysis, FactoredCap, colu
 from structurelab_rc.domain.pile_cap.outline import chord
 from structurelab_rc.domain.pile_cap.placing import placing_checks
 from structurelab_rc.domain.pile_cap.shear import CapStrength, cap_strength
+from structurelab_rc.domain.pile_cap.side_mesh import propose_side_mesh, side_details
 from structurelab_rc.domain.pile_cap.starters import centroid_line, leg_checks, pile_bar_end, place_starters
 from structurelab_rc.domain.status import Status
 from structurelab_rc.domain.strut_and_tie.checks import (
@@ -286,6 +289,20 @@ def cap_stm(basis: Basis, cap: PileCap, analysis: CapAnalysis, run: Run | None =
 
 
 def _searched(basis: Basis, cap: PileCap, analysis: CapAnalysis) -> CapStm:
+    """El STM sin malla distribuida y, con los pilotes en una fila, otra vez con la malla de las caras laterales (D-229) si una biela no
+    está restringida a los lados (ACI 23.5.3(b): la malla es obligatoria) o si no cumple 23.4.4 (queda solo si lo resuelve, λs = 1)."""
+    built = _layered(basis, cap, analysis)
+    unrestrained = any(check.name == DISTRIBUTED and check.status is Status.BLOCKED for check in built.checks)
+    if built.cap is None or not (unrestrained or DIAGONAL_TENSION in _failed(built)):
+        return built
+    mesh = propose_side_mesh(basis, built.cap)
+    if mesh is None:
+        return built
+    meshed = _layered(basis, cap.model_copy(update={"side_mesh": mesh}), analysis)
+    return meshed if meshed.has_model and (unrestrained or DIAGONAL_TENSION not in _failed(meshed)) else built
+
+
+def _layered(basis: Basis, cap: PileCap, analysis: CapAnalysis) -> CapStm:
     """El STM sin la capa intermedia y, si hace falta, con ella (D-210)."""
     strength = _allowed(basis, cap, analysis)
     if isinstance(strength, CapStm):
@@ -532,7 +549,8 @@ def _cap_model(basis: Basis, cap: PileCap, analysis: CapAnalysis, strength: CapS
     diagonal = _diagonal(basis, cap, analysis.factored, strength, top - bottom)
     code = basis.profile.strut_and_tie
     passes = bool(diagonal) and all(item.vu <= item.capacity for item in diagonal)
-    row = DIAGONAL_TENSION_CATEGORY if passes else (code.strut_category(INTERIOR, False) or "")
+    meshed = cap.side_mesh is not None  # D-229
+    row = DIAGONAL_TENSION_CATEGORY if passes and not meshed else (code.strut_category(INTERIOR, meshed) or "")
     head = _head(basis, cap, (bottom, top), lift)
     parts = _scenario_parts(cap, analysis.factored)
     entered, entries, bearing = _entered(basis, cap, parts, (bottom, top), dowels.lines)
@@ -554,7 +572,7 @@ def _cap_model(basis: Basis, cap: PileCap, analysis: CapAnalysis, strength: CapS
     offered = partial(propose, basis, cap, layouts, stresses, (bottom, top, dowels.layer, strips),
                       failing=partial(_failing_bottom, basis, cap, analysis))
     # D-203: el extremo y el diámetro de cada franja con el largo que mide la verificación del anclaje
-    reach = _reach(basis, cap, models, offered(), (real, row == DIAGONAL_TENSION_CATEGORY))
+    reach = _reach(basis, models, offered(), (real, _solid(basis, cap, row)))
     proposal = _with_top(basis, cap, analysis, (bool(pulled), bottom), offered(available=reach))
     designed = _designed(cap, proposal)
     found: list[Check] = []
@@ -562,8 +580,8 @@ def _cap_model(basis: Basis, cap: PileCap, analysis: CapAnalysis, strength: CapS
     scenarios: list[CapScenario] = []
     unanchored: list[str] = []  # D-225
     for index, (label, items, (layout, loads, plates, own_warnings)) in enumerate(models):
-        details = SolidDetails(cover=cap.cover, plates=tuple(plate for _, plate in plates), ties=proposal.scenario_ties[index],
-                               chains=proposal.scenario_chains[index], diagonal_tension=row == DIAGONAL_TENSION_CATEGORY)
+        details = replace(_solid(basis, designed, row), plates=tuple(plate for _, plate in plates), ties=proposal.scenario_ties[index],
+                          chains=proposal.scenario_chains[index])
         names = tuple(item.case.case for item in items)
         for check in solid_checks(basis, layout, real, loads, details):
             found.append(_scenario_check(_relabel(cap, check), label, names))
@@ -691,16 +709,23 @@ def _bearing_checks(basis: Basis, cap: PileCap, entries: Sequence[tuple[str, str
     return out
 
 
-def _reach(basis: Basis, cap: PileCap, models: Models, proposal: CapReinforcement,
-           given: tuple[PrismDomain, bool]) -> dict[tuple[int, int], float]:
+def _solid(basis: Basis, cap: PileCap, row: str) -> SolidDetails:
+    """Lo que la verificación necesita de cap sin las placas ni las barras de los tirantes: el recubrimiento, si vale la fila (e) (D-200) y
+    la malla de las caras laterales (D-229)."""
+    mesh, thickness = side_details(basis, cap)
+    return SolidDetails(cover=cap.cover, diagonal_tension=row == DIAGONAL_TENSION_CATEGORY, mesh=mesh, thickness=thickness)
+
+
+def _reach(basis: Basis, models: Models, proposal: CapReinforcement,
+           given: tuple[PrismDomain, SolidDetails]) -> dict[tuple[int, int], float]:
     """El largo disponible para anclar cada tirante (escenario, barra), el que mide la verificación (D-203): se corren las
     verificaciones con el armado provisional y se lee la capacidad de cada «Tirante: anclaje» (el menor de sus extremos;
     no depende del extremo de la barra)."""
-    real, diagonal = given
+    real, common = given
     out: dict[tuple[int, int], float] = {}
     for index, (_, _, (layout, loads, plates, _)) in enumerate(models):
-        details = SolidDetails(cover=cap.cover, plates=tuple(plate for _, plate in plates), ties=proposal.scenario_ties[index],
-                               chains=proposal.scenario_chains[index], diagonal_tension=diagonal)
+        details = replace(common, plates=tuple(plate for _, plate in plates), ties=proposal.scenario_ties[index],
+                          chains=proposal.scenario_chains[index])
         for check in solid_checks(basis, layout, real, loads, details):
             if check.name == TIE_ANCHOR and check.capacity is not None and (bar := _bar_of(check)) is not None:
                 out[(index, bar)] = min(out.get((index, bar), math.inf), check.capacity)
@@ -808,7 +833,7 @@ def _relabel(cap: PileCap, check: Check) -> Check:
 
 def _diagonal(basis: Basis, cap: PileCap, factored: Sequence[FactoredCap], strength: CapStrength, lever: float) -> list[DiagonalShear]:
     """23.4.4 en las caras de cada columna de cada caso mayorado (decisión del usuario, D-200); vacío en el perfil que no
-    tiene el límite."""
+    tiene el límite. Con la malla de las caras laterales, λs = 1 (23.4.4.1(a), D-229)."""
     rules = basis.profile.pile_cap
     phi = basis.profile.strut_and_tie.strength_reduction()
     fc, d, lam = basis.materials.fc, strength.depth, strength.lam
@@ -822,7 +847,8 @@ def _diagonal(basis: Basis, cap: PileCap, factored: Sequence[FactoredCap], stren
                         continue
                     tan_theta, bw = found
                     vu = abs(item.beyond(axis, plane, outward)[0])
-                    limit = rules.diagonal_tension_limit(fc=fc, lam=lam, d=d, bw=bw, tan_theta=tan_theta, distributed=False)
+                    limit = rules.diagonal_tension_limit(fc=fc, lam=lam, d=d, bw=bw, tan_theta=tan_theta,
+                                                         distributed=cap.side_mesh is not None)
                     full = rules.diagonal_tension_limit(fc=fc, lam=lam, d=d, bw=bw, tan_theta=tan_theta, distributed=True)
                     if limit is None or full is None:
                         return []
@@ -853,8 +879,11 @@ def _diagonal_checks(cap: PileCap, items: Sequence[DiagonalShear], clauses: dict
             continue
         worst = max(found, key=lambda item: item.vu / item.capacity)
         status = Status.PASS if worst.vu <= worst.capacity else Status.FAIL
-        row = ("fila (e) de la Tabla 23.4.3(a) si cumplen las dos direcciones" if status is Status.PASS else
-               "no cumple: las bielas interiores van con la fila (f) de la Tabla 23.4.3(a)")
+        if cap.side_mesh is not None:
+            row = "con la malla de las caras laterales λs = 1 (23.4.4.1(a)) y las bielas van con la fila (d) de la Tabla 23.4.3(a) (D-229)"
+        else:
+            row = ("fila (e) de la Tabla 23.4.3(a) si cumplen las dos direcciones" if status is Status.PASS else
+                   "no cumple: las bielas interiores van con la fila (f) de la Tabla 23.4.3(a)")
         out.append(Check(DIAGONAL_TENSION, status, clause=clauses["diagonal_tension"], member=cap.id, case=worst.case,
                          demand=worst.vu, capacity=worst.capacity, unit="N",
                          values=(("direccion", float(axis)), ("tan theta", worst.tan_theta), ("lambda s", worst.lam_s),
@@ -940,11 +969,10 @@ def solve_layout(basis: Basis, task: LayoutTask) -> Built | CapStm:  # noqa: C90
     areas += [(f"columna {column.id}", [node_of[point] for point in points], (column.offset_x, column.offset_y, top),
                (column.cx, column.cy), "rectangle") for column, points in zip(cap.columns, entry_points, strict=True)]
     plates_of = partial(_plates, areas)
-    real = prism(cap.outline, (), cap.pile.embedment, cap.h)
+    real, common = prism(cap.outline, (), cap.pile.embedment, cap.h), _solid(basis, cap, row)
 
     def faults(solved: Solved) -> list[StrutCut]:
-        details = SolidDetails(cover=cap.cover, plates=tuple(plate for _, plate in plates_of(solved)),
-                               diagonal_tension=row == DIAGONAL_TENSION_CATEGORY)
+        details = replace(common, plates=tuple(plate for _, plate in plates_of(solved)))
         return _faults(basis, cap, gs, solved, (details, real))
 
     try:

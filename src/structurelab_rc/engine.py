@@ -37,6 +37,7 @@ from structurelab_rc.domain.footing.drawing import combined_views, footing_views
 from structurelab_rc.domain.footing.loads import combined_factored_cases
 from structurelab_rc.domain.footing.neighbors import close_neighbors, footprints, neighbor_text
 from structurelab_rc.domain.pile_cap.checks import cap_analysis, pile_cap_checks
+from structurelab_rc.domain.pile_cap.detailing import cap_runs
 from structurelab_rc.domain.pile_cap.drawing import pile_cap_views
 from structurelab_rc.domain.pile_cap.layouts import ProcessDied
 from structurelab_rc.domain.pile_cap.loads import CapAnalysis
@@ -390,7 +391,7 @@ def _cap_details(project: Project, basis: Basis, analyses: Analyses) -> list[Det
         model = analyses[declared.id].stm
         cap = model.cap if model is not None and model.cap is not None else declared
         spans = (lambda direction, position, cap=cap: bar_span(cap, direction, position)) if cap.clipped_corners else None
-        out.append((cap, footing_runs(basis, cap, moment_envelope(list(analyses[cap.id].moments)), spans),
+        out.append((cap, cap_runs(basis, cap, moment_envelope(list(analyses[cap.id].moments)), spans),
                     sum(cap.weights(pile_soil)[:2]) / pile_soil.unit_weight_concrete / 1e9, partial(pile_cap_views, basis=basis)))
     return out
 
@@ -451,7 +452,8 @@ def _detailing(
     unit_of = {member: unit for unit in found for member in unit.members}
     for member, concrete, draw in built:
         unit = unit_of[member.id]
-        entries[member.id]["detailing"] = detailing_data(unit, concrete, stock)
+        pricing = (project.stm_prices, project.materials.fc) if project.stm_prices is not None and member.id in regions else None  # D-228
+        entries[member.id]["detailing"] = detailing_data(unit, concrete, stock, pricing)
         if drawing is not None and unit.members[0] == member.id:  # un despiece por tipo
             drawing.views[unit.name] = draw(drawing, unit.name, list(unit.rows), unit.quantity)
     if drawing is not None:

@@ -1,0 +1,61 @@
+{
+  "description": "Malla lateral de un cabezal con los pilotes en una fila (D-229): malla por ancho y λs.",
+  "cover": 75.0,
+  "cross_diameter": 15.9,
+  "meshes": [
+    {
+      "width": 600.0,
+      "designation": "#5",
+      "spacing": 250.0,
+      "planes": 2,
+      "plane_spacing": 402.3,
+      "ratio": 0.0026533333333333335
+    },
+    {
+      "width": 700.0,
+      "designation": "#5",
+      "spacing": 225.0,
+      "planes": 2,
+      "plane_spacing": 502.30000000000007,
+      "ratio": 0.002526984126984127
+    },
+    {
+      "width": 800.0,
+      "designation": "#3",
+      "spacing": 100.0,
+      "planes": 3,
+      "plane_spacing": 304.35,
+      "ratio": 0.0026625
+    },
+    {
+      "width": 1000.0,
+      "designation": "#4",
+      "spacing": 150.0,
+      "planes": 3,
+      "plane_spacing": 402.75,
+      "ratio": 0.00258
+    }
+  ],
+  "lambda_s": [
+    {
+      "d": 700.0,
+      "without": 0.7254762501100116,
+      "with": 1.0
+    },
+    {
+      "d": 950.0,
+      "without": 0.6454972243679028,
+      "with": 1.0
+    },
+    {
+      "d": 1100.0,
+      "without": 0.6085806194501846,
+      "with": 1.0
+    },
+    {
+      "d": 1350.0,
+      "without": 0.5590169943749475,
+      "with": 1.0
+    }
+  ]
+}

@@ -6,7 +6,7 @@ from collections import Counter
 from typing import Any
 
 from structurelab_rc.design.footing.alerts import METRICS, AlertsResult
-from structurelab_rc.reporting.units import kN
+from structurelab_rc.reporting.units import kN, money
 
 _M2 = 1e6  # mm² por m²
 _M3 = 1e9  # mm³ por m³
@@ -111,10 +111,6 @@ def _value(value: float | None, digits: int = 2) -> str:
     return "–" if value is None else f"{value:.{digits}f}"
 
 
-def _money(value: float) -> str:
-    return f"{value:,.0f}".replace(",", " ")
-
-
 def alerts_document(data: dict[str, Any]) -> list[dict[str, Any]]:
     """La sección de la memoria (los mismos bloques en memoria.txt y memoria.pdf)."""
     settings = data["settings"]
@@ -168,7 +164,7 @@ def alerts_document(data: dict[str, Any]) -> list[dict[str, Any]]:
                                                     "Candidatas", "Atípica por", "Sobrecosto por agrupación", "Pequeña"],
                        "rows": [[row["name"], f"{row['lx [mm]']:g} × {row['ly [mm]']:g} × {row['h [mm]']:g}",
                                  f"{row['area [m2]']:.2f}", f"{row['volume [m3]']:.2f}", str(row["columns"]),
-                                 str(row["candidates"]), ", ".join(row["atypical_by"]), _money(row["grouping_overcost"]),
+                                 str(row["candidates"]), ", ".join(row["atypical_by"]), money(row["grouping_overcost"]),
                                  "sí" if row["small"] else "no"] for row in flagged]})
         blocks.append({"kind": "alert", "text": ACTION})
     else:

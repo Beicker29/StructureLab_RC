@@ -362,15 +362,14 @@ def view_title(drawing: Drawing, view: View, scaled: bool = False, text: str | N
     view.entities.append(Text(SUBTITLE, ((x0 + x1) / 2, y0 - 2 * drawing.gap()), shown, drawing.paper(PAPER_SUBTITLE), align="center"))
 
 
-def plan_view(drawing: Drawing, names: tuple[str, str], outline: tuple[list[Polyline], list[tuple[str, Polyline]]],
+def plan_view(drawing: Drawing, names: tuple[str, str, str], outline: tuple[list[Polyline], list[tuple[str, Polyline]]],
               marked: list[Marked], layer: tuple[float, bool]) -> View:
-    """Planta (names = nombre y título) del refuerzo inferior o superior, como los planos de despiece (D-158): el concreto y
-    las columnas de outline, una barra representativa por zona de los grupos horizontales con z ≤ split (layer = (split,
-    False)) o z > split (layer = (split, True)), las divisiones de las zonas, las cotas y el título "REFUERZO INFERIOR" o
-    "REFUERZO SUPERIOR"."""
+    """Planta (names = nombre, título y rótulo de debajo) del refuerzo inferior o superior, como los planos de despiece (D-158): el
+    concreto y las columnas de outline, una barra representativa por zona de los grupos horizontales con z ≤ split (layer = (split,
+    False)) o z > split (layer = (split, True)), las divisiones de las zonas, las cotas y el rótulo."""
     concrete, columns = outline
     split, upper = layer
-    view = View(*names, [*concrete, *(column for _, column in columns)])
+    view = View(names[0], names[1], [*concrete, *(column for _, column in columns)])
     box = _box(concrete[0])
     chosen = [item for item in marked if item.place.along in ("x", "y") and (item.place.level > split) == upper]
     found = {along: sorted((zone for family in families([item for item in chosen if item.place.along == along]) for zone in zoned(family)),
@@ -391,7 +390,7 @@ def plan_view(drawing: Drawing, names: tuple[str, str], outline: tuple[list[Poly
     if not light:
         _column_dimensions(drawing, view, [column for _, column in columns], box)
     _dimensions(drawing, view, concrete[0])
-    view_title(drawing, view, text="REFUERZO SUPERIOR" if upper else "REFUERZO INFERIOR")
+    view_title(drawing, view, text=names[2])
     return view
 
 

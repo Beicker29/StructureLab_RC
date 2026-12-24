@@ -218,6 +218,10 @@ def has_negative_moment(cases: list[FaceMoments], direction: str) -> bool:
     return any(moment < -_NEGLIGIBLE for case in cases for moment in case.moments[direction])
 
 
+def has_positive_moment(cases: list[FaceMoments], direction: str) -> bool:
+    return any(moment > _NEGLIGIBLE for case in cases for moment in case.moments[direction])
+
+
 def plain_resists(basis: Basis, width: float, h: float, demand: float) -> bool:
     """Si el concreto simple resiste un momento negativo (D-140): el nivel sísmico lo permite (D-072) y φMn del concreto
     simple en el ancho b y el espesor h (menos 50 mm contra el suelo) alcanza la demanda. Entonces las barras superiores

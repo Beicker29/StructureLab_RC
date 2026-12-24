@@ -10,6 +10,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from structurelab_rc.design.footing.typologies import CurvePoint, DesignResult
+from structurelab_rc.reporting.units import money
 
 _OPTIMAL = "optimal"
 _WIDTH, _HEIGHT = 760, 420
@@ -73,10 +74,6 @@ def curve_csv(data: dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _money(value: float) -> str:
-    return f"{value:,.0f}".replace(",", " ")
-
-
 def curve_svg(data: dict[str, Any]) -> str:
     """Costo total frente a N: línea azul, puntos naranjas si tienen repetidas y rojos si el costo sube."""
     valid = [row for row in data["points"] if row["cost"] is not None]
@@ -134,12 +131,12 @@ def curve_document(data: dict[str, Any], project: dict[str, str], svg_path: str)
                             for group in row["duplicates"])
         certified = {True: "sí", False: "no", None: "–"}[row["certified"]]
         rows.append([str(row["N"]), "–" if row["fc [MPa]"] is None else f"{row['fc [MPa]']:g}",
-                     "sin solución" if row["cost"] is None else _money(row["cost"]),
-                     *(["–" if row["isolated_cost"] is None else _money(row["isolated_cost"]),
-                        "–" if row["combined_cost"] is None else _money(row["combined_cost"])] if combined else []),
-                     "–" if row["saving"] is None else _money(row["saving"]),
+                     "sin solución" if row["cost"] is None else money(row["cost"]),
+                     *(["–" if row["isolated_cost"] is None else money(row["isolated_cost"]),
+                        "–" if row["combined_cost"] is None else money(row["combined_cost"])] if combined else []),
+                     "–" if row["saving"] is None else money(row["saving"]),
                      "–" if row["saving [%]"] is None else f"{row['saving [%]']:.2f} %",
-                     "–" if not row["saving_from_first"] else _money(row["saving_from_first"]),
+                     "–" if not row["saving_from_first"] else money(row["saving_from_first"]),
                      "–" if not row["saving_from_first [%]"] else f"{row['saving_from_first [%]']:.2f} %",
                      "sí" if row["rises"] else "no", certified,
                      "–" if row["distinct_count"] is None else str(row["distinct_count"]), repeats or "–"])

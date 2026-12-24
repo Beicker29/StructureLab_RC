@@ -120,7 +120,8 @@ class SolidDetails:
     una biela solo es de borde por declaración, decisión del usuario); las cadenas de tirantes (D-196); confinement:
     False toma βc = 1 en todas las placas (la hipótesis conservadora de MNL-17 E5); y diagonal_tension: True si el
     elemento cumple el límite de cortante de ACI 23.4.4 (el cabezal, D-200), con lo que las bielas interiores sin malla
-    van con la fila (e) de la Tabla 23.4.3(a) en el perfil que la tiene."""
+    van con la fila (e) de la Tabla 23.4.3(a) en el perfil que la tiene; mesh, la malla distribuida en el plano vertical del modelo y
+    thickness, el ancho del elemento perpendicular a él (mm), si los pilotes están en una fila (D-229)."""
 
     cover: float
     plates: tuple[AreaPlate, ...] = ()
@@ -131,3 +132,5 @@ class SolidDetails:
     chains: tuple[TieChain, ...] = ()
     confinement: bool = True
     diagonal_tension: bool = False
+    mesh: DistributedMesh | None = None
+    thickness: float = 0.0

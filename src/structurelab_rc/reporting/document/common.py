@@ -20,6 +20,7 @@ from structurelab_rc.reporting.figures import (
     pressure_aspect,
 )
 from structurelab_rc.reporting.glossary import PROFILE_NAMES, STATUS_TEXT, classify, describe, display, number, unit_of
+from structurelab_rc.reporting.units import money
 
 Block = dict[str, Any]
 
@@ -624,6 +625,22 @@ def _envelope_blocks(envelopes: list[tuple[dict[str, Any], str]], files: list[Pa
                                                             f"{low}{per_metre}", "Caso"], "rows": rows})
     return blocks
 
+def _cost_blocks(data: dict[str, Any]) -> list[Block]:
+    """El costo del elemento con los precios declarados (D-228), de una unidad y de las N; vacío sin precios."""
+    if "cost" not in data:
+        return []
+    units, prices = data["units"], data["prices"]
+    columns = [data["cost"], *([data["total"]["cost"]] if units > 1 else [])]
+    names = {"concrete": "Concreto", "steel": "Acero", "total": "Total"}
+    return [
+        {"kind": "p", "text": f"Costo con los precios declarados: {money(prices['concrete_per_m3'], 2)} por m³ de concreto y "
+                              f"{money(prices['steel_per_kg'], 2)} por kg de acero, en la moneda del proyecto. Solo incluye el concreto "
+                              "y el acero de la cartilla; no incluye formaleta, mano de obra ni placas (D-228)."},
+        {"kind": "table", "headers": ["Costo", "1 unidad", *([f"{units} unidades"] if units > 1 else [])],
+         "rows": [[text, *(money(column[key]) for column in columns)] for key, text in names.items()]},
+    ]
+
+
 def _detailing_chapter(footing: dict[str, Any], drawings: list[DrawingFigure] | None) -> list[tuple[str, Callable[[str], list[Block]]]]:
     """Capítulo "Despiece y cantidades" (D-125) si el proyecto pidió despiece, con las vistas del refuerzo y el croquis de
     las formas de la cartilla si pidió dibujo (D-126)."""
@@ -663,6 +680,7 @@ def _detailing_chapter(footing: dict[str, Any], drawings: list[DrawingFigure] | 
                {"kind": "table", "headers": ["Barra", f"Peso {units} u. (kg)"],
                 "rows": [*many_totals, ["Total acero", f"{total['steel [kg]']:.1f}"],
                          ["Concreto (m³)", f"{total['concrete [m3]']:.3f}"]]}] if units > 1 else []),
+            *_cost_blocks(data),
             *({"kind": "p", "text": f"Nota: {note}."} for note in notes),
             *({"kind": "image", "path": str(path), "aspect": aspect, "caption": caption} for path, aspect, caption in drawings or []),
         ]

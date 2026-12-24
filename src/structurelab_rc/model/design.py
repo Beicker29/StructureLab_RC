@@ -12,11 +12,9 @@ from pydantic import BaseModel, ConfigDict, Field, NonNegativeFloat, PositiveFlo
 
 from structurelab_rc.model.footing import FootingLoad, Location, Soil
 from structurelab_rc.model.layout import internal
+from structurelab_rc.model.prices import COMMERCIAL_FC, Prices
 from structurelab_rc.model.project import Coating, DetailingSettings, DrawingSettings, SeismicFacts
 from structurelab_rc.model.reinforcement import BarEnd, StirrupEnd
-
-COMMERCIAL_FC = (21.0, 24.5, 28.0, 31.5, 35.0, 42.0, 48.0)  # MPa
-
 
 _TOUCH = 1e-6  # mm
 
@@ -33,28 +31,6 @@ class DesignMaterials(_Input):
     concrete: Literal["normalweight", "lightweight"]
     coating: Coating
     max_aggregate: PositiveFloat | None = None  # mm (D-102)
-
-
-class Prices(_Input):
-    """Precio del concreto por m³ por f'c comercial (clave en MPa, como texto; puede traer más resistencias que las que se
-    evalúan) y del acero por kg."""
-
-    concrete_per_m3: dict[str, PositiveFloat] = Field(min_length=1)
-    steel_per_kg: PositiveFloat
-
-    @field_validator("concrete_per_m3")
-    @classmethod
-    def _commercial(cls, value: dict[str, float]) -> dict[str, float]:
-        for key in value:
-            if float(key) not in COMMERCIAL_FC:
-                raise ValueError(f"f'c = {key} MPa no es un valor comercial; valores: {', '.join(f'{fc:g}' for fc in COMMERCIAL_FC)}")
-        return value
-
-    def concrete(self, fc: float) -> float:
-        return next(price for key, price in self.concrete_per_m3.items() if float(key) == fc)
-
-    def has(self, fc: float) -> bool:
-        return any(float(key) == fc for key in self.concrete_per_m3)
 
 
 def check_options(fc_options: tuple[float, ...], prices: Prices, heights: tuple[float, float]) -> None:

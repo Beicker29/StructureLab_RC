@@ -23,6 +23,7 @@ from structurelab_rc.model.footing import N_PER_KN, _Input
 from structurelab_rc.model.scenarios import proportional_groups, required_method
 
 Point2 = tuple[float, float]
+MESH_BARS = ("#3", "#4", "#5")  # las barras de la malla distribuida, por omisión (D-219); las del cabezal con el STM (D-229)
 _MIN_VERTICES = 3
 
 
@@ -110,7 +111,7 @@ class StmReinforcement(_Input):
     overrides: tuple[TieOverride, ...] = ()
     chain_angle: float = Field(default=5.0, ge=0.0, lt=90.0)
     max_layers: PositiveInt = 2
-    mesh_bars: tuple[str, ...] = Field(default=("#3", "#4", "#5"), min_length=1)
+    mesh_bars: tuple[str, ...] = Field(default=MESH_BARS, min_length=1)
 
 
 class StmMeshLayer(_Input):

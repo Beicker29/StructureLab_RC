@@ -12,10 +12,11 @@ from typing import Any, Literal, Self
 
 from pydantic import Field, NonNegativeFloat, PositiveFloat, PositiveInt, model_validator
 
-from structurelab_rc.model.design import DesignEnds, DesignMaterials, Prices, _check_drawing, check_options
+from structurelab_rc.model.design import DesignEnds, DesignMaterials, _check_drawing, check_options
 from structurelab_rc.model.footing import ColumnBars, FootingLoad, Location, _Input
 from structurelab_rc.model.layout import internal
 from structurelab_rc.model.pile_cap import MAX_PILES, CapStmOptions, CornerClip, Pile, PileCapSoil, PileType
+from structurelab_rc.model.prices import Prices
 from structurelab_rc.model.project import DetailingSettings, DrawingSettings, SeismicFacts
 
 

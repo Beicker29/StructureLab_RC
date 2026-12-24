@@ -1,0 +1,42 @@
+{
+  "description": "Costo de la viga de gran altura con 2#8 en el tirante y malla #4 cada 200 mm (D-228).",
+  "prices": {
+    "concrete_per_m3": {
+      "28": 650000.0
+    },
+    "steel_per_kg": 5200.0
+  },
+  "units": 2,
+  "groups": [
+    {
+      "designation": "#8",
+      "count": 2,
+      "cut_length": 3700.0,
+      "mass_kg_m": 3.973
+    },
+    {
+      "designation": "#4",
+      "count": 14,
+      "cut_length": 3300.0,
+      "mass_kg_m": 0.994
+    },
+    {
+      "designation": "#4",
+      "count": 30,
+      "cut_length": 1800.0,
+      "mass_kg_m": 0.994
+    }
+  ],
+  "concrete_m3": 1.35,
+  "steel_kg": 128.999,
+  "cost": {
+    "concrete": 877500.0,
+    "steel": 670794.7999999999,
+    "total": 1548294.7999999998
+  },
+  "total_cost": {
+    "concrete": 1755000.0,
+    "steel": 1341589.5999999999,
+    "total": 3096589.5999999996
+  }
+}

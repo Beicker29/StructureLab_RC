@@ -1,7 +1,8 @@
 """Desarrollo de las mallas, aplastamiento y pasadores de zapatas aisladas (V3D.3; D-059, D-065).
 
 Desarrollo: desde cada cara de la columna hasta el extremo de la barra, con la longitud disponible menos el
-recubrimiento del extremo; la malla superior solo si algún caso produce momento negativo en esa dirección. Factores
+recubrimiento del extremo; la malla superior solo si algún caso produce momento negativo en esa dirección y, con el
+STM, la inferior solo si alguno lo produce positivo (D-229). Factores
 (D-071): ψe por el recubrimiento de las barras, ψcc de ganchos con el recubrimiento lateral de la barra extrema y el del
 extremo, y As requerido/As suministrado con el As de required_mat_area si el perfil lo permite con el nivel sísmico.
 Aplastamiento: cara superior de la zapata, A2 del tronco de pirámide 1:2 contenido en la base. Pasadores: área mínima,
@@ -21,6 +22,7 @@ from structurelab_rc.domain.footing.flexure import (
     SectionRules,
     face_moments,
     footing_rules,
+    has_positive_moment,
     required_mat_area,
     top_needed,
 )
@@ -31,7 +33,7 @@ from structurelab_rc.errors import incomplete
 from structurelab_rc.mechanics.polygon import frustum_base
 from structurelab_rc.model.combined import CombinedFooting
 from structurelab_rc.model.footing import Dowels, Footing, FootingBase, FootingBody
-from structurelab_rc.model.pile_cap import Starter
+from structurelab_rc.model.pile_cap import PileCap, Starter
 
 BEARING = "Aplastamiento"
 DOWELS_AREA = "Pasadores: area minima"
@@ -75,6 +77,13 @@ def _anchorage(basis: Basis, footing: FootingBody, mat_row: tuple[str, BarRow],
     return bar_anchorage(row, (bar_set.end, spacing, mat == "bottom"), (footing.h, footing.cover), excess)
 
 
+def _untensioned(footing: FootingBody, cases: list[FaceMoments], direction: str) -> bool:
+    """Si en un cabezal con el STM ningún caso tracciona la malla inferior de una dirección en las caras de la columna, como la transversal
+    con los pilotes en una fila: sin tracción calculada no hay qué desarrollar (ACI 25.4.1.1, NSR-10 C.12.1.1; D-229). Los tirantes se
+    anclan en su propia verificación."""
+    return isinstance(footing, PileCap) and footing.method == "stm" and not has_positive_moment(cases, direction)
+
+
 def _development_checks(
     basis: Basis, footing: FootingBody, rows: dict[str, dict[str, BarRow]], given: tuple[list[FaceMoments], SectionRules | None],
     supports: Sequence["Support"],
@@ -85,6 +94,8 @@ def _development_checks(
         spec = getattr(footing, mat)
         for direction, row in mat_rows_.items():
             if mat == "top" and not top_needed(basis, footing, (cases, rules), direction):  # D-140
+                continue
+            if mat == "bottom" and _untensioned(footing, cases, direction):  # D-229
                 continue
             bar = _anchorage(basis, footing, (mat, row), given)
             required = required_length(basis.profile, basis.materials, bar, basis.seismic_level)

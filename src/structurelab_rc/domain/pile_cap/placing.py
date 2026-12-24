@@ -24,6 +24,7 @@ from structurelab_rc.domain.check import Check
 from structurelab_rc.domain.footing.bands import BOTTOM, TOP, Strip, band_lines, cap_layers, per_layer
 from structurelab_rc.domain.footing.mesh import mat_rows
 from structurelab_rc.domain.footing.verticals import group_points, vertical_points
+from structurelab_rc.domain.pile_cap.side_mesh import side_mesh_checks
 from structurelab_rc.domain.pile_cap.starters import Leg, bar_legs
 from structurelab_rc.domain.status import Status
 from structurelab_rc.mechanics.bar_placing import (
@@ -189,10 +190,12 @@ def clashing_rows(basis: Basis, cap: PileCap) -> list[tuple[str, float, float]]:
 
 
 def placing_checks(basis: Basis, cap: PileCap) -> list[Check]:
-    """El acomodo del armado propuesto (D-221): franjas, barras verticales y sus patas, franjas del mismo nivel y malla superior."""
+    """El acomodo del armado propuesto (D-221): franjas, barras verticales y sus patas, franjas del mismo nivel, malla superior y
+    malla de las caras laterales (D-229)."""
     rows = [_check(cap, (needed, apart), "mm", f"malla superior {direction} con las barras de la columna: distancia entre ejes")
             for direction, needed, apart in clashing_rows(basis, cap)]
-    return [*_strip_checks(basis, cap), *_vertical_checks(basis, cap), *_shared_level_checks(basis, cap), *rows]
+    return [*_strip_checks(basis, cap), *_vertical_checks(basis, cap), *_shared_level_checks(basis, cap), *rows,
+            *side_mesh_checks(basis, cap)]
 
 
 def overlapping(a: Strip, b: Strip) -> bool:

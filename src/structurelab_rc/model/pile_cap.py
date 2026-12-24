@@ -241,6 +241,17 @@ def _case_key(load: FootingLoad) -> tuple[float, float, bool]:
     return load.dead_factor, load.live_factor, load.seismic
 
 
+class SideMesh(_Input):
+    """La malla distribuida de las caras laterales de un cabezal con los pilotes en una fila, que propone el STM (D-229; ACI Tabla
+    23.5.1(a)): axis, el eje de la fila; las mismas barras y la misma separación (mm) en las horizontales y en las verticales; planes, los
+    planos a lo ancho. La ubicación de cada barra está en domain/pile_cap/side_mesh.py."""
+
+    axis: Literal["x", "y"]
+    designation: str = Field(min_length=1)
+    spacing: PositiveFloat
+    planes: int = Field(ge=2)
+
+
 class PileCap(FootingBody):
     """Cabezal (D-138) de una o varias columnas (columns, D-143). mislocation es la tolerancia de mala ubicación de los
     pilotes, en mm (obligatoria en los dos perfiles; con ACI 318-25, menor que 75 mm no cumple, 13.4.1.4): con las cargas
@@ -263,13 +274,14 @@ class PileCap(FootingBody):
     clipped_corners: tuple[CornerClip, ...] = ()
     middle: BandLayer | None = None  # la capa intermedia que propone el STM (D-210)
     pile_layer: BandLayer | None = None  # la capa de los pilotes en tracción que propone el STM (D-225)
+    side_mesh: SideMesh | None = None  # la malla de las caras laterales que propone el STM (D-229)
     allows_bands: ClassVar[bool] = True  # las franjas que propone el STM (D-201)
 
     @model_serializer(mode="wrap")
     def _without_empty_layer(self, handler: SerializerFunctionWrapHandler) -> dict[str, object]:
-        """Las capas que no hay no se escriben: el cabezal sin ellas queda como antes de D-210 y D-225."""
+        """Las capas que no hay no se escriben: el cabezal sin ellas queda como antes de D-210, D-225 y D-229."""
         data: dict[str, object] = handler(self)
-        for name in ("middle", "pile_layer"):
+        for name in ("middle", "pile_layer", "side_mesh"):
             if getattr(self, name) is None:
                 data.pop(name, None)
         return data
@@ -281,9 +293,9 @@ class PileCap(FootingBody):
         cabezal lleva una malla provisional con la menor barra permitida a 300 mm, que el STM reemplaza."""
         if not isinstance(data, dict) or data.get("method") != "stm":
             return data
-        if any(key in data for key in ("bottom", "top", "middle", "pile_layer")):
-            raise ValueError(f"el cabezal '{data.get('id', '')}' usa method = stm: la malla (bottom, top, middle, pile_layer) no se "
-                             "declara, la propone el STM (D-201)")
+        if any(key in data for key in ("bottom", "top", "middle", "pile_layer", "side_mesh")):
+            raise ValueError(f"el cabezal '{data.get('id', '')}' usa method = stm: la malla (bottom, top, middle, pile_layer, "
+                             "side_mesh) no se declara, la propone el STM (D-201)")
         options = data.get("stm") or {}
         bars = (options.get("reinforcement") or {}).get("bars") or CapStmReinforcement().bars
         provisional = {"designation": bars[0], "spacing": _PROVISIONAL_SPACING, "end": "hook90"}
@@ -314,6 +326,8 @@ class PileCap(FootingBody):
             raise ValueError(f"el cabezal '{self.id}' declara la capa intermedia (middle): solo la propone el STM (D-210)")
         if self.method != "stm" and self.pile_layer is not None:
             raise ValueError(f"el cabezal '{self.id}' declara la capa de los pilotes (pile_layer): solo la propone el STM (D-225)")
+        if self.method != "stm" and self.side_mesh is not None:
+            raise ValueError(f"el cabezal '{self.id}' declara la malla lateral (side_mesh): solo la propone el STM (D-229)")
         return self
 
     def scenarios(self) -> tuple[tuple[int, ...], ...]:

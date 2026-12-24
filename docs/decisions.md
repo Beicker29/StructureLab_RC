@@ -7695,6 +7695,65 @@
   figuras. No cambian el cálculo, el refuerzo ni la cartilla.
 - **Pruebas:** `tests/test_drawing_zones.py` y `tests/test_pile_cap_stm_drawing.py`; las de los cortes de D-223 pasan a los cortes nuevos.
 
+### D-228: costo de las regiones 2D y qué pasa con los demás diferidos del STM
+
+- **Fecha:** 2026-12-24. Decisión del usuario sobre los seis diferidos de D-220 y D-226: implementar uno, desechar cuatro y dejar uno.
+- **Implementado, el costo de las regiones 2D** (aplazado en D-211):
+  - `stm_prices` en el proyecto, opcional, con los mismos precios de los diseños: concreto por m³ según f'c y acero por kg.
+  - Costo = concreto · precio + acero de la cartilla · precio, de una unidad y de las N (D-159), con el acero sin redondear. No
+    incluye formaleta, mano de obra ni placas. Es informativo: no cambia el modelo ni el refuerzo.
+  - Exige `stm_regions`, `detailing` y el precio del f'c del proyecto; si falta algo, error de entrada. Sin `stm_prices`, todo sale como
+    antes, y las huellas no cambian.
+- **Desechados (no se implementan):**
+  - ACI 23.11.2 a 23.11.5: con `special`, la única vía sigue siendo Ωo declarado (D-226); sin él, BLOCKED.
+  - El anclaje de las barras verticales con TxDOT 0-6953-1: queda el anclaje de D-220.
+  - El despiece de mallas con ángulos distintos de 0° y 90°: queda el aviso. El programa propone la malla a 0° y 90° (D-219).
+  - Las combinaciones desde cargas base (F5c): van contra la regla «no se generan combinaciones».
+- **Quedó diferida la malla distribuida 3D** (ACI 23.5, D-226); se hizo el mismo día en D-229.
+- **Oráculo y pruebas:** `tests/oracles/derive_stm_cost.py` y `tests/test_stm_cost.py`.
+
+### D-229: malla distribuida de las caras laterales en los cabezales con los pilotes en una fila
+
+- **Fecha:** 2026-12-24. El usuario pide implementar el último diferido del STM (D-226, D-228).
+- **Cuándo va:** solo en ACI, en un cabezal rectangular con todos los pilotes y las columnas en una fila paralela a x o a y. Trabaja como
+  una viga de gran altura: el modelo está en el plano vertical de la fila. El programa repite el STM con la malla en dos casos:
+  - una biela interior no está restringida a los lados (23.5.3(b)): la malla es obligatoria (23.5.1);
+  - no cumple el límite de 23.4.4 sin ella: la malla queda solo si con λs = 1 cumple.
+- **En otro arreglo de pilotes** no hay caras laterales paralelas al modelo: sigue BLOCKED con el aviso de ampliar el cabezal.
+  NSR-10 no exige la malla (C-A.3.3 solo la pide para βs = 0.75): ahí no cambia nada.
+- **Cuál malla:** la de menor acero que cumple la Tabla 23.5.1(a) (ρ ≥ 0.0025 en cada dirección, en todo el ancho) y 23.5.2 (separación
+  ≤ 300 mm, planos cerca de cada cara y a no más de 600 mm) y que se puede acomodar. Es la misma búsqueda de las regiones 2D (D-219).
+  El usuario no la declara.
+- **Qué cambia con ella:** las bielas interiores van con la fila (d) de la Tabla 23.4.3(a) (βs = 0.75) y 23.4.4 con λs = 1
+  (23.4.4.1(a)). ACI exige 23.4.4 solo a la fila (e); el programa lo mantiene siempre, del lado de la seguridad (D-200).
+- **Corrección de 23.5.3(b) (aprobada por el usuario):** la holgura a cada lado de la biela se mide en la horizontal perpendicular al plano vertical de la biela,
+  porque los lados son los paralelos a ese plano (R23.5.1). Antes se medía en cualquier dirección perpendicular al eje, y contaban las
+  caras de arriba y de abajo.
+- **Dónde va cada barra** (criterio del módulo, `domain/pile_cap/side_mesh.py`, fuente única de la verificación, la cartilla, el `.dli`,
+  la memoria y el plano):
+  - las horizontales, por dentro de las patas de las barras transversales, de extremo a extremo;
+  - las verticales, pegadas a ellas por dentro, de encima de la pila inferior a debajo de la superior;
+  - unas y otras se corren lo justo para pasar al lado de las barras de la columna y de las capas intermedias;
+  - gancho estándar en los dos extremos (23.5.2(a)): de 90° o, si dos planos vecinos no dejan espacio, de 180°.
+
+  «Malla lateral: acomodo» revisa que quepan; si no, FAIL. Las barras del pilote se libran en obra, como con las franjas (D-221).
+- **Desarrollo de la malla inferior con el STM (los dos perfiles):** en la dirección en que ningún caso la tracciona no se revisa: solo se
+  desarrolla la tracción calculada (ACI 25.4.1.1, NSR-10 C.12.1.1). Es la malla transversal de los pilotes en una fila. Antes daba FAIL y
+  ningún cabezal de dos pilotes cumplía completo.
+- **Planos:** dos vistas propias, `malla_lateral` (una cara) y `corte_malla_lateral`, con la presentación de D-158, D-166 y D-227. El
+  usuario pide guiarlas por el DXF de cabezales de referencia, que no está en este PC, y aplaza esa revisión hasta tenerlo.
+- **Medición (72 cabezales de dos pilotes, ACI):** 11 pasan de FAIL o BLOCKED a PASS y ninguno empeora.
+- **Límites que siguen:**
+  - cabezales bajos que no cumplen 23.4.4 ni con λs = 1: necesitan más altura;
+  - cabezales angostos en que la fila de la malla superior, que se corre completa (D-221), no pasa entre las barras de la columna;
+  - columna más angosta que el cabezal: el peso del voladizo lateral da un momento negativo pequeño, y las barras superiores
+    transversales, cortas, no lo desarrollan (el cabezal no puede ser de concreto simple, D-140).
+- **Huellas (aprobadas por el usuario):** los ocho cabezales con el STM cambian en la memoria, en el texto de la limitación. `cabezal_stm_escenarios` de ACI cambia
+  además en el resultado: «Refuerzo distribuido» pasa de BLOCKED a CUMPLE en sus cinco escenarios, por la corrección de 23.5.3(b); las
+  bielas que daban «no restringida» estaban cerca de la cara de arriba o de la de abajo, no de una lateral. Ninguno lleva la malla ni
+  cambia de armado, cartilla o dibujo.
+- **Oráculo y pruebas:** `tests/oracles/derive_pile_cap_side_mesh.py` y `tests/test_pile_cap_side_mesh.py`.
+
 ## Consultas abiertas
 
 ### C-017: presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163)

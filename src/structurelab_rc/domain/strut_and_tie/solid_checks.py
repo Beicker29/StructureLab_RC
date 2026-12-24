@@ -14,9 +14,11 @@ anclaje de los tirantes, casos de restricción, βs por papel) se comparte con c
 - Biela: Fus ≤ φ·Fns en cada extremo (ACI 23.4.1; NSR C-A.3.1, con la menor entre puntal y nodo). Solo es de borde por
   declaración del usuario (en 3D no se clasifica sola). En un nudo sin placa, cada cara con el área que exige su barra,
   Fi/(φ·fce,i) (D-193 sin el espesor).
-- Refuerzo distribuido: la malla 3D de la Tabla 23.5.1 no está implementada. En ACI una biela interior queda sin malla
-  exigida solo si está restringida: declarada (23.5.3) o por 23.5.3(b) evaluada aquí, con el concreto a cada lado ≥ la
-  mitad de su ancho, medido perpendicular al eje en su tramo libre; las demás dan BLOCKED. Sin malla, βs es el reducido.
+- Refuerzo distribuido: en ACI una biela interior queda sin malla exigida solo si está restringida: declarada (23.5.3) o por
+  23.5.3(b) evaluada aquí, con el concreto a cada lado ≥ la mitad de su ancho en su tramo libre. Los lados son los paralelos al plano
+  vertical que contiene la biela (R23.5.1): la holgura se mide horizontal (D-229). Con los pilotes en una fila, la malla de las caras
+  laterales (details.mesh) cumple la Tabla 23.5.1(a) y las bielas van con βs = 0.75 (fila (d)); en los demás, las no restringidas
+  dan BLOCKED. Sin malla, βs es el reducido.
 - Cabida: la biela (cuadrada, de ancho √(F/(φ·fce))) dentro del prisma en su tramo libre y sin superponerse con otra que
   no comparta nudo (23.2.6 / C-A.2.4); el cubo de cada nudo sin placa dentro del prisma y sin superponerse; el eje de cada
   tirante dentro del prisma.
@@ -50,7 +52,7 @@ from structurelab_rc.domain.strut_and_tie.checks import (
     tie_areas,
 )
 from structurelab_rc.domain.strut_and_tie.classification import BOUNDARY, INTERIOR, node_kinds
-from structurelab_rc.domain.strut_and_tie.details import AreaPlate, SolidDetails, TieBars
+from structurelab_rc.domain.strut_and_tie.details import AreaPlate, DistributedMesh, SolidDetails, TieBars
 from structurelab_rc.errors import StructuredError, blocked
 from structurelab_rc.mechanics.polygon import frustum_base, ray_exit
 from structurelab_rc.mechanics.stm import nodal
@@ -61,6 +63,7 @@ Vector = tuple[float, float, float]
 _DIM = 3  # ejes del prisma
 _ZERO = 1e-9  # fracción de la mayor fuerza por debajo de la cual una barra no trabaja
 _FIT = 0.5  # mm: tolerancia de los chequeos de cabida
+_VERTICAL = 1e-6  # parte horizontal del eje bajo la cual una biela es vertical y no fija el plano del modelo
 _COLLINEAR = 1e-3  # rad: un tirante que sigue en línea recta por el nudo no se ancla allí
 _SAMPLES = 11  # puntos del tramo libre de una biela en los chequeos de cabida y de restricción
 _HYPOTHESIS = "Hipotesis del modulo: biela de seccion cuadrada (la norma no fija la forma"
@@ -232,8 +235,11 @@ DIAGONAL_TENSION_CATEGORY = "diagonal_tension_checked"  # fila (e) de la Tabla 2
 
 
 def _beta(code: StrutAndTie, lam: float, role: str, details: SolidDetails) -> float | None:
-    """βs sin malla (no implementada en 3D): la fila (e) de la Tabla 23.4.3(a) para las bielas interiores si el elemento
-    cumple ACI 23.4.4 (details.diagonal_tension, D-200) y el perfil tiene esa fila; si no, la del papel (strut_beta)."""
+    """βs: con la malla distribuida (details.mesh, D-229), la de las bielas reforzadas; sin ella, la fila (e) de la Tabla 23.4.3(a) para
+    las bielas interiores si el elemento cumple ACI 23.4.4 (details.diagonal_tension, D-200) y el perfil tiene esa fila; si no, la del
+    papel (strut_beta)."""
+    if details.mesh is not None:
+        return strut_beta(code, lam, role, True)
     if details.diagonal_tension and role == INTERIOR:
         value = code.strut_coefficient(DIAGONAL_TENSION_CATEGORY, lam)
         if value is not None:
@@ -463,16 +469,42 @@ def _free(ctx: _Context, member: Member) -> list[Vector]:
 
 def _restrained(ctx: _Context, member: Member) -> bool:
     """ACI 23.5.3(b): el concreto se extiende a cada lado de la biela al menos la mitad de su ancho, es decir, la holgura
-    hasta el contorno medida perpendicular al eje es ≥ w en todo el tramo libre."""
+    hasta el contorno es ≥ w en todo el tramo libre. Los lados son los paralelos al plano del modelo, el vertical que contiene la biela y
+    su pilote (R23.5.1): la holgura va en la horizontal perpendicular a él (D-229); en una biela vertical, en cualquiera."""
     width = _width(ctx, member)
     axis = ctx.away(member, member.nodes[0])
-    return all(ctx.domain.clearance(p, axis) >= width - _FIT for p in _free(ctx, member))
+    horizontal = math.hypot(axis[0], axis[1])
+    if horizontal <= _VERTICAL:
+        return all(ctx.domain.clearance(p, axis) >= width - _FIT for p in _free(ctx, member))
+    side = (-axis[1] / horizontal, axis[0] / horizontal)
+    return all(ray_exit((p[0], p[1]), (way * side[0], way * side[1]), ctx.domain.polygons) >= width - _FIT
+               for p in _free(ctx, member) for way in (1.0, -1.0))
+
+
+def _meshed(ctx: _Context, interior: list[Member], mesh: DistributedMesh) -> Check:
+    """La malla de las caras laterales de un elemento con el modelo en un plano vertical (D-229): la Tabla 23.5.1 y 23.5.2 para cada
+    biela interior, con el ángulo de su eje sobre la horizontal; manda la primera que no cumple."""
+    layers = []
+    for layer in mesh.layers:
+        spec = spec_of(ctx.basis, layer.designation)
+        assert spec is not None  # la propone el programa con barras del catálogo
+        layers.append((mesh.planes * spec.area_mm2, layer.spacing, layer.angle))
+    angles = [math.atan2(abs(axis[2]), math.hypot(axis[0], axis[1])) for m in interior for axis in (ctx.away(m, m.nodes[0]),)] or [0.0]
+    results = [ctx.code.distributed_reinforcement(tuple(layers), ctx.details.thickness, ctx.fc, angle, mesh.planes, mesh.plane_spacing)
+               for angle in angles]
+    worst = next((result for result in results if result.satisfied is not True), results[0])
+    note = (f"Malla de las caras laterales: {mesh.layers[0].designation} a {mesh.layers[0].spacing:.0f} mm, horizontal y vertical, en "
+            f"{mesh.planes} planos (D-229)")
+    return Check(DISTRIBUTED, Status.PASS if worst.satisfied else Status.FAIL, clause=worst.clause, values=worst.values,
+                 note=". ".join((note, *worst.reasons)))
 
 
 def _distributed(ctx: _Context, struts: list[Member]) -> Check:
-    """El refuerzo distribuido en 3D: sin malla (no implementada), las bielas interiores van con el βs reducido; en ACI,
-    las que no están restringidas (declaradas o por 23.5.3(b)) dan BLOCKED."""
+    """El refuerzo distribuido en 3D: la malla de las caras laterales, si el elemento la lleva (D-229). Sin malla, las bielas
+    interiores van con el βs reducido; en ACI, las que no están restringidas (declaradas o por 23.5.3(b)) dan BLOCKED."""
     interior = [m for m in struts if ctx.roles.get(m.bar) == INTERIOR]
+    if ctx.details.mesh is not None:
+        return _meshed(ctx, interior, ctx.details.mesh)
     clause = f"{ctx.clauses['distributed']}; {ctx.clauses['restrained']}"
     reduced = "Sin refuerzo distribuido: las bielas interiores van con el βs reducido"
     if not ctx.code.distributed_required():
@@ -492,8 +524,9 @@ def _distributed(ctx: _Context, struts: list[Member]) -> Check:
                      "lado ≥ la mitad del ancho): " + ", ".join(f"barra {bar}" for bar in automatic))
     notes.append(reduced)
     if free:
-        error = blocked(f"Refuerzo distribuido en 3D ({ctx.clauses['distributed']}) no implementado: amplíe el elemento "
-                        "hasta que el concreto a cada lado de la biela sea al menos la mitad de su ancho (D-226); bielas no restringidas: "
+        error = blocked(f"Refuerzo distribuido ({ctx.clauses['distributed']}) solo implementado con los pilotes en una fila paralela a x o "
+                        "a y (D-229): amplíe el elemento hasta que el concreto a cada lado de la biela sea al menos la mitad de su ancho; "
+                        "bielas no restringidas: "
                         + ", ".join(f"barra {bar}" for bar in free))
         return Check(DISTRIBUTED, Status.BLOCKED, (error,), clause=clause, note=". ".join(notes))
     return Check(DISTRIBUTED, Status.PASS, clause=clause, note=". ".join(notes))

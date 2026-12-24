@@ -11,6 +11,7 @@ presentado igual, y los pilotes como el plano de despiece de cabezales de refere
   trazos dentro del concreto y un tramo visible con corte ondulado), la cadena de sus bordes y la de sus centros, el
   empotramiento y el recubrimiento inferior. Sin el refuerzo de los pilotes.
 - Franjas del STM: en sus propias plantas, una por cara, con su cuadro y su código en los cortes (bands_drawing.py, D-223).
+- Malla de las caras laterales, con los pilotes en una fila: su alzado y su corte (side_drawing.py, D-229).
 - Cuadro de pilotes: nombre, centro (x, y) respecto al centroide del cabezal, sección y empotramiento.
 """
 
@@ -19,8 +20,10 @@ from dataclasses import replace
 
 from structurelab_rc.detailing.schedule import BarRun, ScheduleRow
 from structurelab_rc.domain.basis import Basis
-from structurelab_rc.domain.footing.drawing import isolated_views, marked_runs
+from structurelab_rc.domain.footing.drawing import STRIP, isolated_views, marked_runs
 from structurelab_rc.domain.pile_cap.bands_drawing import band_plans, band_section, band_table
+from structurelab_rc.domain.pile_cap.detailing import SIDE_GROUP
+from structurelab_rc.domain.pile_cap.side_drawing import side_views
 from structurelab_rc.drawing.model import (
     DIAMETER,
     DIMENSIONS,
@@ -228,7 +231,9 @@ def pile_cap_views(drawing: Drawing, cap: PileCap, runs: list[BarRun], rows: tup
     """Planta de geometría, plantas del refuerzo, cortes X-X e Y-Y por las columnas y cartilla, como la zapata aislada,
     con los pilotes, sus cotas y el cuadro de pilotes (D-166)."""
     below: dict[str, list[Entity]] = {axis: _section_piles(drawing, cap, axis) for axis in ("x", "y")}
-    views = isolated_views(drawing, cap, (runs, rows, units), (PILE_CAP, below), by_mesh=cap.method == "stm")
+    marked = marked_runs(cap.id, runs, rows)
+    apart = frozenset(run.group for run in runs if run.group.startswith((STRIP, SIDE_GROUP)))
+    views = isolated_views(drawing, cap, (runs, rows, units), (PILE_CAP, below), by_mesh=cap.method == "stm", apart=apart)
     if cap.clipped_corners:
         _clipped(drawing, cap, views)
     for view in views:
@@ -247,7 +252,9 @@ def pile_cap_views(drawing: Drawing, cap: PileCap, runs: list[BarRun], rows: tup
     if plans:
         after = next(index for index, view in enumerate(views) if view.name == "corte_y") + 1
         views[after:after] = [band_section(drawing, cap, basis, (axis, runs, _pile_stubs(drawing, cap, axis))) for axis in ("x", "y")]
-        views.append(band_table(drawing, cap, marked_runs(cap.id, runs, rows)))
+        views.append(band_table(drawing, cap, marked))
+    after = next(index for index, view in enumerate(views) if view.name == ("corte_franjas_y" if plans else "corte_y")) + 1
+    views[after:after] = side_views(drawing, cap, basis, (marked, {axis: _pile_stubs(drawing, cap, axis) for axis in ("x", "y")}))
     views.append(pile_table(drawing, cap))
     return views
 

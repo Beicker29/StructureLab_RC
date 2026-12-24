@@ -209,8 +209,8 @@ def test_confinement_factor_on_a_pile_near_the_edge() -> None:
 
 def test_restraint_23_5_3_b_is_evaluated_in_3d() -> None:
     """ACI 23.5.3(b): en una planta amplia, las diagonales del cabezal quedan restringidas (el concreto a cada lado ≥ la
-    mitad de su ancho, medido perpendicular al eje en su tramo libre): no exigen malla (Tabla 23.5.1, fila (c)) y el Check
-    lo dice. Una biela a 400 mm de una cara lateral (ancho ≈ 530 mm) no lo está y, sin la malla 3D (no implementada), el
+    mitad de su ancho, medido horizontal en su tramo libre, D-229): no exigen malla (Tabla 23.5.1, fila (c)) y el Check
+    lo dice. Una biela a 400 mm de una cara lateral (ancho ≈ 530 mm) no lo está y, sin malla, el
     Check da BLOCKED. Declarada, la restricción manda; en NSR no se exige malla."""
     _, wide = _pyramid("aci-318-25", 3000.0)
     mesh = _by(wide, "Refuerzo distribuido")

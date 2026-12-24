@@ -11,9 +11,14 @@ neutras que después reutilizan las vigas.
 
 ## Siguiente
 
-El módulo de bielas y tirantes (STM) está terminado (D-184 a D-226); sus límites conocidos están en D-220 a D-226.
+El módulo de bielas y tirantes (STM) está terminado (D-184 a D-229); sus límites conocidos están en D-220 a D-229.
 
-El usuario elige entre:
+**Lo primero (pedido del usuario, 2026-12-24): solicitaciones solo desde el Excel de ETABS**, con sus combinaciones, en vigas, zapatas
+y cabezales, tanto en verificación como en diseño. Se elimina la opción de declararlas en el JSON: entrada, código, ejemplos, pruebas y
+documentación. Los casos que hoy solo existen con cargas en el JSON pasan a un Excel con el formato de ETABS. Excepción del usuario: los
+muros de contención y las regiones de bielas y tirantes 2D, que no leen de ETABS, siguen como están.
+
+Después, el usuario elige entre:
 
 1. Las etapas B2 y B3 del diseño del muro.
 2. Cerrar lo pendiente de cabezales (ver [Cabezales](#cabezales-sobre-pilotes)).
@@ -66,7 +71,8 @@ El usuario elige entre:
     - con `cabezales/una_columna/diseno_cabezal_stm.json` de ACI, el cabezal de tres pilotes que ahora elige: el triángulo, sus franjas
       oblicuas y la malla, en la memoria y en AutoCAD;
     - con una región 2D sin `mesh` (p. ej. `stm/viga_gran_altura.json` quitándole ese campo), si la malla distribuida propuesta es
-      razonable y si las barras por omisión (`#3`, `#4`, `#5`) son las que usa.
+      razonable y si las barras por omisión (`#3`, `#4`, `#5`) son las que usa;
+    - con un cabezal de dos pilotes en ACI, la malla de las caras laterales (D-229).
 
 ## Cimentaciones
 
@@ -75,6 +81,9 @@ El usuario elige entre:
 1. Diseño de cabezales de varias columnas.
 2. Cobertura de oráculo: estados límite CRSI 4 a 6 con varias columnas, valor del perímetro común, importación con
    `column_station` y desarrollo con varias columnas (pendiente de la auditoría de D-145).
+3. Dibujos de los cabezales con el STM: **en pausa** hasta que el usuario avise que el DXF de referencia (`Despiece de cabezales.dxf`,
+   D-166) está en este PC. El dibujo del método por secciones está aprobado y no se cambia: es la base, y solo se le ajusta lo que el
+   STM agrega (franjas, D-223; vistas aligeradas, D-227; malla lateral, D-229).
 
 ### Tipos nuevos, uno por vez (D-052, D-055)
 
@@ -194,9 +203,6 @@ N unidades (D-159); sus estribos, la convención de D-160.
 
 ## Diferido
 
-- STM (D-220, D-226): los requisitos sísmicos de ACI 23.11.2 a 23.11.5 (hoy, solo con el sismo ya multiplicado por Ωo) y la malla
-  distribuida 3D; el anclaje de las barras verticales con la sección crítica de TxDOT 0-6953-1; las combinaciones desde cargas base (F5c), que
-  exige una excepción a la regla «no se generan combinaciones»; el costo de las regiones 2D (D-211).
 - Algoritmo genético: para la geometría de la zapata combinada y la T (con el refuerzo determinista actual y la cota de
   costo del concreto) y como mejora de la calidad del óptimo del diseño por tipologías, no del tiempo.
 - Refactor del muro (revisión del subagente revisor-normativo, 2026-12-02): `heel_loads` y `wall_resultant` reciben el

@@ -32,6 +32,7 @@ from structurelab_rc.mechanics.stm.layout import LayoutResult
 from structurelab_rc.model.combined import COLUMNS, CombinedColumn, CombinedFooting, beam_to_global
 from structurelab_rc.model.footing import MPA_PER_KPA, N_MM3_PER_KN_M3, Footing, FootingBody, FootingLoad, RectangularBase, Soil
 from structurelab_rc.model.pile_cap import PileCap, PileCapSoil
+from structurelab_rc.model.prices import Prices
 from structurelab_rc.model.project import Demands, Project
 from structurelab_rc.model.retaining_wall import RetainingSoil, RetainingWall
 from structurelab_rc.model.strut_and_tie import StmRegion
@@ -279,7 +280,7 @@ def _cap_model_data(layout: LayoutResult, plates: Sequence[tuple[str, AreaPlate]
 def _proposal_data(model: CapStm) -> dict[str, Any]:
     """El armado que propone el STM (D-201): cada franja (sus tirantes, eje, ancho, ángulo, cara, nivel, barras, capas,
     Ats,req, As, si cabe y la distancia de su cara a su centroide), los tirantes verticales, la malla de fondo de cada
-    cara y los tirantes que toma, si los hay (D-224)."""
+    cara, los tirantes que toma, si los hay (D-224), y la malla de las caras laterales, si la lleva (D-229)."""
     proposal = model.reinforcement
     bands = [{"bars": list(band.bars), "start [mm]": [significant(v) for v in band.start], "end [mm]": [significant(v) for v in band.end],
               "width [mm]": significant(band.width), "angle [deg]": significant(math.degrees(band.angle)), "face": band.face,
@@ -303,8 +304,9 @@ def _proposal_data(model: CapStm) -> dict[str, Any]:
               "direction": tie.direction, "at [mm]": significant(tie.at), "width [mm]": significant(tie.width),
               "Ats,req [mm2]": significant(tie.required), "designation": own.designation, "count": own.count}
              for tie in proposal.mesh_ties if (own := proposal.scenario_ties[tie.scenario].get(tie.bars[0])) is not None]  # D-224
+    side = None if model.cap is None or model.cap.side_mesh is None else model.cap.side_mesh.model_dump(mode="json")  # D-229
     return {"bands": bands, "verticals": verticals, "mesh": meshes, "dowels": dowels, "starters": starters, "pile_anchorage": pile,
-            **({"mesh_ties": taken} if taken else {})}
+            **({"mesh_ties": taken} if taken else {}), **({"side_mesh": side} if side is not None else {})}
 
 
 def combined_footing_data(footing: CombinedFooting, soil: Soil, checks: list[Check],
@@ -835,14 +837,27 @@ def build_results(project: Project | None, checks: tuple[Check, ...], version: s
     return results
 
 
-def detailing_data(unit: Unit, concrete: float, stock: float) -> dict[str, Any]:
+def _cost(pricing: tuple[Prices, float], concrete: float, steel: float) -> dict[str, float]:
+    """Costo del concreto (m³) y del acero (kg) con los precios declarados y el f'c del proyecto (D-228)."""
+    prices, fc = pricing
+    parts = {"concrete": concrete * prices.concrete(fc), "steel": steel * prices.steel_per_kg}
+    return {name: round(value, 2) for name, value in (parts | {"total": sum(parts.values())}).items()}
+
+
+def detailing_data(unit: Unit, concrete: float, stock: float, pricing: tuple[Prices, float] | None = None) -> dict[str, Any]:
     """Cartilla del tipo de un elemento (D-125, D-159): el tipo, sus elementos y N; una fila por marca de una unidad con su
     forma (D-150), sus dimensiones (el tramo A y la longitud de cada gancho, D-147), la longitud de corte y el peso; el
-    acero por designación, el total y el volumen de concreto (m³) de una unidad; y en total, lo mismo para las N unidades."""
+    acero por designación, el total y el volumen de concreto (m³) de una unidad; y en total, lo mismo para las N unidades.
+    Con pricing (los precios y el f'c, D-228), además el costo de una unidad y el de las N."""
     rows = list(unit.rows)
     by_designation = totals(rows)
     many = scaled(rows, unit.quantity)
     many_by_designation = totals(many)
+    steel, many_steel = sum(by_designation.values()), sum(many_by_designation.values())
+    costs = {} if pricing is None else {
+        "prices": {"concrete_per_m3": pricing[0].concrete(pricing[1]), "steel_per_kg": pricing[0].steel_per_kg},
+        "cost": _cost(pricing, concrete, steel)}
+    total_costs = {} if pricing is None else {"cost": _cost(pricing, concrete * unit.quantity, many_steel)}
     return {
         "element": unit.name,
         "members": list(unit.members),
@@ -853,13 +868,15 @@ def detailing_data(unit: Unit, concrete: float, stock: float) -> dict[str, Any]:
                   "cut_length [mm]": row.piece.cut_length, "mass [kg/m]": row.piece.mass_kg_m,
                   "mass [kg]": round(row.mass, 1), "note": row.piece.note} for row in rows],
         "steel_by_designation [kg]": {designation: round(mass, 1) for designation, mass in by_designation.items()},
-        "steel [kg]": round(sum(by_designation.values()), 1),
+        "steel [kg]": round(steel, 1),
         "concrete [m3]": round(concrete, 3),
+        **costs,
         "total": {
             "rows": [{"mark": row.mark, "count": row.piece.count, "mass [kg]": round(row.mass, 1)} for row in many],
             "steel_by_designation [kg]": {designation: round(mass, 1) for designation, mass in many_by_designation.items()},
-            "steel [kg]": round(sum(many_by_designation.values()), 1),
+            "steel [kg]": round(many_steel, 1),
             "concrete [m3]": round(concrete * unit.quantity, 3),
+            **total_costs,
         },
     }
 
