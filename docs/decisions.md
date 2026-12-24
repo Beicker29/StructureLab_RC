@@ -7672,6 +7672,29 @@
     diseño elegido. Cumplen todas menos las dos de `cabezal_stm_escenarios`. Las otras 90 no cambian.
 - **Pruebas:** `tests/test_stm_overstrength.py`. Con Ωo, los números son iguales a los del nivel ordinario.
 
+### D-227: planos del cabezal con el STM, menos cargados
+
+- **Fecha:** 2026-12-24. Decisión del usuario: «los dibujos están muy densos», «me refería a los planos de los cabezales con stm».
+  Completa D-223. Las zapatas y los cabezales por secciones se dibujan como antes.
+- **Problema:** con esquinas recortadas, cada barra de la malla tiene su largo y su marca, y salía un rótulo por barra: 17 en la malla
+  inferior del cabezal de tres pilotes. En los cortes, los códigos de las franjas, los rótulos de la malla y las cotas de los pilotes se
+  cruzaban.
+- **Barras de largo variable:** las barras seguidas de una malla, cada una con otro largo, son una sola zona. Tres o más seguidas del
+  mismo largo son una zona propia. El rótulo da la cantidad, la barra, la separación, los dos largos y el tramo de marcas:
+  `10#6 C/.10 L=1.38 a 2.53 (CP3-02 a 11)`. El largo de cada marca está en la cartilla, que no cambia; tampoco el `.dli`.
+- **Plantas de las mallas:** se dibujan la barra más corta y la más larga de la zona. Los rótulos van afuera, con una llamada a su
+  barra. Salen las cotas que ya están en otra vista: las de las patas (cortes y cartilla) y las de la columna (geometría). Una zona de
+  una sola barra va sin línea de distribución.
+- **Cortes X-X e Y-Y:** solo las mallas y las barras de la columna, con un rótulo por zona. Salen las cadenas de los pilotes, de las
+  zonas y de las caras de la columna, que están en las plantas.
+- **Cortes de las franjas** (`corte_franjas_x` y `corte_franjas_y`): nuevos. Cada barra que cruza el plano, en su sitio y en su capa
+  (antes, un punto por franja), con el código de su franja al lado, sin llamadas, y las cotas de la capa más baja de cada cara.
+- **DXF:** cada L sigue ligada a la polilínea de su marca, la de la barra más corta y la de la más larga.
+- **Huellas (aprobadas por el usuario):** los ocho cabezales con el STM (`cabezal_stm_escenarios`, `cabezal_stm_sismo`,
+  `cabezal_stm_tres_pilotes` y `diseno_cabezal_stm`, en los dos perfiles) cambian solo en el dibujo y, en la memoria, en la lista de
+  figuras. No cambian el cálculo, el refuerzo ni la cartilla.
+- **Pruebas:** `tests/test_drawing_zones.py` y `tests/test_pile_cap_stm_drawing.py`; las de los cortes de D-223 pasan a los cortes nuevos.
+
 ## Consultas abiertas
 
 ### C-017: presión del suelo bajo una combinada trapezoidal o en planta T (fase B de D-163)

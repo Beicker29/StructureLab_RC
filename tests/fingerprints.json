@@ -21,18 +21,18 @@
   },
   "examples/aci_318_25/cabezales/una_columna/pruebas/cabezal_stm_escenarios.json": {
     "resultado.json": "8e2a7279ce8e6dda13621d794346c97a516defaab0effccb54b3443f68544dba",
-    "memoria.txt": "5d6bbae66320b5454aa100e351a4ecdba2f24f21920b9a182c6f4368139574ad",
-    "cabezal_stm_escenarios_drawing.json": "32bb4bf7e82d030038de3ab5c52bf44a35f628030f3d86df877412caaebdf927"
+    "memoria.txt": "508ab3e089bdfcb6229fcc920b49abfe7a1a6677312d451bcf769d8e41099157",
+    "cabezal_stm_escenarios_drawing.json": "56d2ff2a2167857630787a0c7b65189f53b1634e203dfdf0e23777807396904e"
   },
   "examples/aci_318_25/cabezales/una_columna/pruebas/cabezal_stm_sismo.json": {
     "resultado.json": "21a7a3aa84f23216638e192c1902cc2d1b1dc37c3f8cce8ab9a8f577f0f98c0a",
-    "memoria.txt": "28d852b8dd775d59f048f9b485703d1a35a24319fdfe9c2f1fc7c05fdf8562b4",
-    "cabezal_stm_sismo_drawing.json": "211508e1e45cb99bd416aad5a2ba273eca619945ab0e0a798e3ec4234dca07ac"
+    "memoria.txt": "4cf69746914f12f7d6ee15b2bc4e7f347aba02b7a50728a59eafd996a04aacfb",
+    "cabezal_stm_sismo_drawing.json": "985769f99502cb1015c1a486c173eb9131552021047d880787ed1e36e619dcab"
   },
   "examples/aci_318_25/cabezales/una_columna/pruebas/cabezal_stm_tres_pilotes.json": {
     "resultado.json": "262bf678d553a6c8de8179234f6b3a6ed1d564c1d66ce0ba9a8316e4242db47a",
-    "memoria.txt": "0ae34bb3b7ec1fc00084957d6393301c7890cdddf2267ae68f427c07384024a1",
-    "cabezal_stm_tres_pilotes_drawing.json": "6636ba7e3a7c3e4a1b4fc0385a15fdc6f8ec5717afa6d425237d05a0ed302c6b"
+    "memoria.txt": "1160fcaac230e816b8c7ac6e73b20530f1d18b8573a1360dff7c357d42d26830",
+    "cabezal_stm_tres_pilotes_drawing.json": "99136a77a6b1be33cd0684bdb0fdc30a774a5356041be4d0b588bd6fad482344"
   },
   "examples/aci_318_25/cabezales/una_columna/pruebas/cabezal_tres_pilotes.json": {
     "resultado.json": "8de8b38af45600ac674617d821366abc24601f37943a968c4cf1c8df3b750f6d",
@@ -64,8 +64,8 @@
   "examples/aci_318_25/cabezales/una_columna/pruebas/diseno_cabezal_stm.json": {
     "proyecto.json": "5a0d730af28d4c0d6b64a53e6a18d38540cb6fd2ef8c77c8f4456fd3af199ea5",
     "resultado.json": "db6676dd6643f05add71c87031dbb1d99d809a8f9dcd5327d4e3ff0db75f7509",
-    "memoria.txt": "165f403c379e743f34226d87c5a89c274585b65d6125a814a45eab2bb64e96d8",
-    "diseno_cabezal_stm_drawing.json": "a016bbbe04449b750b682bf76fe41c75b634548cc2fd2585b4eeee3f566a8f26"
+    "memoria.txt": "7bc6ce4faa90a9dd39c6086b8658c5f22825fede86b5de3c54e5b4ad3093f69a",
+    "diseno_cabezal_stm_drawing.json": "cd11b493cc1759800f4842e3ef2cb75fef8417f8cde765240f7623121fbd8db0"
   },
   "examples/aci_318_25/cabezales/varias_columnas/pruebas/cabezal_cuatro_columnas.json": {
     "resultado.json": "66133dc4a626992638cd46afd263ca203b097f7ae57051bb59495f8dc93d2283",
@@ -274,18 +274,18 @@
   },
   "examples/nsr_10/cabezales/una_columna/pruebas/cabezal_stm_escenarios.json": {
     "resultado.json": "47f1ab5a507bae0c3fbcd8e34f17a7436725a2518e232a8c44d0aea3746695b7",
-    "memoria.txt": "325c49a0ef61560ac50f8ee471e834decf1ff4eae5f5898659bd799613a3cc55",
-    "cabezal_stm_escenarios_drawing.json": "32bb4bf7e82d030038de3ab5c52bf44a35f628030f3d86df877412caaebdf927"
+    "memoria.txt": "cd3bcf8934cb5833551f68c6cb40bc5319e9448de542aa84bce43751971a284f",
+    "cabezal_stm_escenarios_drawing.json": "56d2ff2a2167857630787a0c7b65189f53b1634e203dfdf0e23777807396904e"
   },
   "examples/nsr_10/cabezales/una_columna/pruebas/cabezal_stm_sismo.json": {
     "resultado.json": "94567dc5a4accfe92a8e4e2b82bb1f732b0b01816dd0c59bbf38fa708ee89d45",
-    "memoria.txt": "93b1ae7b7306270c9340a0d8682dc67eca978124933feb5c32d288da9cc41687",
-    "cabezal_stm_sismo_drawing.json": "1d77f738c072502fcccab897831eef4274b4aa2468875f723ee8a5055b5ec10d"
+    "memoria.txt": "c499ce56535425a6f53ee7024cda832d1c4660468d1c7b2deb915eaba1d52c7a",
+    "cabezal_stm_sismo_drawing.json": "03b1752b7d01fda2a2c723ab961c76b9ca681bbb9079553c61a9e72685e3aabd"
   },
   "examples/nsr_10/cabezales/una_columna/pruebas/cabezal_stm_tres_pilotes.json": {
     "resultado.json": "296fe61785e7038a70c5da09148dc3c9bcce1430663ecc79c013932b563bae53",
-    "memoria.txt": "11df88c6d129883e4f1c1300a9c2653ae09a654907b9550047d644ca4822fef8",
-    "cabezal_stm_tres_pilotes_drawing.json": "c2ee26fd985b91d8a3d53952f7fce823cd8ddc3401bb27827247852972fad0b6"
+    "memoria.txt": "3f4cdb81f35e951a26c70a0c9e9518d6ef3629074169321bfe78137a86534e72",
+    "cabezal_stm_tres_pilotes_drawing.json": "b33aadc7cae4bd6b9b73095b1ae9f90ac40acc5de574d310c82118581770e53e"
   },
   "examples/nsr_10/cabezales/una_columna/pruebas/cabezal_tres_pilotes.json": {
     "resultado.json": "5e29b0482d783609205f4353c92edac81c33453c7cd574b073ce7d1e64937f7d",
@@ -317,8 +317,8 @@
   "examples/nsr_10/cabezales/una_columna/pruebas/diseno_cabezal_stm.json": {
     "proyecto.json": "703742ed427759a55974f97b6754e9d99326c3425e77ae045cec0f8108e7e4f9",
     "resultado.json": "30fa8d81c11344a890f77ec54aecb3133fbe4a3d28eb14fb4dcdc2eb266255f2",
-    "memoria.txt": "7e330198928374fd79809b30702ac5733be12e4391475a7a39da8a94c4574124",
-    "diseno_cabezal_stm_drawing.json": "17c3b28561a3c0f2267fba3aee239601c301df5b277e7b41bf753aaa25f72bdb"
+    "memoria.txt": "e2f471d3195e64a5ac2b62ca89ebb17957599401b448bb20a7d911a561127ccc",
+    "diseno_cabezal_stm_drawing.json": "fcb692200d3fd7aa448fcfeab9c75b612fc8ca30d9c4dc4af56662215e7c21ef"
   },
   "examples/nsr_10/cabezales/varias_columnas/pruebas/cabezal_cuatro_columnas.json": {
     "resultado.json": "1405c6986cb5a577bce74ff09d0cd22050fe092927560fda8debf73c5171420b",

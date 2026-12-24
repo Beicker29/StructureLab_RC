@@ -10,10 +10,10 @@ from test_pile_cap_stm_stack import _oracle_cap
 from structurelab_rc.detailing.schedule import schedule
 from structurelab_rc.domain.basis import Basis
 from structurelab_rc.domain.footing.detailing import footing_runs
-from structurelab_rc.domain.pile_cap.bands_drawing import _spread
+from structurelab_rc.domain.pile_cap.bands_drawing import _bar_levels, _joined
 from structurelab_rc.domain.pile_cap.drawing import pile_cap_views
 from structurelab_rc.drawing.dxf import write_dxf
-from structurelab_rc.drawing.model import BAR_PREFIX, DIMENSIONS, LABELS, Circle, Drawing, Leader, Polyline, Text, View
+from structurelab_rc.drawing.model import BAR_PREFIX, DIMENSIONS, LABELS, Circle, Drawing, Polyline, Text, View
 from structurelab_rc.mechanics.polygon import contains
 from structurelab_rc.model.footing import Band, BarSet, Mat
 from structurelab_rc.setup import dxf_template
@@ -100,15 +100,22 @@ def test_the_table_has_every_strip_with_its_cut_lengths() -> None:
     assert [row[1] for row in rows] == ["3#8"] * 4 + ["2#8", "1#8"] * 2 + ["3#6"]
 
 
-def test_the_sections_name_each_strip_that_they_cross() -> None:
-    """El corte por la columna corta las franjas en y y las oblicuas; las paralelas a él, lejos de la columna, no salen."""
-    _, views = _views()
-    own = [entity for entity in views["corte_x"].entities if isinstance(entity, Leader) and entity.text[0] in "IMS"]
-    assert sorted(code for entity in own for code in entity.text.split(", ")) == ["I3", "I4", "I5", "I6", "S1"]
-    crossing = {entity.text: [point[0] for point in entity.targets] for entity in own}
-    assert crossing["I3"] == pytest.approx([-600.0]) and crossing["I4"] == pytest.approx([600.0])
-    assert crossing["I5, I6"] == pytest.approx([0.0, 0.0])
-    assert not any("franja" in entity.text for entity in views["corte_x"].entities if isinstance(entity, Leader))
+def test_the_strips_have_their_own_sections() -> None:
+    """El corte por la columna corta las franjas en y y las oblicuas, barra por barra; las paralelas a él, lejos de la columna, no
+    salen. En los cortes de las mallas no hay franjas (D-227)."""
+    cap, views = _views()
+    section = views["corte_franjas_x"]
+    assert _codes(section) == ["I3", "I5, I6", "I4", "S1"]
+    dots = [entity.center for entity in section.entities if isinstance(entity, Circle)]
+    assert len(dots) == 12  # noqa: PLR2004 - cuatro franjas de tres barras
+    assert sorted(x for x, _ in dots)[:3] == pytest.approx([-600.0 - 200.0 + 12.7, -600.0, -600.0 + 200.0 - 12.7], abs=1.0)
+    assert all(0.0 < z < cap.h for _, z in dots)
+    lines = [entity for entity in section.entities if isinstance(entity, Polyline) and entity.layer == f"{BAR_PREFIX}#6"]
+    assert len(lines) == 1  # la superior, paralela al corte
+    for name in ("corte_x", "corte_y"):
+        assert not any(entity.layer in (f"{BAR_PREFIX}#6", f"{BAR_PREFIX}#8") for entity in views[name].entities)
+    _, plain = _views(bottom=(), top=())
+    assert not [name for name in plain if "franjas" in name]
 
 
 def test_the_dxf_has_the_strip_views(tmp_path: Path) -> None:
@@ -119,17 +126,17 @@ def test_the_dxf_has_the_strip_views(tmp_path: Path) -> None:
     document = ezdxf.readfile(path)
     assert not document.audit().errors
     texts = {entity.dxf.text for entity in document.modelspace().query("TEXT")}
-    assert {"I1", "I6", "S1", "FRANJAS STM - CAPA INFERIOR RECTAS"} <= texts
+    assert {"I1", "I6", "S1", "FRANJAS STM - CAPA INFERIOR RECTAS", "FRANJAS STM - CORTE X-X"} <= texts
 
 
 def test_the_codes_of_a_section_do_not_overlap() -> None:
-    height = 100.0
-    marks = [((x, 0.0), f"I{index}") for index, x in enumerate((0.0, 10.0, 80.0, 120.0, 900.0, 1000.0), start=1)]
-    row = _spread(marks, height)
-    assert [text for _, text, _ in row] == ["I1, I2", "I3, I4", "I5", "I6"]  # a menos de medio renglón, el mismo rótulo
-    for (x, text, _), (following, _, _) in zip(row, row[1:], strict=False):
-        assert following - x >= 0.7 * height * len(text)
-    close = {text: x for x, text, _ in row}
-    assert (close["I5"] + close["I6"] - 0.7 * height * 3.5) / 2 == pytest.approx(900.0 + (100.0 - 0.7 * height * 3.5) / 2)  # repartidos
-    assert _spread([((900.0, 0.0), "I5")], height)[0][0] == pytest.approx(900.0)  # solo, justo en la vertical de su barra
-    assert _spread([], height) == []
+    """Los códigos que se montarían van en un solo rótulo, en el orden de su número."""
+    codes = [(0.0, "I2"), (10.0, "I1"), (400.0, "I3"), (1000.0, "I4")]
+    assert _joined(codes, 100.0) == [(5.0, "I1, I2"), (400.0, "I3"), (1000.0, "I4")]
+    assert _joined([], 100.0) == []
+
+
+def test_each_layer_of_a_strip_is_drawn_at_its_level() -> None:
+    band = _band((-HALF, 0.0), (HALF, 0.0), 0)
+    assert _bar_levels(band, 300.0, 25.4) == [300.0]
+    assert _bar_levels(band.model_copy(update={"layers": 2}), 300.0, 25.4) == pytest.approx([300.0 - 25.2, 300.0 + 25.2])

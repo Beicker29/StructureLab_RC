@@ -25,6 +25,7 @@ cortada.
 
 import io
 import math
+import re
 from pathlib import Path
 from typing import Any
 
@@ -69,6 +70,8 @@ _ROUND_OFF = 0.05  # mm
 _PLANS = "planta_"  # las plantas del refuerzo: la fila de arriba de cada elemento
 _SIDE = ("geometria", "geometria_ejes", "cartilla", "cuadro_franjas", "cuadro_pilotes")  # a la derecha de cada elemento (D-158, D-166)
 _FIELD_FORMAT = "%lu2%pr2"  # decimal con dos decimales, como el plano de referencia
+_LENGTH = re.compile(r"[\d.]+")  # cada L de un rótulo
+_LENGTHS = re.compile(r"[\d.]+(?:(?:\+| a )[\d.]+)*")  # las de un grupo empalmado (a+b) o de una zona de largo variable (a a b, D-227)
 _UPRIGHT = 90.0  # grados: una cota con el sentido entre −90° y 90° tiene el texto derecho
 _BOTTOM_CENTER = 8  # MTEXT: punto de inserción abajo al centro
 _BOTTOM_LEFT = 7
@@ -203,11 +206,14 @@ class _Writer:
         for written, text, marks, view in self.labels:
             polylines = [self.bars.get((view, mark), self.bars.get(("", mark))) for mark in marks]
             head, found, tail = text.partition("L=")
-            values, _, rest = tail.partition(" ")
-            count = len(values.split("+"))
-            if not found or count != len(polylines) or any(polyline is None for polyline in polylines):
+            values = _LENGTHS.match(tail)
+            if not found or values is None or any(polyline is None for polyline in polylines):
                 continue
-            code = head + "L=" + "+".join(f"%<\\_FldIdx {index}>%" for index in range(count)) + (f" {rest}" if rest else "")
+            pieces = _LENGTH.split(values.group())  # lo que va entre las L: "+" o " a " (D-227)
+            if len(pieces) - 1 != len(polylines):
+                continue
+            fields = "".join(f"{between}%<\\_FldIdx {index}>%" for index, between in enumerate(pieces[:-1]))
+            code = f"{head}L={fields}{tail[values.end():]}"
             _length_fields(self.document, written, polylines, code)
         self.bars.clear()
         self.labels.clear()

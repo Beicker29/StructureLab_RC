@@ -138,7 +138,7 @@ def _crossing(p: Point, q: Point, a: Point, b: Point) -> bool:
     return d1 * d2 < 0 and d3 * d4 < 0
 
 
-def _boundary_distance(point: Point, polygon: tuple[Point, ...]) -> float:
+def boundary_distance(point: Point, polygon: tuple[Point, ...]) -> float:
     return min(_point_segment(point, a, b) for a, b in _edges(polygon))
 
 
@@ -149,7 +149,7 @@ def _probes(polygon: tuple[Point, ...]) -> list[Point]:
 
 def _strictly_within(point: Point, polygon: tuple[Point, ...]) -> bool:
     """Dentro del polígono y no sobre su borde (a más de 1e-6 mm)."""
-    return contains(point, polygon) and _boundary_distance(point, polygon) > _NEAR
+    return contains(point, polygon) and boundary_distance(point, polygon) > _NEAR
 
 
 def separation(first: tuple[Point, ...], second: tuple[Point, ...]) -> float:
@@ -166,7 +166,7 @@ def separation(first: tuple[Point, ...], second: tuple[Point, ...]) -> float:
         overlap_x = min(max(xs_a), max(xs_b)) - max(min(xs_a), min(xs_b))
         overlap_y = min(max(ys_a), max(ys_b)) - max(min(ys_a), min(ys_b))
         return -min(overlap_x, overlap_y)
-    return min(min(_boundary_distance(p, second) for p in first), min(_boundary_distance(p, first) for p in second))
+    return min(min(boundary_distance(p, second) for p in first), min(boundary_distance(p, first) for p in second))
 
 
 def segment_inside(start: Point, end: Point, polygon: tuple[Point, ...]) -> list[tuple[Point, Point]]:

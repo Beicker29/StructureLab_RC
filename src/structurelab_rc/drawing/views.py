@@ -17,6 +17,11 @@ Convenciones (D-150 y D-158, como el plano de despiece de referencia):
   línea de distribución (cota sin texto con flechas) entre los límites de la zona y la marca de la barra sobre ella. Las
   zonas se dividen con líneas a trazos y se acotan en cadena; cada columna se acota con su tamaño y la distancia a los
   bordes, y la base con su ancho arriba y su largo a la izquierda.
+- En un cabezal con el STM, las barras de una malla que siguen un borde inclinado, cada una con su largo, son una sola zona
+  (D-227): en planta se dibujan la más corta y la más larga, y el rótulo lleva los dos largos y el tramo de marcas:
+  "10#6 C/.10 L=1.38 a 2.53 (CP3-02 a 11)". Sus vistas van aligeradas (_light): en planta los rótulos afuera, con una llamada
+  a su barra, y sin las cotas de las patas, que están en los cortes, ni las de las columnas, que están en las de geometría; en
+  los cortes, sin las divisiones de las zonas ni las caras de las columnas, y los rótulos de arriba a la derecha.
 - En un corte o alzado paralelo a X (cut "x", a la ordenada y = at) la abscisa es x y en uno paralelo a Y (cut "y", en
   x = at) es y; la vertical es z desde la base. Las barras paralelas al plano se dibujan con las patas de la cartilla si
   hay una a menos de una separación del plano; las perpendiculares como puntos, con un rótulo por zona.
@@ -25,8 +30,9 @@ Convenciones (D-150 y D-158, como el plano de despiece de referencia):
 """
 
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from statistics import median_low
 
 from structurelab_rc.detailing.schedule import STIRRUP_SHAPE, BarRun, Piece, Placement, ScheduleRow, splice_spans
 from structurelab_rc.detailing.units import scaled
@@ -64,6 +70,7 @@ _HEADER = 8.0  # mm de papel: alto del encabezado de la cartilla
 _COLUMNS = (("Marca", 18.0), ("Barra", 12.0), ("Cant.", 10.0), ("Forma", 46.0), ("A (m)", 14.0), ("B (m)", 14.0),
             ("C (m)", 14.0), ("L corte (m)", 20.0), ("Peso kg", 16.0))
 _ZONE_GAP = 1.5  # un hueco mayor que 1.5 separaciones parte un grupo en zonas
+_ALIKE = 3  # tres barras seguidas del mismo largo son una zona propia; con menos, siguen un borde inclinado (D-227)
 _CM = 10.0  # mm: los límites entre zonas se redondean a 1 cm (D-158)
 _SPLICE_SHIFT = 0.8  # mm de papel: desplazamiento entre los tramos empalmados dibujados
 _SAME = 1.0  # mm: dos cotas a menos de esto son la misma
@@ -82,6 +89,7 @@ class Marked:
     stock: float  # longitud comercial: fija los tramos empalmados que se dibujan
     lengths: tuple[float, ...] = ()  # la longitud de corte de cada marca, de la cartilla (D-147)
     pieces: tuple[Piece, ...] = ()  # la pieza de la cartilla de cada marca: sus dimensiones A, B y C dibujan la barra (D-158)
+    family: str = ""  # la malla cuyas corridas, una por largo, se rotulan juntas, en vistas aligeradas (D-227); "": cada una, aparte
 
     @property
     def place(self) -> Placement:
@@ -174,6 +182,112 @@ def zones(positions: tuple[float, ...]) -> list[tuple[float, ...]]:
     return [tuple(zone) for zone in result]
 
 
+@dataclass(frozen=True)
+class Zone:
+    """Barras seguidas de una malla con un solo rótulo (D-227): su posición y la corrida de cada una. Casi siempre son de la misma
+    corrida; junto a un borde inclinado, cada barra es de la suya, con su largo."""
+
+    bars: tuple[tuple[float, Marked], ...]
+
+    @property
+    def positions(self) -> tuple[float, ...]:
+        return tuple(position for position, _ in self.bars)
+
+    @property
+    def items(self) -> list[Marked]:
+        return list({id(item): item for _, item in self.bars}.values())
+
+    @property
+    def count(self) -> int:
+        return round(sum(item.run.count / len(item.place.positions) for _, item in self.bars))
+
+    @property
+    def ends(self) -> tuple[tuple[float, Marked], tuple[float, Marked]]:
+        """La barra más corta y la más larga."""
+        return (min(self.bars, key=lambda bar: bar[1].lengths[0]), max(self.bars, key=lambda bar: bar[1].lengths[0]))
+
+    @property
+    def varies(self) -> bool:
+        short, long = self.ends
+        return len(self.items) > 1 and metres(short[1].lengths[0]) != metres(long[1].lengths[0])
+
+    def label(self) -> str:
+        if len(self.items) == 1:
+            return label_text(self.items, self.count, self.positions)
+        first = self.items[0]
+        spacing = f" C/{metres(_gap(self.positions))}" if len(self.bars) > _PAIR else ""
+        lengths = " a ".join(dict.fromkeys(metres(item.lengths[0]) for _, item in self.ends))
+        marks = _mark_range([mark for item in self.items for mark in item.marks])
+        return f"{self.count}{first.run.designation}{spacing} L={lengths} ({marks})"
+
+    def marks(self) -> tuple[str, ...]:
+        """La marca de cada L del rótulo."""
+        if len(self.items) == 1:
+            return label_marks(self.items)
+        return tuple(item.marks[0] for _, item in (self.ends if self.varies else self.ends[:1]))
+
+
+def _mark_range(marks: Sequence[str]) -> str:
+    """Marcas de un mismo elemento, con las seguidas en un tramo (D-227): CP3-02 ... CP3-11, CP3-22 -> "CP3-02 a 11, 22"."""
+    numbers = sorted({mark.rsplit("-", 1)[1] for mark in marks}, key=int)
+    runs: list[list[str]] = []
+    for number in numbers:
+        if runs and int(number) == int(runs[-1][-1]) + 1:
+            runs[-1].append(number)
+        else:
+            runs.append([number])
+    parts = [f"{run[0]} a {run[-1]}" if len(run) > _PAIR else ", ".join(run) for run in runs]
+    return f"{marks[0].rsplit('-', 1)[0]}-{', '.join(parts)}"
+
+
+def families(marked: Sequence[Marked]) -> list[list[Marked]]:
+    """Las corridas horizontales de cada malla (D-227): las de la misma family, que solo se distinguen por su largo, van juntas, si
+    son de una sola pieza y ninguna comparte su posición con otra (dos barras en la misma recta)."""
+    grouped: dict[tuple[object, ...], list[Marked]] = {}
+    for index, item in enumerate(marked):
+        run, place = item.run, item.place
+        joined = bool(item.family) and len(item.pieces) == 1
+        key = (item.family, run.designation, place.along, place.level, place.slope) if joined else (index,)
+        grouped.setdefault(key, []).append(item)
+    out = []
+    for family in grouped.values():
+        positions = [position for item in family for position in item.place.positions]
+        out += [family] if len(set(positions)) == len(positions) else [[item] for item in family]
+    return out
+
+
+def _light(marked: Sequence[Marked]) -> bool:
+    """Si las vistas van aligeradas (D-227): las de las corridas que se rotulan por malla."""
+    return any(item.family for item in marked)
+
+
+def zoned(family: Sequence[Marked], shift: Callable[[Marked], float] = lambda _: 0.0) -> list[Zone]:
+    """Las zonas de una malla (D-227): se parte en los huecos (zones) y donde empiezan o terminan tres barras seguidas o más del
+    mismo largo. shift, lo que corre cada corrida (las inclinadas, D-167)."""
+    if len(family) == 1:
+        item = family[0]
+        moved = tuple(position + shift(item) for position in item.place.positions)
+        return [Zone(tuple((position, item) for position in zone)) for zone in zones(moved)]
+    bars = sorted(((position + shift(item), item) for item in family for position in item.place.positions), key=lambda bar: bar[0])
+    gap = median_low([b[0] - a[0] for a, b in zip(bars, bars[1:], strict=False)])
+    pieces: list[list[tuple[float, Marked]]] = []  # barras seguidas de la misma corrida
+    joined: list[bool] = []  # si cada tramo sigue al anterior sin hueco
+    for bar in bars:
+        close = bool(pieces) and bar[0] - pieces[-1][-1][0] <= _ZONE_GAP * gap
+        if close and pieces[-1][-1][1] is bar[1]:
+            pieces[-1].append(bar)
+        else:
+            pieces.append([bar])
+            joined.append(close)
+    out: list[list[tuple[float, Marked]]] = []
+    for index, (piece, close) in enumerate(zip(pieces, joined, strict=True)):
+        if close and len(piece) < _ALIKE and len(pieces[index - 1]) < _ALIKE:
+            out[-1] += piece
+        else:
+            out.append(list(piece))
+    return [Zone(tuple(zone)) for zone in out]
+
+
 def rectangle(layer: str, corner: Point, opposite: Point, dashed: bool = False) -> Polyline:
     (x0, y0), (x1, y1) = corner, opposite
     return Polyline(layer, ((x0, y0), (x1, y0), (x1, y1), (x0, y1)), closed=True, dashed=dashed)
@@ -259,19 +373,45 @@ def plan_view(drawing: Drawing, names: tuple[str, str], outline: tuple[list[Poly
     view = View(*names, [*concrete, *(column for _, column in columns)])
     box = _box(concrete[0])
     chosen = [item for item in marked if item.place.along in ("x", "y") and (item.place.level > split) == upper]
-    for along in ("x", "y"):
-        own = sorted(((item, zone) for item in chosen if item.place.along == along for zone in zones(item.place.positions)),
-                     key=lambda pair: pair[1][0])
+    found = {along: sorted((zone for family in families([item for item in chosen if item.place.along == along]) for zone in zoned(family)),
+                           key=lambda zone: zone.positions[0]) for along in ("x", "y")}
+    light = _light(chosen)
+    for along, own in found.items():
         if own:
-            bounds = _zone_bounds([zone for _, zone in own], (box[1], box[3]) if along == "x" else (box[0], box[2]))
-            for (item, zone), low, high in zip(own, bounds, bounds[1:], strict=False):
-                _plan_bar(drawing, view, (item, zone), ((low, high), box, [_box(column) for _, column in columns]),
-                          _is_plan(concrete[0]))
+            bounds = _zone_bounds([zone.positions for zone in own], (box[1], box[3]) if along == "x" else (box[0], box[2]))
+            ends, boxes = [], [_box(column) for _, column in columns]
+            for zone, low, high in zip(own, bounds, bounds[1:], strict=False):
+                label, end = _plan_bar(drawing, view, zone, ((low, high), box, boxes), _is_plan(concrete[0]))
+                ends.append((end, zone))
+                if not light:
+                    view.entities.append(label)
+            if light:
+                view.entities += _outside_labels(drawing, box, along, ends)
             _zone_divisions(drawing, view, along, bounds, box)
-    _column_dimensions(drawing, view, [column for _, column in columns], box)
+    if not light:
+        _column_dimensions(drawing, view, [column for _, column in columns], box)
     _dimensions(drawing, view, concrete[0])
     view_title(drawing, view, text="REFUERZO SUPERIOR" if upper else "REFUERZO INFERIOR")
     return view
+
+
+def _outside_labels(drawing: Drawing, box: tuple[float, float, float, float], along: str, ends: list[tuple[Point, Zone]]) -> list[Leader]:
+    """Los rótulos de las zonas de una planta, afuera de ella y con una llamada a la punta de su barra (D-227): los de las barras a
+    lo largo de x, a la derecha, cada uno a la altura de su barra; los de las de y, abajo, cada uno en su renglón, el de más a la
+    izquierda en el último, así ninguna llamada cruza otro rótulo."""
+    x0, y0, x1, _ = box
+    height, gap = drawing.text_height(small=True), drawing.gap()
+    step = _LABEL_STEP * height
+    out: list[Leader] = []
+    if along == "x":
+        level = -math.inf
+        for end, zone in sorted(ends, key=lambda pair: pair[0][1]):
+            level = max(level + step, end[1])
+            out.append(Leader(DIMENSIONS, (x1 + 1.4 * gap, level), zone.label(), height, (end,), zone.marks()))
+        return out
+    for row, (end, zone) in enumerate(sorted(ends, key=lambda pair: -pair[0][0])):
+        out.append(Leader(DIMENSIONS, (max(end[0], x0), y0 - 1.6 * gap - row * step), zone.label(), height, (end,), zone.marks()))
+    return out
 
 
 def _zone_bounds(spans: list[tuple[float, ...]], edges: tuple[float, float]) -> list[float]:
@@ -345,16 +485,19 @@ def _free_middle(span: tuple[float, float], blocked: list[tuple[float, float]]) 
     return (best[0] + best[1]) / 2
 
 
-def _plan_bar(drawing: Drawing, view: View, chosen: tuple[Marked, tuple[float, ...]],
-              extent: tuple[tuple[float, float], Box, list[Box]], plan: bool = False) -> None:
+def _plan_bar(drawing: Drawing, view: View, zone: Zone,
+              extent: tuple[tuple[float, float], Box, list[Box]], plan: bool = False) -> tuple[Text, Point]:
     """La barra representativa de una zona (en su barra central), como los planos de despiece (D-158): dibujada con las
     dimensiones A, B y C de su pieza en la cartilla (así mide la longitud de corte, la misma del .dli), con las patas
     abatidas (hacia abajo en las barras a lo largo de x, a la derecha en las de y) y su cota; los tramos empalmados
     desplazados y traslapados; la línea de distribución, una cota sin texto con flechas entre los límites de la zona; la
     marca de la barra sobre ella, y el rótulo de la zona sobre la barra (girado en las barras a lo largo de y), con cada
-    L ligada a la polilínea que mide."""
-    (item, zone), ((low, high), box, columns) = chosen, extent
-    run, place = item.run, item.place
+    L ligada a la polilínea que mide. Si el largo varía (D-227), la más larga hace de representativa y la más corta va además, sin
+    cotas. Devuelve el rótulo, sin dibujarlo, y la punta de la barra del lado de los rótulos de afuera (+x o −y)."""
+    (low, high), box, columns = extent
+    short, long = zone.ends
+    item = long[1] if zone.varies else zone.bars[0][1]
+    place = item.place
     height, gap = drawing.text_height(small=True), drawing.gap()
     horizontal = place.along == "x"
     leg = -1.0 if horizontal else 1.0
@@ -362,28 +505,34 @@ def _plan_bar(drawing: Drawing, view: View, chosen: tuple[Marked, tuple[float, .
     def at(along: float, across: float) -> Point:
         return (along, across) if horizontal else (across, along)
 
-    middle = _representative(zone, horizontal)
+    middle = long[0] if zone.varies else _representative(zone.positions, horizontal)
     legs, centre = _bar_shape(drawing, view, item, (middle, at))
-    for foot, tip, outward in legs:
+    for foot, tip, outward in legs if not item.family else ():
         direction = (outward, 0.0) if horizontal else (0.0, outward)
         view.entities.append(measure((foot, tip), direction, 0.4 * gap, height))
     x0, y0, x1, y1 = box
     if plan:  # planta trapezoidal o en T/L (D-164): la línea dentro del tramo de la barra, que está en el concreto
         x0, x1 = place.span if horizontal else (x0, x1)
         y0, y1 = place.span if not horizontal else (y0, y1)
+    if zone.varies:  # la línea, donde cruza todas las barras de la zona
+        common = max(one.place.span[0] for one in zone.items), min(one.place.span[1] for one in zone.items)
+        (x0, x1), (y0, y1) = (common, (y0, y1)) if horizontal else ((x0, x1), common)
     # Las barras en y, con su línea en el centro del tramo más largo sin columnas, como el plano de referencia.
     line = x0 + _LINE_AT * (x1 - x0) if horizontal else _free_middle((y0, y1), [(c[1], c[3]) for c in columns])
     mark = drawing.paper(PAPER_MARK)
-    view.entities += [Dimension(DISTRIBUTION, at(line, low), at(line, high), 0.0, "", height),
-                      Circle(item.layer, at(line, middle), mark), Circle(DIMENSIONS, at(line, middle), mark, filled=False)]
-    count = round(len(zone) * run.count / len(place.positions))
-    text = label_text([item], count, zone)
+    if zone.varies:
+        _bar_shape(drawing, view, short[1], (short[0], at))
+    if len(zone.bars) > 1 or not item.family:  # una sola barra no se distribuye (D-227)
+        view.entities.append(Dimension(DISTRIBUTION, at(line, low), at(line, high), 0.0, "", height))
+        for drawn in (middle, short[0]) if zone.varies else (middle,):
+            view.entities += [Circle(item.layer, at(line, drawn), mark), Circle(DIMENSIONS, at(line, drawn), mark, filled=False)]
     blocked = _crossed(columns, horizontal, (middle - 2 * height, middle + 2 * height))
     if blocked:  # el rótulo en el tramo más largo libre de columnas
         half = (place.span[1] - place.span[0]) / 2
         centre = _free_middle((centre - half, centre + half), blocked)
-    view.entities.append(Text(LABELS, at(centre, middle - leg * 0.4 * height), text, height, align="center",
-                              rotation=0.0 if horizontal else 90.0, marks=label_marks([item])))
+    label = Text(LABELS, at(centre, middle - leg * 0.4 * height), zone.label(), height, align="center",
+                 rotation=0.0 if horizontal else 90.0, marks=zone.marks())
+    return label, at(place.span[1 if horizontal else 0], middle)
 
 
 Leg = tuple[Point, Point, float]  # pata dibujada: (pie, punta, sentido hacia afuera a lo largo de la barra)
@@ -569,12 +718,12 @@ def section_view(drawing: Drawing, names: tuple[str, str], cut: tuple[str, float
     # En un corte, solo los estribos más cercanos a él (en una planta no rectangular los hay de varios anchos, D-167).
     hoops = [item.place for item in marked if item.place.along == "estribo" and item.place.positions]
     nearest = min(hoops, key=lambda place: min(abs(x - at) for x in place.positions), default=None)
-    for item in marked:
-        place = item.place
+    for family in families(marked):
+        item, place = family[0], family[0].place
         if place.along == axis:
-            _parallel_bar(drawing, view, item, (at, middle))
+            _parallel_bar(drawing, view, family, (at, middle))
         elif place.along in ("x", "y"):
-            spans = _cut_zones(drawing, view, item, (at, middle, (floor, y1), levels))
+            spans = _cut_zones(drawing, view, family, (at, middle, (floor, y1, x1), levels))
             if place.level < middle:
                 cut_zones += spans
         else:
@@ -585,26 +734,29 @@ def section_view(drawing: Drawing, names: tuple[str, str], cut: tuple[str, float
             if anchor is not None:
                 anchors.append((anchor, item))
     _labels(drawing, view, anchors, marked, (x1, y1))
-    ordered = sorted(cut_zones, key=lambda zone: zone[0])
+    light = _light(marked)
+    ordered = [] if light else sorted(cut_zones, key=lambda zone: zone[0])
     bounds = _zone_bounds(ordered, (x0, x1)) if ordered else [x0, x1]
     for bound in bounds[1:-1]:
         view.entities.append(Polyline(DISTRIBUTION, ((bound, y0), (bound, y1)), dashed=True, color=ZONE_COLOR))
     if len(bounds) > _PAIR:
         view.entities += chain(bounds, ("x", floor), ((0.0, -1.0), 0.5 * gap), height)
     view.entities.append(measure(((x0, floor), (x1, floor)), (0.0, -1.0), gap if len(bounds) > _PAIR else 0.5 * gap, height))
-    if faces:
+    if faces and not light:
         view.entities += chain([x0, *faces, x1], ("x", y1), ((0.0, 1.0), 0.4 * gap), height)
     if titled_view:
         view_title(drawing, view)
     return view
 
 
-def _parallel_bar(drawing: Drawing, view: View, item: Marked, cut: tuple[float, float]) -> None:
-    """Una corrida paralela al plano, si hay una barra cerca de él: la barra con las patas de su cartilla (D-158), hacia
+def _parallel_bar(drawing: Drawing, view: View, family: Sequence[Marked], cut: tuple[float, float]) -> None:
+    """Una malla paralela al plano, si hay una barra cerca de él: la más cercana (D-227) con las patas de su cartilla (D-158), hacia
     adentro (arriba la inferior, abajo la superior), y la cota de cada pata afuera."""
     at, middle = cut
+    positions = tuple(sorted(position for item in family for position in item.place.positions))
+    item = min(family, key=lambda one: min(abs(position - at) for position in one.place.positions))
     run, place = item.run, item.place
-    if min(abs(position - at) for position in place.positions) > max(_gap(place.positions), run.diameter):
+    if min(abs(position - at) for position in place.positions) > max(_gap(positions), run.diameter):
         return
     up = 1.0 if place.level < middle else -1.0
     first, straight, _ = piece_legs(item.pieces[0])
@@ -623,31 +775,36 @@ def _parallel_bar(drawing: Drawing, view: View, item: Marked, cut: tuple[float, 
     view.entities.append(Polyline(item.layer, tuple(points), mark=measured_mark(item, tuple(points))))
 
 
-def _cut_zones(drawing: Drawing, view: View, item: Marked,
-               cut: tuple[float, float, tuple[float, float], dict[bool, int]]) -> list[tuple[float, ...]]:
-    """Una corrida perpendicular al plano: un punto de tamaño fijo por barra (D-150) y, por zona, su rótulo con una
+def _cut_zones(drawing: Drawing, view: View, family: Sequence[Marked],
+               cut: tuple[float, float, tuple[float, float, float], dict[bool, int]]) -> list[tuple[float, ...]]:
+    """Una malla perpendicular al plano: un punto de tamaño fijo por barra (D-150) y, por zona, su rótulo con una
     llamada a una barra de la zona, encima de la base si son barras superiores y debajo si son inferiores (D-158), cada
-    uno a su altura (levels cuenta los rótulos ya puestos de cada lado); devuelve sus zonas (ninguna si el plano no la
-    corta)."""
-    at, middle, (bottom, top), levels = cut
-    run, place = item.run, item.place
-    if not place.span[0] <= at <= place.span[1]:
+    uno a su altura (levels cuenta los rótulos ya puestos de cada lado); en las vistas aligeradas (D-227), los de arriba, a la
+    derecha, y los de abajo, en la vertical de su barra; devuelve sus zonas (ninguna si el plano no la corta)."""
+    at, middle, (bottom, top, right), levels = cut
+    crossed = [item for item in family if item.place.span[0] <= at <= item.place.span[1]]
+    if not crossed:
         return []
     radius = drawing.paper(CUT_DOT)
-    # Una barra inclinada en planta (D-167) corta el plano en su y en at.
-    shift = place.slope * (at - (place.span[0] + place.span[1]) / 2)
-    positions = tuple(position + shift for position in place.positions)
-    view.entities += [Circle(item.layer, (position, place.level), radius) for position in positions]
+
+    def shift(item: Marked) -> float:  # una barra inclinada en planta (D-167) corta el plano en su y en at
+        return item.place.slope * (at - (item.place.span[0] + item.place.span[1]) / 2)
+
+    place, layer = crossed[0].place, crossed[0].layer
+    found = zoned(crossed, shift)
+    view.entities += [Circle(layer, (position, place.level), radius) for zone in found for position in zone.positions]
     height, gap = drawing.text_height(small=True), drawing.gap()
-    spans = zones(positions)
+    spans = [zone.positions for zone in found]
     upper = place.level > middle
-    for zone in spans:
-        target = (zone[min(1, len(zone) - 1)], place.level)
+    light = _light(crossed)
+    pairs = list(zip(found, spans, strict=True))
+    for bars, zone in reversed(pairs) if light and not upper else pairs:  # así ninguna llamada cruza otro rótulo
+        target = (zone[max(0, len(zone) - _PAIR) if light and upper else min(1, len(zone) - 1)], place.level)
         rise = 1.6 * height * levels[upper]  # cada rótulo a su altura, para que no se monten
         levels[upper] += 1
-        landing = (zone[0], top + 1.2 * gap + rise) if upper else (zone[0], bottom - 1.8 * gap - rise)
-        count = round(len(zone) * run.count / len(positions))
-        view.entities.append(Leader(DIMENSIONS, landing, label_text([item], count, zone), height, (target,), label_marks([item])))
+        left = (right + gap if upper else target[0]) if light else zone[0]
+        landing = (left, top + 1.2 * gap + rise) if upper else (left, bottom - 1.8 * gap - rise)
+        view.entities.append(Leader(DIMENSIONS, landing, bars.label(), height, (target,), bars.marks()))
     return spans
 
 

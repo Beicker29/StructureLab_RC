@@ -67,6 +67,7 @@ from structurelab_rc.model.pile_cap import PileCap
 # Símbolo de corte del arranque de columna (D-158), como el plano de referencia: sale de la columna 0.25 de su lado, el
 # quiebre va a 0.15 del lado desde el eje, con pasos de 2 mm y alturas de 4 mm de papel.
 STRIP = "franja "  # el grupo de las barras de una franja del STM del cabezal, que se dibujan aparte (D-223)
+_LENGTH_NUMBER = re.compile(r" \(\d+\)$")  # el número de cada largo de una malla con el borde inclinado
 _BREAK_MARGIN = 0.25
 _BREAK_AT = 0.15
 _BREAK_STEP = 2.0
@@ -80,6 +81,12 @@ _TABLE = (("Tipo", 24.0), ("Dimensiones lx x ly x h (m)", 50.0), ("Malla inferio
 def marked_runs(element: str, runs: list[BarRun], rows: tuple[list[ScheduleRow], float]) -> list[Marked]:
     schedule, stock = rows
     return numbered(runs, run_marks(element, runs, stock), stock, schedule)
+
+
+def _by_mesh(item: Marked) -> Marked:
+    """La corrida con el nombre de su malla, sin el número de su largo («malla inferior x (3)»), para rotular juntas las de una
+    misma malla (D-227)."""
+    return replace(item, family=_LENGTH_NUMBER.sub("", item.run.group))
 
 
 def _metres_text(length: float) -> str:
@@ -149,15 +156,18 @@ def footing_views(drawing: Drawing, footing: FootingBody, runs: list[BarRun], ro
 
 
 def isolated_views(drawing: Drawing, footing: FootingBody, detail: tuple[list[BarRun], tuple[list[ScheduleRow], float], int],
-                   body: tuple[str, dict[str, list[Entity]]]) -> list[View]:
+                   body: tuple[str, dict[str, list[Entity]]], by_mesh: bool = False) -> list[View]:
     """Zapata aislada o cabezal: planta, cortes X-X e Y-Y por las columnas (por el eje medio si hay varias, D-143) y
     cartilla; detail = (corridas, (cartilla, longitud comercial), unidades del tipo); body = (capa del contorno del
     concreto, ZAPATA o CABEZAL, y lo que se dibuja además en cada corte "x" e "y": los pilotes bajo la base, D-166, y las franjas del
-    STM, que tienen sus propias plantas, D-223)."""
+    STM, que tienen sus propias plantas, D-223); by_mesh, si las barras de cada malla se rotulan juntas (el cabezal con el STM,
+    D-227)."""
     runs, rows, units = detail
     layer, below = body
     schedule, _ = rows
     marked = [item for item in marked_runs(footing.id, runs, rows) if not item.run.group.startswith(STRIP)]
+    if by_mesh:
+        marked = [_by_mesh(item) for item in marked]
     drawing.titles[footing.id] = element_title(footing.id, footing.h)
     h, pedestal = footing.h, footing.pedestal_height
     all_columns = footing.all_columns

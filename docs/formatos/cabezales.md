@@ -259,11 +259,19 @@ plano de despiece de cabezales de referencia (sin su refuerzo):
   cadena de sus bordes y la de sus centros desde los bordes del cabezal; junto a los pilotes de los extremos, el
   empotramiento y el recubrimiento inferior (`bottom_cover`). La cadena de las zonas, el largo total y los rótulos de
   las barras inferiores quedan debajo de los pilotes.
-- **Franjas del STM (D-223):** no van en las plantas de la malla.
+- **Mallas de un cabezal con el STM (D-227):** las mismas vistas, aligeradas.
+  - **Plantas:** los rótulos afuera, con una llamada a su barra, y sin las cotas de las patas ni de la columna. Junto a un borde
+    inclinado, las barras seguidas de largos distintos son una sola zona: se dibujan la más corta y la más larga, con un rótulo como
+    `10#6 C/.10 L=1.38 a 2.53 (CP3-02 a 11)`. El largo de cada marca está en la cartilla.
+  - **Cortes:** las mallas y las barras de la columna, con un rótulo por zona, sin las cadenas de los pilotes, de las zonas ni de las
+    caras de la columna.
+- **Franjas del STM (D-223):** no van en las plantas ni en los cortes de la malla.
   - **Plantas** `<cabezal>_planta_franjas_<inferior|intermedia|pilotes|superior>.svg`: cada barra de una capa en su sitio, el código de cada franja
     (I1, M1, T1, S1…) fuera del contorno y las cotas de los ejes de las rectas. Si una cara tiene más de cuatro franjas y las hay rectas y
     oblicuas, salen por separado (`_rectas` y `_oblicuas`).
-  - **Cortes:** los puntos de las franjas que cruzan, con su código.
+  - **Cortes** `<cabezal>_corte_franjas_<x|y>.svg` (D-227): cada barra que cruza el plano por el centro de las columnas, en su sitio y en
+    su capa, con el código de su franja; las franjas paralelas al plano que lo tocan, como una línea, y las cotas de la capa más baja de
+    cada cara.
   - **Cuadro** (`<cabezal>_cuadro_franjas.svg`): una fila por cada largo de las barras de cada franja, con su marca de la cartilla.
 - **Cuadro de pilotes** (`<cabezal>_cuadro_pilotes.svg`; en el DXF, a la derecha con las dos plantas de geometría y la
   cartilla):

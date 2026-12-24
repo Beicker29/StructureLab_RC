@@ -19,9 +19,8 @@ from dataclasses import replace
 
 from structurelab_rc.detailing.schedule import BarRun, ScheduleRow
 from structurelab_rc.domain.basis import Basis
-from structurelab_rc.domain.footing.bands import BOTTOM, TOP, cap_layers
 from structurelab_rc.domain.footing.drawing import isolated_views, marked_runs
-from structurelab_rc.domain.pile_cap.bands_drawing import band_plans, band_table, section_bands
+from structurelab_rc.domain.pile_cap.bands_drawing import band_plans, band_section, band_table
 from structurelab_rc.drawing.model import (
     DIAMETER,
     DIMENSIONS,
@@ -32,7 +31,6 @@ from structurelab_rc.drawing.model import (
     Dimension,
     Drawing,
     Entity,
-    Leader,
     Line,
     Polyline,
     Text,
@@ -45,6 +43,7 @@ from structurelab_rc.model.pile_cap import PileCap
 
 LAYER = PILES
 PAPER_PILE = 24.0  # mm de papel: tramo visible de un pilote bajo el cabezal en un corte
+_SHORT_PILE = 10.0  # y en los cortes de un cabezal con el STM, que van sin las cadenas de los pilotes (D-227)
 _CENTRE = 0.6  # mm de papel: radio de la marca del centro de un pilote en la planta de geometría
 _WAVE = 1.2  # mm de papel: amplitud del corte ondulado del pilote
 _WAVE_POINTS = 12
@@ -163,25 +162,35 @@ def _wave(left: float, right: float, level: float, amplitude: float) -> Polyline
     return Polyline(LAYER, points)
 
 
-def _section_piles(drawing: Drawing, cap: PileCap, axis: str) -> list[Entity]:
-    """Los pilotes bajo el cabezal en el corte paralelo a axis, en proyección (uno por posición a lo largo del corte): el
-    empotramiento a trazos dentro del concreto y un tramo visible con corte ondulado; dentro de ese tramo, la cadena de
-    los bordes de los pilotes y la de sus centros desde los bordes del cabezal; el empotramiento junto a la cara interior
-    del primer pilote y el recubrimiento inferior junto a la del último."""
+def _pile_stubs(drawing: Drawing, cap: PileCap, axis: str) -> list[Entity]:
+    """Los pilotes bajo el cabezal en el corte paralelo a axis, sin cotas."""
     size, embedment = cap.pile.size, cap.pile.embedment
-    visible, height, gap = drawing.paper(PAPER_PILE), drawing.text_height(small=True), drawing.gap()
-    positions = _distinct([pile.x if axis == "x" else pile.y for pile in cap.piles])
-    low, high = (-cap.lx / 2, cap.lx / 2) if axis == "x" else (-cap.ly / 2, cap.ly / 2)
+    visible = drawing.paper(_SHORT_PILE if cap.method == "stm" else PAPER_PILE)
     entities: list[Entity] = []
-    for u in positions:
+    for u in _distinct([pile.x if axis == "x" else pile.y for pile in cap.piles]):
         left, right = u - size / 2, u + size / 2
         if embedment > 0:
             entities.append(Polyline(LAYER, ((left, 0.0), (left, embedment), (right, embedment), (right, 0.0)), dashed=True))
         entities += [Line(LAYER, (left, 0.0), (left, -visible)), Line(LAYER, (right, 0.0), (right, -visible)),
                      _wave(left, right, -visible, drawing.paper(_WAVE))]
-    edges = [u + side * size / 2 for u in positions for side in (-1, 1)]
-    entities += chain([low, *edges, high], ("x", -_EDGES_AT * visible), ((0.0, -1.0), 0.0), height)
-    entities += chain([low, *positions, high], ("x", -_CENTRES_AT * visible), ((0.0, -1.0), 0.0), height)
+    return entities
+
+
+def _section_piles(drawing: Drawing, cap: PileCap, axis: str) -> list[Entity]:
+    """Los pilotes bajo el cabezal en el corte paralelo a axis, en proyección (uno por posición a lo largo del corte): el
+    empotramiento a trazos dentro del concreto y un tramo visible con corte ondulado; dentro de ese tramo, la cadena de
+    los bordes de los pilotes y la de sus centros desde los bordes del cabezal; el empotramiento junto a la cara interior
+    del primer pilote y el recubrimiento inferior junto a la del último."""
+    size, embedment, light = cap.pile.size, cap.pile.embedment, cap.method == "stm"
+    height, gap = drawing.text_height(small=True), drawing.gap()
+    positions = _distinct([pile.x if axis == "x" else pile.y for pile in cap.piles])
+    low, high = (-cap.lx / 2, cap.lx / 2) if axis == "x" else (-cap.ly / 2, cap.ly / 2)
+    entities = _pile_stubs(drawing, cap, axis)
+    if not light:  # con el STM, solo en las plantas de geometría (D-227)
+        visible = drawing.paper(PAPER_PILE)
+        edges = [u + side * size / 2 for u in positions for side in (-1, 1)]
+        entities += chain([low, *edges, high], ("x", -_EDGES_AT * visible), ((0.0, -1.0), 0.0), height)
+        entities += chain([low, *positions, high], ("x", -_CENTRES_AT * visible), ((0.0, -1.0), 0.0), height)
     # Del lado de adentro de los pilotes de los extremos, donde no llegan las cotas de las patas de las barras.
     inner_first, inner_last = positions[0] + size / 2, positions[-1] - size / 2
     if embedment > 0:
@@ -218,11 +227,8 @@ def pile_cap_views(drawing: Drawing, cap: PileCap, runs: list[BarRun], rows: tup
                    units: int, *, basis: Basis) -> list[View]:
     """Planta de geometría, plantas del refuerzo, cortes X-X e Y-Y por las columnas y cartilla, como la zapata aislada,
     con los pilotes, sus cotas y el cuadro de pilotes (D-166)."""
-    codes = -drawing.paper(PAPER_PILE) - 0.6 * drawing.gap()  # la fila de los códigos de las franjas, debajo de los pilotes
-    lower = (BOTTOM, *(face for face, _ in cap_layers(cap)))
-    below: dict[str, list[Entity]] = {axis: [*_section_piles(drawing, cap, axis),
-                                             *section_bands(drawing, cap, runs, (axis, codes, lower))] for axis in ("x", "y")}
-    views = isolated_views(drawing, cap, (runs, rows, units), (PILE_CAP, below))
+    below: dict[str, list[Entity]] = {axis: _section_piles(drawing, cap, axis) for axis in ("x", "y")}
+    views = isolated_views(drawing, cap, (runs, rows, units), (PILE_CAP, below), by_mesh=cap.method == "stm")
     if cap.clipped_corners:
         _clipped(drawing, cap, views)
     for view in views:
@@ -231,10 +237,6 @@ def pile_cap_views(drawing: Drawing, cap: PileCap, runs: list[BarRun], rows: tup
             view.entities += [*_plan_piles(drawing, cap, geometry=True), *_edge_dimensions(drawing, cap)]
         elif view.name.startswith("planta_"):
             view.entities += _plan_piles(drawing, cap, geometry=False)
-        elif view.name in ("corte_x", "corte_y"):  # los de las superiores, encima de los demás rótulos
-            top = max([cap.h + drawing.gap(), *(entity.at[1] for entity in view.entities if isinstance(entity, Leader))])
-            row = top + 1.6 * drawing.text_height(small=True)
-            view.entities += section_bands(drawing, cap, runs, (view.name[-1], row, (TOP,)))
     at = next(index for index, view in enumerate(views) if view.name == "geometria")
     views.insert(at + 1, _axes_view(drawing, cap, views[at]))
     plans = band_plans(drawing, cap, basis)
@@ -243,6 +245,8 @@ def pile_cap_views(drawing: Drawing, cap: PileCap, runs: list[BarRun], rows: tup
     after = max(index for index, view in enumerate(views) if view.name.startswith("planta_")) + 1
     views[after:after] = plans
     if plans:
+        after = next(index for index, view in enumerate(views) if view.name == "corte_y") + 1
+        views[after:after] = [band_section(drawing, cap, basis, (axis, runs, _pile_stubs(drawing, cap, axis))) for axis in ("x", "y")]
         views.append(band_table(drawing, cap, marked_runs(cap.id, runs, rows)))
     views.append(pile_table(drawing, cap))
     return views
