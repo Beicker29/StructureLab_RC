@@ -38,7 +38,8 @@ def _data(**design: Any) -> dict[str, Any]:
     data: dict[str, Any] = json.loads(frozen("aci_318_25", "cabezales", "diseno_cabezal_columna.json").read_text(encoding="utf-8"))
     data["seismic"] = {"level": "ordinary", "justification": "Prueba: el STM en el sistema sismorresistente no esta implementado."}
     data["caps"] = data["caps"][:1]
-    data["caps"][0]["column"]["bars"] = {"designation": "#8", "count": 8}  # D-213: con el STM se declaran
+    # D-213: con el STM se declaran las barras; D-215: con 500 el concreto bajo la columna no resiste
+    data["caps"][0]["column"].update(cx=600.0, cy=600.0, bars={"designation": "#8", "count": 8})
     data["pile_cap_design"] |= {"method": "stm", "stm": {"combinations": "joint"}, "fc_options": [28.0], "max_piles": 6,
                                 "h_min": 800.0, "h_max": 1100.0, "h_step": 100.0, **design}
     return data

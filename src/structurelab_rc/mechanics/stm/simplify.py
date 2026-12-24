@@ -15,11 +15,15 @@ from typing import Any
 
 from structurelab_rc.mechanics.stm.ground import GroundStructure
 from structurelab_rc.mechanics.stm.layout import LayoutOptions, LayoutResult, optimize_layout
+from structurelab_rc.mechanics.stm.solid import RECTANGLE, area_nodes
 
 Coordinates = tuple[float, ...]
 MIN_THRESHOLD = 1e-9  # umbral de área mínimo de la extracción (fracción del máximo)
 CHAIN = 2  # barras de un nudo intermedio de una cadena colineal (y la dimensión plana)
 PARALLEL = 1e-12  # (sen²) bajo el cual dos rectas en 3D se tratan como paralelas
+AREA_LEVEL = 0.5  # mm: un nudo en el nivel y dentro de un área nodal (D-204)
+
+Area = tuple[tuple[float, float, float], tuple[float, float]]  # el centro (x, y, z) y los lados de un área rectangular (mm)
 
 
 @dataclass(frozen=True)
@@ -359,18 +363,29 @@ def _cut(nodes: Sequence[Coordinates], bar_i: tuple[int, int], bar_j: tuple[int,
     return t, u, tuple(float(v) for v in middle)
 
 
-def crossovers(truss: Truss, tol: float, subset: Iterable[int] | None = None) -> tuple[Truss, int]:
+def _node_crossings(truss: Truss, subset: Iterable[int], tol: float, areas: Sequence[Area]) -> list[tuple[int, int]]:
+    """Los cruces de crossing_pairs que piden nudo: todos, menos los de dos barras que quedan enteras dentro de la misma área nodal, en
+    su nivel, porque son internas a esa zona (D-215; ACI 23.2.6 y NSR C-A.2.4 dejan cruzar las bielas en las zonas nodales)."""
+    pairs = crossing_pairs(truss.nodes, truss.bars, subset, tol)
+    for centre, size in areas if pairs else ():
+        inside = set(area_nodes(truss.nodes, centre, size, RECTANGLE, AREA_LEVEL))
+        pairs = [(i, j) for i, j in pairs if not inside.issuperset((*truss.bars[i], *truss.bars[j]))]
+    return pairs
+
+
+def crossovers(truss: Truss, tol: float, subset: Iterable[int] | None = None, areas: Sequence[Area] = ()) -> tuple[Truss, int]:
     """Nudos en los cruces propios entre barras (He y Gilbert 2015, sección 3.3.4; detectados con crossing_pairs), solo
     entre las barras de `subset` si se da (las bielas, D-190): cada barra cruzada se parte en sus cruces. Un cruce que cae
     sobre un nudo que ya existe (a menos de tol·el mayor largo) usa ese nudo (D-204: antes se creaba otro encima, p. ej.
-    en el centro de la columna de un cabezal). Devuelve la armadura y cuántos nudos de cruce se usaron, creados o
-    existentes (los cruces que coinciden comparten nudo)."""
+    en el centro de la columna de un cabezal). Dentro de una de las áreas nodales no se crean (_node_crossings).
+    Devuelve la armadura y cuántos nudos de cruce se usaron, creados o existentes (los cruces que coinciden comparten
+    nudo)."""
     nodes = list(truss.nodes)
     cuts: dict[int, list[tuple[float, int]]] = {}
     created: list[int] = []
     used: set[int] = set()
     chosen = range(len(truss.bars)) if subset is None else subset
-    for i, j in crossing_pairs(truss.nodes, truss.bars, chosen, tol):
+    for i, j in _node_crossings(truss, chosen, tol, areas):
         (a, b), (c, d) = truss.bars[i], truss.bars[j]
         t, u, point = _cut(nodes, truss.bars[i], truss.bars[j])
         scale = tol * max(math.dist(nodes[a], nodes[b]), math.dist(nodes[c], nodes[d]))
@@ -401,14 +416,14 @@ def struts_of(layout: LayoutResult) -> list[int]:
     return [member.bar for member in layout.members if member.kind in {"strut", "mixed"}]
 
 
-def resolve_strut_crossings(truss: Truss, layout: LayoutResult, options: LayoutOptions, tol: float,  # noqa: PLR0913
-                            every: bool = False) -> tuple[Truss, LayoutResult, int, int]:
+def resolve_strut_crossings(truss: Truss, layout: LayoutResult, options: LayoutOptions, tol: float,  # noqa: PLR0913, PLR0917
+                            every: bool = False, areas: Sequence[Area] = ()) -> tuple[Truss, LayoutResult, int, int]:
     """Posproceso de cruces (decisiones del usuario, D-190 y D-191): un nudo en cada cruce entre bielas del layout (el LP
     de la armadura), o en todos los cruces con every, y el LP una sola vez sobre las barras partidas, sin longitud de
     nudo (el layout anterior sigue siendo factible, así que el objetivo no sube). Devuelve la armadura, su LP, los nudos
     insertados y los cruces que quedan sin nudo tras el LP (de bielas, o todos con every; si una barra pasó de tirante a
-    biela, no se itera)."""
-    crossed, created = crossovers(truss, tol, None if every else struts_of(layout))
+    biela, no se itera). areas: las áreas nodales donde un cruce no lleva nudo (D-215)."""
+    crossed, created = crossovers(truss, tol, None if every else struts_of(layout), areas)
     if not created:
         return truss, layout, 0, 0
     result = optimize_layout(crossed.ground(), crossed.restraint_map(), crossed.loads,
@@ -416,4 +431,4 @@ def resolve_strut_crossings(truss: Truss, layout: LayoutResult, options: LayoutO
     if result.status != "optimal":
         return crossed, result, created, 0
     left = [member.bar for member in result.members] if every else struts_of(result)
-    return crossed, result, created, len(crossing_pairs(crossed.nodes, crossed.bars, left, tol))
+    return crossed, result, created, len(_node_crossings(crossed, left, tol, areas))

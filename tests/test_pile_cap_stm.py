@@ -47,7 +47,16 @@ def _data(profile: str = "aci-318-25", method: str = "stm", **cap_changes: Any) 
         # D-213: entran las barras de la columna, declaradas; los pasadores, solo si faltan
         cap["columns"][0].pop("dowels")
         cap["columns"][0]["bars"] = {"designation": "#8", "count": 8}
+        cap["columns"][0].update(cx=600.0, cy=600.0)  # D-215: con 500 el concreto bajo la columna no resiste 1.2D+L+EX
     cap.update(copy.deepcopy(cap_changes))
+    return data
+
+
+def _converging() -> dict[str, Any]:
+    """El cabezal con la columna de 800, para medir el nivel de los nudos (D-215); si las pasadas no coinciden, las barras suben hasta
+    los nudos (D-216)."""
+    data = _data()
+    data["pile_caps"][0]["columns"][0].update(cx=800.0, cy=800.0)
     return data
 
 
@@ -111,11 +120,11 @@ def _first_pass(basis: Basis, cap: Any, analysis: Any) -> Any:
     return _cap_model(basis, cap, analysis, strength)
 
 
-def test_the_lever_arm_is_two_d_minus_h_as_a_module_hypothesis(aci: tuple[Basis, Any, Any, Any]) -> None:
+def test_the_lever_arm_is_two_d_minus_h_as_a_module_hypothesis() -> None:
     """D-201 (decisión 7): el STM arranca con los nudos en la d de la malla provisional (el oráculo) y termina con los
     inferiores en el centroide ponderado de las franjas inferiores (a 5 mm) y los superiores a la misma distancia de la
     cara superior."""
-    basis, cap, _, analysis = aci
+    basis, cap, _, analysis = _model(_converging())
     first = _first_pass(basis, cap, analysis)
     assert first.levels == pytest.approx((ORACLE["cap"]["bottom"], ORACLE["cap"]["top"]))
     model = cap_stm(basis, cap, analysis)
@@ -253,7 +262,7 @@ def test_stm_replaces_the_shear_by_sections(aci: tuple[Basis, Any, Any, Any]) ->
 
 def test_the_engine_reports_the_stm_of_the_cap(tmp_path: Path) -> None:
     path = tmp_path / "cabezal.json"
-    path.write_text(json.dumps(_data()), encoding="utf-8")
+    path.write_text(json.dumps(_converging()), encoding="utf-8")
     output = tmp_path / "salida"
     report_file(path, output)
     results = json.loads((output / "resultado.json").read_text(encoding="utf-8"))

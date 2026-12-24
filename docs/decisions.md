@@ -6356,8 +6356,8 @@
      entran más capas y 2d − h llega a ser negativo en los cabezales de 6 y 9 pilotes. **Decisión: los nudos inferiores
      en el centroide ponderado de las franjas inferiores**, Σ As·d / Σ As (como la d promedio de la malla de D-200), y los
      superiores a la misma distancia de la cara superior. El STM se repite hasta 5 veces hasta que el centroide y el
-     nivel coinciden a 5 mm; si no converge o el brazo deja de ser positivo, «Cabezal: bielas y tirantes» FAIL con el
-     motivo. Cada tirante lleva en su `TieBars` el centroide real de su franja (wt y anclaje).
+     nivel coinciden a 5 mm; si no converge (desde D-216, si además las barras no pueden subir hasta los nudos) o el brazo deja de
+     ser positivo, «Cabezal: bielas y tirantes» FAIL con el motivo. Cada tirante lleva en su `TieBars` el centroide real de su franja (wt y anclaje).
 - **Hipótesis del módulo** (la norma no las fija; en la memoria):
   - **Malla provisional:** al validar, con `method = "stm"` se inserta una malla inferior con la primera barra de
     `stm.reinforcement.bars` a 300 mm, que solo da la d con la que arranca el modelo (`cap_strength`); la reemplaza el
@@ -7258,6 +7258,136 @@
 - **Pruebas:** `tests/test_pile_cap_stm_parallel.py`, con `tests/dying_worker.py`, que mata un proceso a propósito. Ningún oráculo ni
   huella cambia.
 - **Alcance:** es la última ronda de velocidad por ahora (decisión del usuario). Lo que queda lento, en el ROADMAP.
+
+### D-215: la columna entra al STM del cabezal por el bloque de compresión
+
+- **Fecha:** 2026-12-23
+- **Problema:** con los puntos fijos de D-210 (±c/4 y las esquinas traccionadas en la línea de barras) la tracción de la columna salía
+  mucho mayor que la de su sección, y la regla tenía un umbral con salto. Es la opción 1b, que D-210 dejó como mejora futura.
+- **Decisiones del usuario (2026-12-23).** Reemplazan las decisiones 1, 3, 4 y 5 de D-210:
+  1. Una sola regla para todas las combinaciones, sin umbrales: bloque rectangular de compresión más tracción en las barras de la
+     columna, en su línea (D-213), con equilibrio exacto de P, Mx y My, también biaxial.
+  2. Sin tracción, el bloque tiene su resultante en la excentricidad de P. Con carga centrada es toda la sección (cuadrantes a ±c/4).
+  3. Los puntos del modelo son los centroides de las cuatro partes del bloque, sin punto central. El quinto punto del ejemplo E5
+     de MNL-17 existe por su pilote central.
+  4. Esfuerzo del bloque: φ·0.85·f'c, con el φ del aplastamiento del perfil y sin √(A2/A1), con el f'c del cabezal.
+  5. Los nudos bajo la columna se siguen verificando con su clase y el φ del capítulo 23 (Apéndice C-A en NSR-10).
+  6. Las barras no toman compresión. Si ningún bloque equilibra las fuerzas: FAIL «el concreto bajo la columna no resiste P y M:
+     aumentar la columna o f'c».
+  7. El cortante entra con el bloque, en proporción a la compresión de cada parte y con un giro que quita la torsión.
+  8. Columna de 600 mm en `cabezal_stm`, `cabezal_stm_escenarios` y `cabezal_stm_tres_pilotes` congelados. Los de iterar no se tocan.
+  9. Los cruces entre bielas que quedan enteras dentro del área de la columna, en su nivel, no llevan nudo (ajusta D-191 y D-204). ACI
+     23.2.6 y NSR-10 C-A.2.4 dejan cruzar las bielas en las zonas nodales, y esa área se trata como una sola zona nodal (D-192). Las
+     cuatro partes del bloque ya no son simétricas: sus diagonales y las bielas casi alineadas con ellas se cortaban en puntos a menos
+     de 1 mm, cada uno con su nudo.
+- **Hipótesis del módulo:** las normas no dicen cómo repartir P, M y V entre los nudos. El bloque, sus cuatro partes y el reparto del
+  cortante son criterio propio, admisible por equilibrio. Lo que piden:
+  - **ACI 318-25** (PDF 480 y 481):
+    - 23.2.2: «Geometry of the idealized truss shall be consistent with the dimensions of the struts, ties, nodal zones, bearing areas,
+      and supports.»
+    - 23.2.3: «Strut-and-tie models shall be capable of transferring all factored loads to supports or adjacent B-regions.»
+    - 23.2.4: «The internal forces in strut-and-tie models shall be in equilibrium with the applied loads and reactions.»
+    - R23.2.1 (comentario): «(1) Define and isolate each D-region. (2) Calculate resultant forces on each D-region boundary.»
+  - **NSR-10** (págs. C-468 y C-469; PDF 478 y 479):
+    - C-A.2.1: «El modelo de cercha debe ser capaz de transferir todas las cargas mayoradas hacia los apoyos o regiones-B adyacentes.»
+    - C-A.2.2: «El modelo puntal-tensor debe estar en equilibrio con las cargas aplicadas y las reacciones.»
+    - C-A.2.3: «Para determinar la geometría de la cercha, se deben considerar las dimensiones de los puntales, tensores y zonas
+      nodales.»
+    - C-RA.2.1, paso 2 (comentario): «Calcular las fuerzas resultantes en las fronteras de cada región-D».
+  - **MNL-17, ejemplo E5** (apoyo): paso 4 (PDF 252), «for simplification of calculation, assume each of the four corner forces is applied
+    at 5 in. from face of column»; pasos 9 y 10 (PDF 256 y 257), T2 = 52 kip por esquina.
+- **Implementación:**
+  - `mechanics/compression_block.py`: el bloque es la sección recortada por una recta, con esfuerzo uniforme. Si hay un bloque con su
+    centroide en la excentricidad y un esfuerzo que no pasa del límite, no hay tracción. Si no, el esfuerzo es el límite y se busca la
+    menor suma de tracciones en las cuatro esquinas de la línea de barras. Las cuatro partes salen de las paralelas a los ejes por el
+    centroide del bloque.
+  - `domain/pile_cap/column_entry.py` (`enter`) y `domain/pile_cap/stm.py`. La sección se resuelve con P, Mx y My declarados, llevados
+    al nivel de los nudos. La carga del cabezal que baja por la columna (peso propio y ajuste de reacciones) solo se suma a la
+    compresión: sumada a P ocultaba tracción (33 kN en vez de 176).
+  - Resultado: `stm.column_entry` por caso; la memoria trae su párrafo y su tabla. Si el STM falla sin modelo, no se revisa un armado
+    que no existe.
+  - Cruces dentro de la columna: `simplify._node_crossings`, con `GeometryOptions.nodal_areas` (el área de cada columna).
+- **Mediciones, columna de 700** (antes, el código de D-214; la tracción es la suma de las esquinas en `0.9D±EX`):
+
+  | Caso | h (mm) | Tracción (kN) | Mayor tirante inferior (kN) | Acero (kg) | Costo |
+  | --- | --- | --- | --- | --- | --- |
+  | `diseno_cabezal_stm_sismo` ACI | 1200 | 557 a 177 | 740 a 675 | 538.9 a 448.7 | 43 951 276.55 a 43 555 884.08 |
+  | `diseno_cabezal_stm_sismo` NSR-10 | 1500 | 532 a 176 | 538 a 495 | 471.7 a 427.8 | 44 553 907.29 a 44 361 360.53 |
+  | `cabezal_stm_sismo`, los dos | 1500 | 518 a 176 | 538 a 495 | 471.7 a 427.8 | — |
+  | `diseno_cabezal_stm` ACI | 1200 | 0 | 722 a 672 | igual | igual |
+  | `diseno_cabezal_stm` NSR-10 | 1200 a 1500 | 0 | — | 360.4 a 373.5 | +2.2 % |
+
+  - Todos siguen en PASS. En `1.2D+L±EX` la columna de 700 ya no tira. En NSR-10, `diseno_cabezal_stm` sube a 1500 porque una biela
+    estaba al 99.8 %.
+  - **El tirante inferior baja de 7 a 9 %:** es el efecto menos conservador del cambio.
+- **Efecto de no poner nudos dentro de la columna:**
+  - Por escenarios (`cabezal_stm_sismo` y `cabezal_stm_escenarios`, los dos perfiles): el mismo volumen y las mismas verificaciones, con
+    menos nudos (de 9 a 8, de 15 a 14 y de 12–17 a 10–12). Los dos `diseno_cabezal_stm` conservan su diseño.
+  - Con un solo modelo para todas las combinaciones, el LP llega a otra solución, con 0 a 7 % menos volumen. `cabezal_stm` baja de 60 a
+    27 nudos (ACI) y de 47 a 26 (NSR-10); `cabezal_stm_tres_pilotes`, de 30 a 28 y de 32 a 27. Siguen en FAIL.
+  - Con un solo modelo, que el nivel de los nudos converja en cinco pasadas (D-201) era errático y lo sigue siendo: en 19 casos
+    (columnas de 600 a 950) convergían 9 y con este cambio 7, no los mismos. Lo resuelve D-216.
+- **Ejemplos que no cumplen:** `cabezal_stm`, `cabezal_stm_escenarios` y `cabezal_stm_tres_pilotes` daban FAIL y siguen en FAIL. Con la
+  columna de 500 el concreto no resiste `1.2D+L±EX` y no hay modelo; con 600 la sección resiste, pero fallan bielas, ángulos y
+  anclajes: los cabezales son bajos (h = 900 y 1000).
+- **Oráculos:**
+  - Nuevo, `tests/oracles/derive_pile_cap_column_block.py` → `tests/oracles/mechanics/pile_cap_column_block.json`.
+  - **Cambio registrado (aprobado por el usuario, 2026-12-23):** se retira el de la regla anterior, `derive_pile_cap_column_points.py` y
+    `pile_cap_column_points.json` (D-210), que ya nadie usa.
+  - **Cambio registrado (aprobado por el usuario, 2026-12-23):** `derived_pile_cap_stm_cost.json` (D-209). Su cabezal de dos pilotes
+    pasa a columna de 600: el acero, de 282.85 a 440.16 kg (12 pasadores #4 y más franjas) y el costo, de 21 720 518.03 a
+    22 410 303.70. Ya daba FAIL y sigue en FAIL; solo comprueba la cuenta del costo.
+- **Pruebas:** `tests/test_compression_block.py` y `tests/test_pile_cap_stm_tension.py`. Ajustadas:
+  - Con columna mayor, porque con 500 no hay modelo: `test_pile_cap_stm.py` (600; 800 en las dos que miden la convergencia del nivel
+    de los nudos, que con 600 no convergía), `test_pile_cap_stm_search.py` (600) y la prueba lenta de la columna pequeña
+    (600 con h = 1500 en lugar de 500 con h = 1200).
+  - Por la regla nueva: solo `0.9D±EX` tira con la columna de 700; la capa puede quedar sobre z_min con h = 1500; con 14 #5, NSR-10
+    cumple en z_min; y las 12 #8 se anclan con h = 1200 (el caso en que no se anclan usa 8 #10).
+- **Huellas (cambio registrado, aprobado por el usuario):** cambian las diez de los cabezales STM. `cabezal_stm_sismo` y
+  `diseno_cabezal_stm` siguen en PASS en los dos perfiles, y los otros tres ejemplos, ahora con columna de 600, siguen en FAIL. Solo
+  `diseno_cabezal_stm` de NSR-10 cambia de diseño. Las otras 94 no cambian.
+
+### D-216: STM del cabezal, las barras inferiores suben hasta los nudos cuando las pasadas oscilan
+
+- **Fecha:** 2026-12-23
+- **Problema:** el nivel de los nudos (D-201) dependía de la columna. Las barras y las capas son números enteros: un cambio pequeño del
+  nivel agrega o quita una capa y el centroide salta. En `cabezal_stm_escenarios` de NSR-10 con h = 1200, las pasadas iban de 208 a
+  215 mm y de 215 a 208, y el cabezal daba FAIL por 7 mm.
+- **Decisión del usuario (2026-12-23), ajusta la decisión 7 de D-201:** si tras las cinco pasadas no coinciden, se toma la pasada cuyas
+  barras quedan debajo de los nudos por menos distancia y se sube todo el refuerzo inferior (franjas, malla de fondo y las patas que se
+  apoyan en ellas) hasta que su centroide quede en los nudos. El recubrimiento inferior crece eso, con soportes más altos.
+  - Lo que ya converge no cambia.
+  - Si en ninguna pasada quedan debajo, sigue el FAIL: las barras pueden subir, no bajar.
+- **Norma:** el eje del refuerzo coincide con el del tirante (ACI 23.8.1, NSR-10 C-A.4.2). Las fuerzas del modelo ya son las de ese nivel;
+  se repiten las verificaciones que dependen de la posición de las barras.
+- **Implementación:** `domain/pile_cap/stm.py` (`_lifted`): el recubrimiento inferior del cabezal armado crece y de él salen las
+  franjas, la malla, las patas, el despiece y el plano. Si con la subida cambian las barras elegidas, se corrige. La nota de «Cabezal:
+  bielas y tirantes» lo dice y el resultado trae `stm.bottom_lift [mm]`.
+- **Medición:** 16 casos convergen, los que antes no convergían entre ellos también.
+
+  | Caso | Subida (mm) |
+  | --- | --- |
+  | Por escenarios, columna de 600, h = 900 y 1200, los dos perfiles | 7.2 y 6.3 |
+  | Por escenarios, columnas de 650 y 750, h = 900 y 1200, los dos perfiles | 0 |
+  | Un solo modelo (`cabezal_stm` de NSR-10), columnas de 600, 700, 800 y 900 | 14.2, 28.9, 0 y 39.9 |
+
+- **Queda abierto:** con un solo modelo para todas las combinaciones, un cabezal con momento propone de 16 a unas 45 franjas, en hasta 26
+  niveles, que no se pueden construir. Está en la hoja de ruta.
+- **Corrección de un error que destapó una prueba lenta:** con un solo modelo y h = 1100, las 37 franjas superiores apiladas medían
+  1980 mm, el peralte efectivo salía negativo y el cálculo se detenía (también sin la subida). Ahora da FAIL y dice cuántas franjas y
+  niveles hay (`_stack_checks`), y `rectangular_strength` devuelve un error si el acero queda fuera de la sección. Los cabezales cuyo
+  refuerzo cabe no cambian.
+- **Pruebas:** `tests/test_pile_cap_stm_scenarios.py` (la subida, el paquete inferior completo y los casos que ya convergían) y
+  `tests/test_pile_cap_stm_stack.py` (un paquete más alto que el cabezal).
+- **Diseños:** los dos `diseno_cabezal_stm_sismo` dan el mismo cabezal y el mismo costo (43 555 884.08 y 44 361 360.53). La subida agrega
+  pasadas: `cabezal_stm_tres_pilotes` de ACI, el más lento, pasa de 802 a más de 1100 s con el computador cargado.
+- **Oráculo (cambio registrado, aprobado por el usuario, 2026-12-23):** `derived_pile_cap_stm_cost.json` (D-209). Las barras de su
+  cabezal suben 7.0 mm y cambia su cartilla: el acero, de 440.16 a 413.34 kg y el costo, de 22 410 303.70 a 22 292 718.43. Sigue en FAIL.
+- **Huellas (cambio registrado, aprobado por el usuario):** cambian las de `cabezal_stm`, `cabezal_stm_escenarios` y
+  `cabezal_stm_tres_pilotes` en los dos perfiles, que siguen en FAIL (suben de 7 a 32 mm). `cabezal_stm_sismo` y `diseno_cabezal_stm`,
+  en PASS, no cambian.
+- **Suite completa:** 2941 pasan; aparte pasan las diez huellas de los cabezales STM y las diez pruebas lentas. La más larga,
+  `test_row_e_with_the_whole_layer_search`, tarda 55 minutos con otras corridas a la vez.
 
 ## Consultas abiertas
 

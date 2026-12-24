@@ -61,9 +61,10 @@ _CAP_STM_LIMITATIONS = (
 
 
 _CAP_STM_CONVENTIONS = (
-    "Bielas y tirantes 3D (D-198, D-199, D-200): el modelo se genera por optimización de layout en el prisma del cabezal, con "
+    "Bielas y tirantes 3D (D-198, D-199, D-200, D-215): el modelo se genera por optimización de layout en el prisma del cabezal, con "
     "las reacciones de los pilotes del cabezal rígido (sin la mala ubicación) y las columnas cerrando el equilibrio (el "
-    "peso baja por las columnas); reemplaza el cortante en una y dos direcciones (ACI 13.2.6.5 y 13.4.6.5; NSR-10 C.15.5.3).",
+    "peso baja por las columnas); cada columna entra por el bloque de compresión de su sección y la tracción de sus barras, "
+    "criterio del módulo que la norma no fija; reemplaza el cortante en una y dos direcciones (ACI 13.2.6.5 y 13.4.6.5; NSR-10 C.15.5.3).",
 )
 
 

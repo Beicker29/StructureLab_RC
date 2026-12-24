@@ -261,7 +261,7 @@ def _section_checks(basis: Basis, footing: FootingBody, rows: dict[str, dict[str
                                                                clauses["net_tensile_strain"], profile, materials,
                                                                strength.state.extreme_strain), member=member))
             needed = mat == "bottom" or top_needed(basis, footing, given, direction)
-            if needed:
+            if needed and row.depth > 0:  # sin peralte efectivo no hay As,min: la flexión ya no cumple (D-216)
                 required, values, clause = rules.minimum(mat, row, design_moment(cases, mat, direction))
                 checks.append(Check(_name("Acero minimo", mat, direction), Status.PASS if row.area >= required else Status.FAIL,
                                     clause=clause, demand=required, capacity=row.area, unit="mm2", values=values, member=member))

@@ -14,6 +14,7 @@ from frozen_examples import frozen
 
 from structurelab_rc.codes.registry import PROFILES
 from structurelab_rc.domain.basis import Basis
+from structurelab_rc.domain.footing.mesh import mat_stack
 from structurelab_rc.domain.pile_cap.checks import cap_analysis
 from structurelab_rc.model.loader import ProjectLoadError, validate_input
 from structurelab_rc.model.project import Project
@@ -89,3 +90,43 @@ def test_the_node_level_follows_the_envelope(stm: Any) -> None:
     escenarios; si no converge, el FAIL lo dice."""
     unconverged = [check for check in stm.checks if "Nivel de los nudos" in check.note]
     assert unconverged or abs(stm.reinforcement.depth - stm.levels[0]) <= LEVEL_TOLERANCE
+
+
+# --- Las barras suben hasta los nudos cuando las pasadas oscilan (D-216) ---
+
+
+@pytest.fixture(scope="module")
+def raised() -> tuple[Any, Any]:
+    """NSR-10, columna de 600 y h = 1200: con los nudos en 208 mm el centroide queda en 215, y con ellos en 215, en 208."""
+    data = json.loads(frozen("nsr_10", "cabezales", "cabezal_stm_escenarios.json").read_text(encoding="utf-8"))
+    data["pile_caps"][0]["h"] = 1200.0
+    project = validate_input(data, Project)
+    basis = Basis(PROFILES[project.profile], project.materials, BARS, project.seismic.level)
+    cap, soil = project.pile_caps[0], project.pile_soil
+    assert soil is not None
+    return cap, cap_analysis(basis, cap, soil).stm
+
+
+def test_the_bars_rise_to_the_nodes_when_the_passes_do_not_settle(raised: tuple[Any, Any]) -> None:
+    cap, stm = raised
+    assert not [check for check in stm.checks if "Nivel de los nudos" in check.note]
+    assert stm.reinforcement.depth == pytest.approx(stm.levels[0], abs=1e-6)  # el eje de las barras, en el del tirante (ACI 23.8.1)
+    assert 0 < stm.lift < 50.0
+    assert f"suben {stm.lift:.1f} mm" in stm.checks[0].note
+
+
+def test_the_whole_bottom_package_rises_together(raised: tuple[Any, Any]) -> None:
+    """Las franjas, la malla de fondo y las patas que se apoyan en ella salen del recubrimiento inferior del cabezal armado."""
+    cap, stm = raised
+    assert stm.cap.bottom_cover == pytest.approx(cap.bottom_cover + stm.lift)
+    pack = mat_stack(stm.cap.bottom, BARS, stm.cap.bottom_cover)
+    lower = mat_stack(stm.cap.bottom, BARS, cap.bottom_cover)
+    assert pack.top == pytest.approx(lower.top + stm.lift)
+    feet = [item.foot for column in stm.cap.columns for item in column.starters]
+    assert feet and min(feet) >= pack.top
+
+
+def test_no_cap_fails_only_because_the_passes_do_not_settle(stm: Any) -> None:
+    unconverged = [check for check in stm.checks if "Nivel de los nudos" in check.note]
+    assert not unconverged
+    assert stm.lift == 0 or stm.reinforcement.depth == pytest.approx(stm.levels[0], abs=1e-6)

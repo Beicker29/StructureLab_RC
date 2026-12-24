@@ -57,7 +57,7 @@ def _cap(data: dict[str, Any]) -> tuple[Basis, Any]:
 def test_the_proposed_dowels_match_the_oracle(case: dict[str, Any]) -> None:
     declared = case["declared"]
     dowels = {"designation": declared[0], "count": declared[1], "end": "hook90"} if declared else None
-    data = _cap_data(dowels=dowels)
+    data = _cap_data(dowels=dowels, cx=500.0, cy=500.0)  # la columna del oráculo; el ejemplo lleva 600 (D-215)
     if dowels is None:
         data["pile_caps"][0]["columns"][0].pop("dowels")
     basis, cap = _cap(data)

@@ -2,6 +2,7 @@
 
 - Un cruce que cae sobre un nudo existente lo reutiliza (en 2D y en 3D): antes, el posproceso de cruces creaba un nudo
   duplicado en el centro de la columna de un cabezal.
+- Un cruce entre dos bielas que quedan enteras dentro del área de la columna no lleva nudo: es una sola zona nodal (D-215).
 - En el cabezal, cada placa toma, además de sus nudos de origen, todo nudo del modelo dentro de su área y en su nivel:
   las bielas entre ellos son internas a la zona (D-192).
 
@@ -49,6 +50,20 @@ def test_a_crossing_on_an_existing_node_reuses_it(case: dict[str, Any]) -> None:
     assert count == 1
     assert len(crossed.nodes) == case["expected"]["nodes"]
     assert sorted(list(bar) for bar in crossed.bars) == case["expected"]["bars"]
+
+
+def test_struts_inside_a_nodal_area_cross_without_a_node() -> None:
+    """D-215: dos bielas que quedan enteras en el área de una placa, en su nivel, son internas a esa zona nodal y su cruce no lleva
+    nudo; si una sale del área o las dos están en otro nivel, sí lo lleva (ACI 23.2.6)."""
+    area = (((0.0, 0.0, 100.0), (400.0, 400.0)),)
+    square = [[-100.0, -100.0, 100.0], [100.0, 100.0, 100.0], [-100.0, 100.0, 100.0], [100.0, -100.0, 100.0]]
+    bars = [[0, 1], [2, 3]]
+    assert crossovers(_truss(square, bars), CROSSING, areas=area)[1] == 0
+    assert crossovers(_truss(square, bars), CROSSING)[1] == 1
+    longer = [square[0], [300.0, 300.0, 100.0], *square[2:]]
+    assert crossovers(_truss(longer, bars), CROSSING, areas=area)[1] == 1
+    lower = [[x, y, 50.0] for x, y, _ in square]
+    assert crossovers(_truss(lower, bars), CROSSING, areas=area)[1] == 1
 
 
 # --- El cabezal con escenarios ---

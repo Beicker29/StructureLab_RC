@@ -51,6 +51,7 @@ from typing import Literal
 from structurelab_rc.design.pile_cap.stm import CapReinforcement, propose, top_mesh, with_pile_ends
 from structurelab_rc.domain.basis import Basis
 from structurelab_rc.domain.check import Check
+from structurelab_rc.domain.footing.mesh import mat_stack
 from structurelab_rc.domain.pile_cap.column_entry import ColumnEntry, Force, column_bar_line, enter
 from structurelab_rc.domain.pile_cap.flexure import flexure_checks
 from structurelab_rc.domain.pile_cap.layouts import Built, Entries, Layouts, LayoutTask, Run
@@ -152,6 +153,7 @@ class CapStm:
     tension: tuple[str, ...] = ()  # D-210: los casos con alguna esquina de la columna en tracción
     entries: tuple[tuple[str, str, ColumnEntry], ...] = ()  # D-215: caso, columna y cómo entra
     layer: float | None = None  # D-210: la cota de la capa intermedia, si el modelo la admite (mm sobre la cara inferior)
+    lift: float = 0.0  # D-216: lo que suben las barras inferiores para que su centroide quede en los nudos (mm)
     cut: int = 0  # D-214: los modelos, de todos los intentos, que cortó el tope de la optimización geométrica
 
     @property
@@ -335,9 +337,11 @@ def _settled(basis: Basis, cap: PileCap, analysis: CapAnalysis, strength: CapStr
     """El STM con los nudos inferiores en el centroide de sus franjas (D-201) y, con la columna en tracción, sus barras en la línea y
     a la cota del armado que propone (D-213); given = (barras supuestas de cada columna, la subida de la capa intermedia sobre
     z_min, o None sin ella, y la distancia de partida de los nudos a la cara inferior, D-210). Cada pasada supone lo que propuso
-    la anterior; si en _LEVEL_PASSES no coinciden, FAIL con el motivo."""
+    la anterior; si en _LEVEL_PASSES no coinciden, las barras suben hasta los nudos de una de ellas (_lifted, D-216) y, si no se puede,
+    FAIL con el motivo."""
     starters, rise, needed = given
     reason = ""
+    passes: list[tuple[float, float, Starters]] = []  # nudos supuestos, centroide que resulta y barras de la columna
     for _ in range(_LEVEL_PASSES):
         distance = needed
         assumed = _dowelling(basis, cap, starters, rise)
@@ -348,6 +352,7 @@ def _settled(basis: Basis, cap: PileCap, analysis: CapAnalysis, strength: CapStr
             return built
         needed = built.reinforcement.depth or distance  # sin franjas inferiores, los nudos quedan donde estaban
         starters = tuple(column.starters for column in built.cap.columns)
+        passes.append((distance, needed, starters))
         proposed = _dowelling(basis, cap, starters, rise)
         if isinstance(proposed, StructuredError):
             return _stop(cap, Status.BLOCKED, proposed)
@@ -361,7 +366,38 @@ def _settled(basis: Basis, cap: PileCap, analysis: CapAnalysis, strength: CapStr
                   f"nivel de los nudos ({distance:.1f} mm) a {_LEVEL_TOLERANCE:.0f} mm" if located else
                   f"tras {_LEVEL_PASSES} pasadas la cota del gancho o la línea de las barras de la columna que supone el modelo no "
                   "son las del armado que propone (D-213)")
-    return _unconverged(cap, built, reason)
+    return _lifted(basis, cap, analysis, strength, (passes, rise)) or _unconverged(cap, built, reason)
+
+
+def _lifted(basis: Basis, cap: PileCap, analysis: CapAnalysis, strength: CapStrength,
+            given: tuple[Sequence[tuple[float, float, Starters]], float | None]) -> CapStm | None:
+    """El STM de la pasada cuyas barras quedan debajo de los nudos por menos distancia, con todo el refuerzo inferior subido hasta
+    ellos (D-216, decisión del usuario): el eje del refuerzo coincide con el del tirante (ACI 23.8.1, NSR-10 C-A.4.2). Las pasadas
+    oscilan porque las capas son un número entero. El nivel de los nudos no cambia; la subida se corrige si con ella cambian las
+    barras elegidas. given = (las pasadas, la subida de la capa intermedia). None si en ninguna quedan debajo o si esa no cierra."""
+    passes, rise = given
+    below = [item for item in passes if item[0] - item[1] > _LEVEL_TOLERANCE]
+    if not below:
+        return None
+    distance, centroid, own = min(below, key=lambda item: item[0] - item[1])
+    lift = distance - centroid
+    for _ in range(_LEVEL_PASSES):
+        raised = cap.model_copy(update={"bottom_cover": cap.bottom_cover + lift})
+        assumed = _dowelling(basis, raised, own, rise)
+        if isinstance(assumed, StructuredError):
+            return None
+        built = _cap_model(basis, cap, analysis, replace(strength, depth=cap.h - distance), assumed, lift=lift)
+        if not built.has_model or built.cap is None:
+            return None
+        own = tuple(column.starters for column in built.cap.columns)
+        proposed = _dowelling(basis, raised, own, rise)
+        gap = distance - (built.reinforcement.depth or distance)
+        if abs(gap) <= _EXACT and not isinstance(proposed, StructuredError) and (not built.tension or assumed.matches(proposed)):
+            return built
+        lift += gap
+        if lift < 0:
+            return None
+    return None
 
 
 def _unconverged(cap: PileCap, built: CapStm, reason: str) -> CapStm:
@@ -371,16 +407,17 @@ def _unconverged(cap: PileCap, built: CapStm, reason: str) -> CapStm:
     return replace(built, status=Status.FAIL, checks=(*built.checks, check))
 
 
-def _cap_model(basis: Basis, cap: PileCap, analysis: CapAnalysis, strength: CapStrength,  # noqa: PLR0914
-               dowels: _Dowelling | None = None) -> CapStm:
+def _cap_model(basis: Basis, cap: PileCap, analysis: CapAnalysis, strength: CapStrength,  # noqa: PLR0913, PLR0914
+               dowels: _Dowelling | None = None, *, lift: float = 0.0) -> CapStm:
     """El STM con los nudos a h − d de las caras (d = strength.depth): 23.4.4, layout, armado propuesto y verificaciones;
-    dowels, las barras verticales que supone (por omisión, las declaradas, sin capa intermedia)."""
+    dowels, las barras verticales que supone (por omisión, las declaradas, sin capa intermedia); lift, lo que sube el refuerzo
+    inferior (D-216): sus franjas, su malla y lo que se apoya en ellas salen del recubrimiento inferior, que crece eso."""
     if dowels is None:
         assumed = _dowelling(basis, cap, initial_starters(basis, cap, False), None)
         assert isinstance(assumed, _Dowelling)
         dowels = assumed
     declared = cap
-    cap = cap.model_copy(update={"columns": tuple(
+    cap = cap.model_copy(update={"bottom_cover": cap.bottom_cover + lift, "columns": tuple(
         column.model_copy(update={"starters": own}) for column, own in zip(cap.columns, dowels.starters, strict=True))})
     clauses = basis.profile.pile_cap.clauses()
     bottom, top = cap.h - strength.depth, strength.depth
@@ -397,6 +434,9 @@ def _cap_model(basis: Basis, cap: PileCap, analysis: CapAnalysis, strength: CapS
     row = DIAGONAL_TENSION_CATEGORY if passes else (code.strut_category(INTERIOR, False) or "")
     head = Check(CAP_STM, Status.PASS, clause=clauses["strut_and_tie"], member=cap.id,
                  note=_HYPOTHESIS.format(lever=top - bottom, bottom=bottom))
+    if lift:
+        head = replace(head, note=f"{head.note}. Las barras inferiores suben {lift:.1f} mm, con soportes más altos, para que su centroide "
+                                  f"quede en los nudos: recubrimiento inferior de {cap.bottom_cover:.1f} mm (D-216)")
     parts = _scenario_parts(cap, analysis.factored)
     entered, entries, bearing = _entered(basis, cap, parts, (bottom, top), dowels.lines)
     pulled = tuple(dict.fromkeys(case for case, _, entry in entries if entry.pulling))
@@ -436,16 +476,16 @@ def _cap_model(basis: Basis, cap: PileCap, analysis: CapAnalysis, strength: CapS
         head = replace(head, note=head.note + ". Avisos: " + "; ".join(warnings))
     checks = (head, *_diagonal_checks(cap, diagonal, clauses), *bearing, *found,
               *leg_checks(basis, designed, any(item.source == "pile" and item.count for item in proposal.verticals)),
-              *_proposal_checks(cap, proposal, [label for label, _, _ in models]))
+              *_proposal_checks(cap, proposal, [label for label, _, _ in models]), *_stack_checks(basis, designed))
     status = Status.FAIL if any(c.status is Status.FAIL for c in checks) else Status.PASS
     if scenarios:
         return CapStm(status, checks, (bottom, top), row, None, (), tuple(item.case.case for item in analysis.factored), (),
                       tuple(diagonal), tuple(warnings), reinforcement=proposal, cap=designed, scenarios=tuple(scenarios), tension=pulled,
-                      layer=dowels.layer, entries=entries)
+                      layer=dowels.layer, entries=entries, lift=lift)
     layout, loads, plates, _ = models[0][2]
     return CapStm(status, checks, (bottom, top), row, layout, loads, tuple(item.case.case for item in analysis.factored), plates,
                   tuple(diagonal), tuple(warnings), reinforcement=proposal, cap=designed, tension=pulled, layer=dowels.layer,
-                  entries=entries)
+                  entries=entries, lift=lift)
 
 
 Models = list[tuple[str, tuple[FactoredCap, ...], Built]]  # por escenario: su rótulo, sus casos y su modelo
@@ -600,6 +640,21 @@ def _proposal_checks(cap: PileCap, proposal: CapReinforcement, labels: Sequence[
         where = f"{label}, barra {vertical.bar}" if label else f"barra {vertical.bar}"
         error = incomplete(f"El tirante vertical ({where}) sobre {vertical.source} {vertical.owner} necesita {missing}", member=cap.id)
         out.append(Check(TIE_BAND, Status.INCOMPLETE, (error,), clause="23.8.1 / C-A.4.2", member=cap.id))
+    return out
+
+
+def _stack_checks(basis: Basis, cap: PileCap) -> list[Check]:
+    """FAIL si el paquete de barras de una cara, con sus franjas en niveles, es más alto que el cabezal menos el recubrimiento de la
+    otra cara (D-216). Con un solo modelo para todas las combinaciones puede pasar: propone muchas franjas que se cruzan."""
+    out = []
+    for face, mat, start, other in (("inferior", cap.bottom, cap.bottom_cover, cap.cover),
+                                    ("superior", cap.top, cap.cover, cap.bottom_cover)):
+        if mat is None or (top := mat_stack(mat, basis.bars, start).top) <= cap.h - other:
+            continue
+        levels = len({band.level for band in mat.bands})
+        out.append(Check(TIE_BAND, Status.FAIL, clause="23.8.1 / C-A.4.2", member=cap.id, demand=top, capacity=cap.h - other, unit="mm",
+                         note=f"el refuerzo de la cara {face} no cabe en el cabezal: {len(mat.bands)} franjas en {levels} niveles; "
+                              "aumentar h o usar un modelo por escenario (stm.combinations = scenarios)"))
     return out
 
 
@@ -776,7 +831,8 @@ Solved = tuple[LayoutResult, tuple[tuple[float, ...], ...], tuple[int | None, ..
 def _solve(cap: PileCap, problem: tuple[GroundStructure, dict[int, tuple[bool, ...]], tuple[tuple[float, ...], ...]],
            layout_options: LayoutOptions, given: tuple[PrismDomain, float | None]) -> Solved | str:
     """El layout (con la GO si se pide) y el modelo reportado en equilibrio (region.reported_layout): (layout, cargas,
-    origen de cada nudo final, avisos), o el motivo si el LP no es óptimo. SolverUnavailable pasa."""
+    origen de cada nudo final, avisos), o el motivo si el LP no es óptimo. SolverUnavailable pasa. El área de cada columna es una sola
+    zona nodal: las bielas que quedan enteras en ella se cruzan sin nudo (D-215)."""
     gs, restraints, loads = problem
     domain, layer = given
     options = cap.stm
@@ -786,7 +842,9 @@ def _solve(cap: PileCap, problem: tuple[GroundStructure, dict[int, tuple[bool, .
             start = START_JOINT if options.joint_fraction > 0 else START_LP
             geometry = optimize_geometry(gs, restraints, loads, layout_options,
                                          GeometryOptions(spacing=options.grid_spacing, start=start, time_limit=options.time_limit,
-                                                         movable=_movable(gs, restraints, loads, (domain.z0, domain.z1, layer))),
+                                                         movable=_movable(gs, restraints, loads, (domain.z0, domain.z1, layer)),
+                                                         nodal_areas=tuple(((c.offset_x, c.offset_y, domain.z1), (c.cx, c.cy))
+                                                                           for c in cap.columns)),
                                          domain)
             layout, final_loads, origin = geometry.layout, geometry.loads, geometry.origin
             ground, final_restraints = geometry.ground, geometry.restraints

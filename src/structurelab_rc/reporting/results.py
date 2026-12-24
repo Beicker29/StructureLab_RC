@@ -238,6 +238,8 @@ def cap_stm_data(model: CapStm) -> dict[str, Any]:
                                                   "bw [mm]": significant(item.bw), "d [mm]": significant(item.d)}
                                                  for item in model.diagonal],
                             "warnings": list(model.warnings)}
+    if model.lift:  # D-216: el recubrimiento inferior del cabezal ya lo incluye
+        data["bottom_lift [mm]"] = significant(model.lift)
     if model.entries:  # D-215
         data["column_entry"] = [_column_entry(case, column, entry) for case, column, entry in model.entries]
     if model.tension:  # D-210

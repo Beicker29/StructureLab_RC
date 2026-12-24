@@ -90,6 +90,9 @@ NSR-10, Apéndice C-A, leídas de los PDF de `references/` en la fase F5.
     zona nodal extendida, una capa intermedia de franjas en x y en y (solo si el modelo la necesita, en el nivel más bajo
     que cumple) y la malla superior por el momento negativo. Ejemplos `cabezal_stm_sismo` y `diseno_cabezal_stm_sismo`
     (2026-12-22).
+  - [x] Entrada de la columna por el bloque de compresión y la tracción de sus barras, una sola regla para todas las
+    combinaciones (D-215, 2026-12-23); reemplaza los puntos fijos de D-210.
+  - [x] Nivel de los nudos: las barras inferiores suben hasta ellos cuando las pasadas oscilan (D-216, 2026-12-23).
   - [x] Tiempo del STM del cabezal (antes de F8c, D-211): el LP sin las columnas de acero nulo (D-212, 2026-12-22).
   - [x] F8c: el armado propuesto se puede construir (D-211, D-213): la pila de barras sin choques y con su d real, las barras de
     la columna y los pasadores como dos grupos con una sola ubicación en el modelo, la cartilla y los planos, y la cabida de la

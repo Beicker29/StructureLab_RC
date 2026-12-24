@@ -138,8 +138,8 @@ se mantienen sobre el cabezal con el armado propuesto.
 - **Modelo (hipótesis del módulo):** nudos inferiores en el centroide ponderado de las franjas inferiores (Σ As·d / Σ As;
   al principio, el de la malla provisional, y el STM se repite hasta 5 veces hasta que coinciden a 5 mm; si no, o si el
   brazo deja de ser positivo, FAIL) y superiores a la misma distancia de la cara superior (brazo 2d − h); cada pilote en
-  su nudo central con su reacción del cabezal rígido (+ΔR) y cada columna en cinco puntos (centro y ±c/4) que cierran el
-  equilibrio (el peso baja por las columnas). Una combinación del STM por caso mayorado.
+  su nudo central con su reacción del cabezal rígido (+ΔR) y cada columna por el bloque de compresión de su sección y la
+  tracción de sus barras (D-215, abajo), que cierran el equilibrio (el peso baja por las columnas). Una combinación del STM por caso mayorado.
 - **Tirantes:** horizontales en cualquier dirección en planta (con un desempate hacia x e y) o verticales; los
   verticales solo bajo la columna (la mitad de sus barras y de sus pasadores) o sobre un pilote (`pile.anchorage`). Las barras oblicuas
   en 3D son bielas.
@@ -154,9 +154,18 @@ se mantienen sobre el cabezal con el armado propuesto.
 - **Malla de fondo:** fuera de las franjas paralelas, la menor barra permitida con As = mín(As,mín, ρt·b·h) por metro y
   la separación máxima del perfil (D-140); la superior, solo si el modelo pide tirantes arriba o si la pide el momento
   negativo por secciones, descontando las franjas superiores (D-210).
-- **Columna en tracción (D-210):** si algún caso deja una esquina de la columna en tracción, esa esquina entra por el centroide,
-  ponderado por área, de las barras que toman la tracción (D-213, abajo), y las comprimidas siguen en ±c/4, con su aplastamiento
-  («Cabezal: aplastamiento en la columna»). Con toda la columna en tracción neta, INCOMPLETE.
+- **Entrada de la columna (D-215):** en cada caso, P, Mx y My se equilibran con un bloque rectangular de compresión de esfuerzo
+  φ·0.85·f'c como máximo (el φ del aplastamiento) y la tracción de las barras en su línea (D-213, abajo). La compresión entra por los
+  centroides de las cuatro partes del bloque (cuadrantes a ±c/4 con carga centrada) y el cortante, en proporción a ellas. Las barras
+  no toman compresión. Si ningún bloque equilibra las fuerzas, FAIL: aumentar la columna o f'c. El aplastamiento de toda columna sale
+  en «Cabezal: aplastamiento en la columna».
+  - En la salida, `stm.column_entry`: por caso y columna, `N [kN]`, `Mx [kN.m]`, `My [kN.m]`, `Vx [kN]`, `Vy [kN]` (al nivel de los nudos
+    superiores), `resists`, el esfuerzo `p [MPa]`, el bloque `C [kN]`, la tracción `T [kN]` y `Nc [kN]`, la carga del cabezal que baja por
+    la columna.
+- **Nivel de los nudos (D-201, D-216):** los nudos inferiores van en el centroide de las franjas inferiores. Si las pasadas no coinciden,
+  todo el refuerzo inferior sube hasta los nudos: el recubrimiento inferior del resultado, la cartilla y el plano ya lo incluye. En la
+  salida, `stm.bottom_lift [mm]` (solo si suben).
+- **Columna en tracción (D-210):**
   - Si el modelo no cumple con acero solo abajo y arriba, se agrega una **capa intermedia** de franjas en x y en y, en dos
     niveles de barras: en el nivel más bajo donde las barras verticales ya están desarrolladas sobre su gancho y, si ahí no cumple, cada
     50 mm más arriba (hasta cinco veces). Entra en el despiece («franja intermedia N»), la cartilla y el plano (vista de la

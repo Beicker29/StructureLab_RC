@@ -96,7 +96,11 @@ def crack_limit(profile: Profile, fy: float, cc: float, fs: float | None) -> Cra
 def rectangular_strength(
     profile: Profile, materials: Materials, section: RectangularSection, layers: tuple[SteelLayer, ...]
 ) -> MomentStrength | StructuredError:
-    """Sección rectangular sin carga axial; las capas se miden desde la cara comprimida."""
+    """Sección rectangular sin carga axial; las capas se miden desde la cara comprimida. Una capa que no queda dentro de la sección
+    (más franjas apiladas de las que caben en el cabezal, D-216) no da resistencia: error, que la verificación reporta como FAIL."""
+    if (depth := min(layer.depth for layer in layers)) <= 0:
+        return invalid_input(f"Las barras no caben en el espesor: su centroide queda a {section.height - depth:.0f} mm de la cara y "
+                             f"h = {section.height:.0f} mm")
     models = material_models(profile, materials)
     if isinstance(models, StructuredError):
         return models
@@ -112,6 +116,8 @@ def required_area(profile: Profile, materials: Materials, section: RectangularSe
     """
     if moment <= 0:
         return 0.0
+    if depth <= 0:
+        return None
     low, high = 0.0, section.width * depth  # cuantía 100 %: cota superior holgada
 
     def design(area: float) -> float:

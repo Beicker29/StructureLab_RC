@@ -21,6 +21,7 @@ from structurelab_rc.domain.footing.connection import DOWELS_ANCHORAGE, DOWELS_A
 from structurelab_rc.domain.footing.detailing import bar_hook, footing_runs
 from structurelab_rc.domain.footing.mesh import mat_rows, mat_stack
 from structurelab_rc.domain.pile_cap.checks import cap_analysis, pile_cap_checks
+from structurelab_rc.domain.pile_cap.flexure import flexure_checks
 from structurelab_rc.domain.pile_cap.starters import HOOK_FIT, centroid_line, leg_checks, place_starters
 from structurelab_rc.domain.status import Status
 from structurelab_rc.domain.strut_and_tie.checks import tie_development
@@ -219,8 +220,8 @@ def test_a_location_that_does_not_settle_fails(monkeypatch: pytest.MonkeyPatch) 
 # --- El cabezal completo: una sola ubicación ---
 
 
-def _solved(profile: str, height: float) -> tuple[Any, Any, Any, list[Any]]:
-    data = _data(profile, cx=700.0, cy=700.0, cover=40.0)
+def _solved(profile: str, height: float, **data_changes: Any) -> tuple[Any, Any, Any, list[Any]]:
+    data = _data(profile, cx=700.0, cy=700.0, cover=40.0, **data_changes)
     data["pile_caps"][0]["h"] = height
     basis, cap, soil = _parts(data)
     analysis = cap_analysis(basis, cap, soil)
@@ -300,9 +301,9 @@ def test_the_bands_and_the_mesh_are_detailed_where_the_model_puts_them(solved: t
 
 
 def test_when_the_column_bars_do_not_develop_the_dowels_take_the_tension() -> None:
-    """ACI con h = 1200: las #8 no se anclan en ningún nivel; los pasadores toman toda la tracción y las barras de la columna
-    siguen entrando con su gancho."""
-    basis, _, analysis, checks = _solved("aci_318_25", 1200.0)
+    """ACI con h = 1200 y 8 #10: no se anclan en ningún nivel (las 12 #8 sí, D-215); los pasadores toman toda la tracción y las
+    barras de la columna siguen entrando con su gancho."""
+    basis, _, analysis, checks = _solved("aci_318_25", 1200.0, bars=("#10", 8))
     assert [check for check in checks if check.status is not Status.PASS] == []
     column, dowels = analysis.stm.cap.columns[0].starters
     assert (column.group, column.tension, dowels.group, dowels.tension) == ("column", False, "dowels", True)
@@ -349,3 +350,25 @@ def test_a_cap_by_sections_keeps_its_rows_and_its_dowels() -> None:
     (run,) = [run for run in footing_runs(basis, cap, None) if run.placement is not None and run.placement.along == "z"]
     assert run.group == "pasadores" and run.placement is not None and not run.placement.outward
     assert run.placement.cross == (cap.columns[0].cx / 2 - cap.cover, cap.columns[0].cy / 2 - cap.cover)
+
+
+# --- Un paquete de franjas más alto que el cabezal ---
+
+
+def test_a_stack_taller_than_the_cap_fails_instead_of_stopping() -> None:
+    """Con un solo modelo para todas las combinaciones el STM puede proponer más niveles de franjas de los que caben (medido: 1980 mm
+    en un cabezal de 1100): FAIL con el motivo, sin detener el cálculo (D-216)."""
+    basis, cap, soil = _parts(_data())
+    analysis = cap_analysis(basis, cap.model_copy(update={"method": "sections"}), soil)
+    bars = BarSet(designation="#5", spacing=300.0, end="straight")
+    bands = tuple(Band(designation="#10", count=2, width=300.0, start=(-900.0, 0.0), end=(900.0, 0.0), level=level)
+                  for level in range(60))
+    tall = cap.model_copy(update={"top": Mat(first="x", x=bars, y=bars, bands=bands)})
+    flexure = [check for check in flexure_checks(basis, tall, analysis) if check.name == "Flexion malla superior (barras x)"]
+    assert flexure and all(check.status is Status.FAIL for check in flexure)
+    sections = tall.model_copy(update={"method": "sections"})
+    assert Status.FAIL in {check.status for check in pile_cap_checks(basis, sections, soil, analysis)}
+    (check,) = stm_module._stack_checks(basis, tall)
+    assert check.status is Status.FAIL and "superior" in check.note and "60 niveles" in check.note
+    assert check.demand > check.capacity == pytest.approx(cap.h - cap.bottom_cover)
+    assert stm_module._stack_checks(basis, cap) == []

@@ -44,6 +44,7 @@ from structurelab_rc.mechanics.stm.ground import GroundStructure, SparseMatrix
 from structurelab_rc.mechanics.stm.layout import TWO_AREAS, LayoutOptions, LayoutResult, optimize_layout
 from structurelab_rc.mechanics.stm.milp import MilpOptions, optimize_layout_milp
 from structurelab_rc.mechanics.stm.simplify import (
+    Area,
     Coordinates,
     MergeGroup,
     Truss,
@@ -92,7 +93,8 @@ class GeometryOptions:
     sin posproceso; D-191); movable (nudo de la ground
     structure → ejes en que puede moverse); start ("lp", "joint" o "milp"); time_limit: plazo único y total de la GO en
     segundos (el MILP de partida recibe solo lo que queda; al agotarse, el mejor layout aceptado con el posproceso y
-    aviso; D-191)."""
+    aviso; D-191); nodal_areas: las áreas (la de cada columna de un cabezal) donde los cruces no llevan nudo, porque son una sola
+    zona nodal (D-215)."""
 
     spacing: float
     merge_radius: float = 0.5
@@ -107,6 +109,7 @@ class GeometryOptions:
     start: str = START_LP
     milp: MilpOptions = field(default_factory=MilpOptions)
     time_limit: float = 1800.0
+    nodal_areas: tuple[Area, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -886,7 +889,7 @@ class _Procedure:
             if self.options.crossovers == NO_CROSSING or state.stop == STOP_TIME:
                 return inner, outer
             subset = struts_of(state.layout) if self.options.crossovers == STRUTS_ONLY else None
-            crossed, created = crossovers(state.truss, CROSSING, subset)
+            crossed, created = crossovers(state.truss, CROSSING, subset, self.options.nodal_areas)
             if not created:
                 return inner, outer
             state.truss, state.layout = crossed, self.lp(crossed)
@@ -942,14 +945,14 @@ def optimize_geometry(gs: GroundStructure, restraints: Mapping[int, tuple[bool, 
     if state.stop == STOP_TIME:
         state.warnings.append(f"{TIME_NOTICE} ({options.time_limit:g} s): se devuelve el "
                               "mejor layout aceptado")
-    found, resolved, remaining = _final_crossings(state, layout_options, options.final_crossings)
+    found, resolved, remaining = _final_crossings(state, layout_options, options.final_crossings, options.nodal_areas)
     final = state.truss
     return GeometryResult(state.layout.status, final.ground(), state.layout, start, final.origin, final.restraint_map(), final.loads,
                           inner, outer, state.merges, state.crossovers, state.nodes_before_crossovers, tuple(state.warnings),
                           found, resolved, remaining, state.stop)
 
 
-def _final_crossings(state: _State, layout_options: LayoutOptions, mode: str) -> tuple[int, int, int]:
+def _final_crossings(state: _State, layout_options: LayoutOptions, mode: str, areas: tuple[Area, ...]) -> tuple[int, int, int]:
     """Posproceso de cruces (decisión del usuario, D-191): con "struts", nudos en los cruces entre bielas (las barras a
     compresión en alguna combinación) y el LP una vez; con "all", en todos los cruces. Devuelve los cruces del modelo
     antes del posproceso (todos), los nudos insertados y los cruces que quedan sin nudo; avisa si el objetivo sube o si
@@ -959,7 +962,7 @@ def _final_crossings(state: _State, layout_options: LayoutOptions, mode: str) ->
     if mode == NO_CROSSING or not found:
         return found, 0, 0
     crossed, layout, inserted, remaining = resolve_strut_crossings(truss, state.layout, layout_options, CROSSING,
-                                                                  every=mode == EVERY_CROSSING)
+                                                                  every=mode == EVERY_CROSSING, areas=areas)
     if not inserted:
         return found, 0, 0
     if layout.status != solver.OPTIMAL:
